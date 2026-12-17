@@ -28,6 +28,24 @@ Captures use callgrind with `--toggle-collect=YGNodeCalculateLayout`, as in
 `benchmark/compare_instructions.py`. The pinned Valgrind here has no
 `--toggle-collect` for cachegrind.
 
+## Instruction gate on pull requests
+
+The `bench` job in `.github/workflows/nacar-ci.yml` builds `nacar-bench` for the
+head and for the pull request's base commit, with the same flags, and runs both
+through the scenario matrix. The head runs twice and must give the same counts
+both times. Then:
+
+```text
+python3 nacar/bench/run_scenarios.py compare \
+  --base <base scenarios dir> --head <head scenarios dir> --margin-percent 0.1
+```
+
+A scenario fails if its head instructions are above the base by more than 0.1 %,
+or if its region or build allocation count rises at all. Improvements are
+printed and do not fail. The table is written to the job summary and uploaded as
+`bench-compare`. A base without `nacar/bench` skips the comparison, with a
+notice. Pushes run only the determinism check.
+
 ## Scenario baseline (10 000 nodes unless noted)
 
 Shape `flat` is one container with N-1 fixed-height leaves. `nested` is a

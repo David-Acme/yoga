@@ -8,6 +8,9 @@
 # and hashes the determinism program on each of them, and compares the hashes.
 # The optional suite in nacar/oracle runs only when that directory exists. The
 # bench job runs the cachegrind scenarios twice and fails if their counts differ.
+# On a pull request it also builds the base and fails if any scenario's
+# instructions rise above the base by more than 0.1 %, or if an allocation count
+# rises at all.
 
 name: nacar CI
 
@@ -208,6 +211,8 @@ jobs:
           cmake --build build/oracle
           ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
 
+  # The head is the checkout of the event: on a pull request, GitHub's merge of
+  # the pull request into the base. The base is the pull request's base commit.
   bench:
     name: Bench (cachegrind scenarios)
     runs-on: ubuntu-24.04
@@ -218,10 +223,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
       - name: Install Ninja and Valgrind
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build valgrind
+
+      - name: Look for the benchmark in the base
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -f base/nacar/bench/CMakeLists.txt ]; then
+            echo 'bench=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::base ${BASE_SHA} has no nacar/bench, so the instruction comparison is skipped"
+            echo 'bench=false' >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build the scenario benchmark
         run: |
@@ -241,4 +267,39 @@ jobs:
         with:
           name: bench-scenarios
           path: build/bench/scenarios.md
+          if-no-files-found: error
+
+      - name: Build the base scenario benchmark
+        if: steps.base.outputs.bench == 'true'
+        run: |
+          cmake -S base -B build/base-bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
+            -DNACAR_BENCH=ON
+          cmake --build build/base-bench --target nacar-bench
+
+      - name: Run the base scenarios once
+        if: steps.base.outputs.bench == 'true'
+        run: |
+          python3 nacar/bench/run_scenarios.py scenarios \
+            --bench build/base-bench/nacar/bench/nacar-bench \
+            --out build/base-bench/scenarios > build/base-bench/scenarios.md
+
+      - name: Compare the instruction counts with the base
+        id: compare
+        if: steps.base.outputs.bench == 'true'
+        run: |
+          status=0
+          python3 nacar/bench/run_scenarios.py compare \
+            --base build/base-bench/scenarios --head build/bench/scenarios \
+            --margin-percent 0.1 > build/bench/compare.md || status=$?
+          cat build/bench/compare.md >> "$GITHUB_STEP_SUMMARY"
+          cat build/bench/compare.md
+          exit "$status"
+
+      - name: Upload the comparison
+        if: ${{ !cancelled() && steps.compare.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-compare
+          path: build/bench/compare.md
           if-no-files-found: error
