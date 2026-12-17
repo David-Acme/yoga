@@ -59,4 +59,6 @@ TEST(YogaTest, align_baseline_customer_func) {
   ASSERT_FLOAT_EQ(0, YGNodeLayoutGetTop(root_child1_child0));
   ASSERT_FLOAT_EQ(50, YGNodeLayoutGetWidth(root_child1_child0));
   ASSERT_FLOAT_EQ(20, YGNodeLayoutGetHeight(root_child1_child0));
+
+  YGNodeFreeRecursive(root);
 }

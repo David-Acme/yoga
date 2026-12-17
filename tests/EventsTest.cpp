@@ -155,6 +155,8 @@ TEST_F(EventTest, layout_events_single_node) {
   ASSERT_EQ(layoutData.layouts, 1);
   ASSERT_EQ(layoutData.measures, 0);
   ASSERT_EQ(layoutData.maxMeasureCache, 1);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, layout_events_counts_multi_node_layout) {
@@ -178,6 +180,8 @@ TEST_F(EventTest, layout_events_counts_multi_node_layout) {
   ASSERT_EQ(layoutData.layouts, 3);
   ASSERT_EQ(layoutData.measures, 4);
   ASSERT_EQ(layoutData.maxMeasureCache, 3);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, layout_events_counts_cache_hits_single_node_layout) {
@@ -200,6 +204,8 @@ TEST_F(EventTest, layout_events_counts_cache_hits_single_node_layout) {
   ASSERT_EQ(layoutData.measures, 0);
   ASSERT_EQ(layoutData.cachedLayouts, 1);
   ASSERT_EQ(layoutData.cachedMeasures, 0);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, layout_events_counts_cache_hits_multi_node_layout) {
@@ -225,6 +231,8 @@ TEST_F(EventTest, layout_events_counts_cache_hits_multi_node_layout) {
   ASSERT_EQ(layoutData.maxMeasureCache, 5);
   ASSERT_EQ(layoutData.cachedLayouts, 0);
   ASSERT_EQ(layoutData.cachedMeasures, 4);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, layout_events_has_max_measure_cache) {
@@ -248,6 +256,8 @@ TEST_F(EventTest, layout_events_has_max_measure_cache) {
   ASSERT_EQ(layoutData.layouts, 3);
   ASSERT_EQ(layoutData.measures, 3);
   ASSERT_EQ(layoutData.maxMeasureCache, 7);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, grid_does_not_remeasure_empty_item_width_after_sizing_rows) {
@@ -313,6 +323,8 @@ TEST_F(EventTest, measure_functions_get_wrapped) {
 
   ASSERT_EQ(events[events.size() - 1].node, root);
   ASSERT_EQ(events[events.size() - 1].type, Event::LayoutPassEnd);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST_F(EventTest, baseline_functions_get_wrapped) {
@@ -332,6 +344,8 @@ TEST_F(EventTest, baseline_functions_get_wrapped) {
 
   ASSERT_EQ(events[events.size() - 1].node, root);
   ASSERT_EQ(events[events.size() - 1].type, Event::LayoutPassEnd);
+
+  YGNodeFreeRecursive(root);
 }
 
 namespace {

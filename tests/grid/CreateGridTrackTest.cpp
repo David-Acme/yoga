@@ -23,6 +23,9 @@ class GridCreateTracksTest : public ::testing::Test {
   }
 
   void TearDown() override {
+    for (auto* item : gridContainer->getChildren()) {
+      delete item;
+    }
     delete gridContainer;
   }
 

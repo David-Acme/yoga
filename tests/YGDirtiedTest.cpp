@@ -37,6 +37,8 @@ TEST(YogaTest, dirtied) {
   // `_dirtied` MUST be called ONCE.
   static_cast<yoga::Node*>(root)->setDirty(true);
   ASSERT_EQ(1, dirtiedCount);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST(YogaTest, dirtied_propagation) {
@@ -70,6 +72,8 @@ TEST(YogaTest, dirtied_propagation) {
   // `_dirtied` must NOT be called for the second time.
   static_cast<yoga::Node*>(root_child0)->markDirtyAndPropagate();
   ASSERT_EQ(1, dirtiedCount);
+
+  YGNodeFreeRecursive(root);
 }
 
 TEST(YogaTest, dirtied_hierarchy) {
@@ -107,4 +111,6 @@ TEST(YogaTest, dirtied_hierarchy) {
   // `_dirtied` MUST be called in case of explicit dirtying.
   static_cast<yoga::Node*>(root_child0)->markDirtyAndPropagate();
   ASSERT_EQ(1, dirtiedCount);
+
+  YGNodeFreeRecursive(root);
 }
