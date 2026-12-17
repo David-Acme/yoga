@@ -1,0 +1,429 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "nacar/oracle/src/Engine.h"
+#include "nacar/oracle/src/Properties.h"
+#include "nacar/oracle/src/Repro.h"
+#include "nacar/oracle/src/Scenario.h"
+#include "nacar/oracle/src/Shrink.h"
+
+namespace {
+
+using nacar::oracle::FailureKind;
+using nacar::oracle::Scenario;
+
+constexpr std::size_t KEY_SIZE = 192;
+
+struct Options {
+  std::uint64_t seeds = 1000;
+  std::uint64_t first = 1;
+  std::size_t steps = nacar::oracle::DEFAULT_STEPS;
+  bool grid = false;
+  bool isolate = true;
+  bool checkModel = false;
+  bool finalLayoutOnly = false;
+  bool twice = false;
+  std::size_t clusters = 0;
+  std::uint64_t reproSeed = 0;
+  bool hasReproSeed = false;
+  std::uint64_t detailSeed = 0;
+  bool hasDetailSeed = false;
+  std::uint64_t traceSeed = 0;
+  bool hasTraceSeed = false;
+};
+
+/** Fixed-size record a forked child writes back to the parent. */
+struct SeedSummary {
+  std::uint64_t seed = 0;
+  std::uint64_t fingerprint = 0;
+  std::uint64_t secondFingerprint = 0;
+  std::uint32_t stepsRun = 0;
+  std::uint32_t mismatchSteps = 0;
+  std::uint32_t nonFiniteSteps = 0;
+  std::uint32_t asserted = 0;
+  std::uint32_t assertStep = 0;
+  std::uint32_t modelMismatch = 0;
+  std::uint32_t nondeterministic = 0;
+  std::array<char, KEY_SIZE> mismatchKey{};
+  std::array<char, KEY_SIZE> nonFiniteKey{};
+  std::array<char, KEY_SIZE> assertMessage{};
+  std::array<char, KEY_SIZE> modelMessage{};
+};
+
+void copyText(std::array<char, KEY_SIZE>& target, const std::string& text) {
+  std::snprintf(target.data(), target.size(), "%s", text.c_str());
+}
+
+nacar::oracle::RunOptions runOptions(const Options& options) {
+  return {
+      .checkModel = options.checkModel,
+      .layoutEveryStep = !options.finalLayoutOnly};
+}
+
+SeedSummary summarize(
+    std::uint64_t seed,
+    const Scenario& scenario,
+    const Options& options) {
+  SeedSummary summary;
+  summary.seed = seed;
+  const auto report = nacar::oracle::runScenario(scenario, runOptions(options));
+  summary.fingerprint = report.fingerprint;
+  summary.stepsRun = static_cast<std::uint32_t>(report.stepsRun);
+  summary.mismatchSteps = static_cast<std::uint32_t>(report.mismatchSteps());
+  summary.nonFiniteSteps = static_cast<std::uint32_t>(report.nonFiniteSteps());
+  summary.asserted = report.asserted ? 1U : 0U;
+  summary.assertStep = static_cast<std::uint32_t>(report.assertStep);
+  copyText(summary.assertMessage, report.assertMessage);
+  summary.modelMismatch = report.modelMismatch.empty() ? 0U : 1U;
+  copyText(summary.modelMessage, report.modelMismatch);
+  copyText(
+      summary.mismatchKey,
+      nacar::oracle::firstKey(report, FailureKind::Mismatch));
+  copyText(
+      summary.nonFiniteKey,
+      nacar::oracle::firstKey(report, FailureKind::NonFinite));
+  if (options.twice) {
+    const auto again =
+        nacar::oracle::runScenario(scenario, runOptions(options));
+    summary.secondFingerprint = again.fingerprint;
+    summary.nondeterministic =
+        again.fingerprint != report.fingerprint ? 1U : 0U;
+  }
+  return summary;
+}
+
+/** Runs one seed in a child so that a sanitizer abort is recorded, not fatal.
+ */
+bool runIsolated(
+    std::uint64_t seed,
+    const Options& options,
+    SeedSummary& summary,
+    int& signal) {
+  std::array<int, 2> descriptors{};
+  if (pipe(descriptors.data()) != 0) {
+    std::perror("pipe");
+    std::exit(2);
+  }
+  const auto pid = fork();
+  if (pid == 0) {
+    close(descriptors[0]);
+    const auto scenario =
+        nacar::oracle::generate(seed, options.grid, options.steps);
+    const auto result = summarize(seed, scenario, options);
+    const auto* bytes = reinterpret_cast<const char*>(&result);
+    std::size_t written = 0;
+    while (written < sizeof(result)) {
+      const auto count =
+          write(descriptors[1], bytes + written, sizeof(result) - written);
+      if (count <= 0) {
+        break;
+      }
+      written += static_cast<std::size_t>(count);
+    }
+    _exit(0);
+  }
+  close(descriptors[1]);
+  std::size_t read = 0;
+  auto* out = reinterpret_cast<char*>(&summary);
+  while (read < sizeof(summary)) {
+    const auto count =
+        ::read(descriptors[0], out + read, sizeof(summary) - read);
+    if (count <= 0) {
+      break;
+    }
+    read += static_cast<std::size_t>(count);
+  }
+  close(descriptors[0]);
+  int status = 0;
+  waitpid(pid, &status, 0);
+  if (WIFSIGNALED(status)) {
+    signal = WTERMSIG(status);
+    return false;
+  }
+  return read == sizeof(summary);
+}
+
+struct Cluster {
+  std::uint64_t seeds = 0;
+  std::uint64_t firstSeed = 0;
+};
+
+void addCluster(
+    std::map<std::string, Cluster>& clusters,
+    const std::string& key,
+    std::uint64_t seed) {
+  auto& cluster = clusters[key];
+  if (cluster.seeds == 0) {
+    cluster.firstSeed = seed;
+  }
+  cluster.seeds += 1;
+}
+
+Options parse(int argc, char** argv) {
+  Options options;
+  for (int index = 1; index < argc; ++index) {
+    const std::string arg = argv[index];
+    const auto value = [&]() -> std::string {
+      if (index + 1 >= argc) {
+        std::cerr << arg << " needs a value\n";
+        std::exit(2);
+      }
+      return argv[++index];
+    };
+    if (arg == "--seeds") {
+      options.seeds = std::stoull(value());
+    } else if (arg == "--first") {
+      options.first = std::stoull(value());
+    } else if (arg == "--steps") {
+      options.steps = std::stoull(value());
+    } else if (arg == "--grid") {
+      options.grid = true;
+    } else if (arg == "--no-isolate") {
+      options.isolate = false;
+    } else if (arg == "--check-model") {
+      options.checkModel = true;
+    } else if (arg == "--final-layout-only") {
+      options.finalLayoutOnly = true;
+    } else if (arg == "--twice") {
+      options.twice = true;
+    } else if (arg == "--clusters") {
+      options.clusters = std::stoull(value());
+    } else if (arg == "--detail-seed") {
+      options.detailSeed = std::stoull(value());
+      options.hasDetailSeed = true;
+    } else if (arg == "--trace-seed") {
+      options.traceSeed = std::stoull(value());
+      options.hasTraceSeed = true;
+    } else if (arg == "--repro-seed") {
+      options.reproSeed = std::stoull(value());
+      options.hasReproSeed = true;
+    } else {
+      std::cerr << "unknown option " << arg << "\n";
+      std::exit(2);
+    }
+  }
+  return options;
+}
+
+int printDetail(const Options& options, std::uint64_t seed) {
+  const auto scenario =
+      nacar::oracle::generate(seed, options.grid, options.steps);
+  const auto report = nacar::oracle::runScenario(scenario, runOptions(options));
+  std::cout << "seed " << seed << " steps " << report.stepsRun << "\n";
+  for (const auto& failure : report.failures) {
+    std::cout << "step " << failure.step << " " << failure.label;
+    if (failure.mismatch) {
+      std::cout << "  MISMATCH " << failure.mismatchDetail;
+    }
+    if (failure.nonFinite) {
+      std::cout << "  NONFINITE " << failure.nonFiniteDetail;
+    }
+    std::cout << "\n";
+  }
+  return 0;
+}
+
+int printTrace(const Options& options, std::uint64_t seed) {
+  const auto scenario =
+      nacar::oracle::generate(seed, options.grid, options.steps);
+  auto run = runOptions(options);
+  run.trace = true;
+  const auto report = nacar::oracle::runScenario(scenario, run);
+  for (const auto& line : report.trace) {
+    std::cout << line << "\n";
+  }
+  return 0;
+}
+
+int printRepro(const Options& options, std::uint64_t seed) {
+  const auto scenario =
+      nacar::oracle::generate(seed, options.grid, options.steps);
+  const auto report = nacar::oracle::runScenario(scenario);
+  auto kind = FailureKind::Mismatch;
+  auto key = nacar::oracle::firstKey(report, kind);
+  if (key.empty()) {
+    kind = FailureKind::NonFinite;
+    key = nacar::oracle::firstKey(report, kind);
+  }
+  if (key.empty()) {
+    std::cout << "seed " << seed << " does not fail\n";
+    return 0;
+  }
+  const auto* failure = kind == FailureKind::Mismatch ? report.firstMismatch()
+                                                      : report.firstNonFinite();
+  const auto minimal = nacar::oracle::shrink(scenario, kind, key);
+  std::cout << "// seed " << seed << ", key: " << key << ", steps "
+            << minimal.steps.size() << "\n// first failing step "
+            << failure->step << ": "
+            << (kind == FailureKind::Mismatch ? failure->mismatchDetail
+                                              : failure->nonFiniteDetail)
+            << "\n"
+            << nacar::oracle::reproduce(minimal, "Seed" + std::to_string(seed));
+  return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+  const auto options = parse(argc, argv);
+  if (options.hasReproSeed) {
+    return printRepro(options, options.reproSeed);
+  }
+  if (options.hasDetailSeed) {
+    return printDetail(options, options.detailSeed);
+  }
+  if (options.hasTraceSeed) {
+    return printTrace(options, options.traceSeed);
+  }
+  if (options.grid && !nacar::oracle::HAS_GRID) {
+    std::cerr << "--grid needs a Yoga with the grid API\n";
+    return 2;
+  }
+
+  const auto started = std::chrono::steady_clock::now();
+  std::uint64_t seedsRun = 0;
+  std::uint64_t stepsRun = 0;
+  std::uint64_t mismatchSteps = 0;
+  std::uint64_t mismatchSeeds = 0;
+  std::uint64_t nonFiniteSteps = 0;
+  std::uint64_t nonFiniteSeeds = 0;
+  std::uint64_t assertSeeds = 0;
+  std::uint64_t crashSeeds = 0;
+  std::uint64_t modelSeeds = 0;
+  std::uint64_t nondeterministicSeeds = 0;
+  std::uint64_t fingerprint = 1469598103934665603ULL;
+  std::map<std::string, Cluster> mismatchClusters;
+  std::map<std::string, Cluster> nonFiniteClusters;
+  std::vector<std::string> notes;
+
+  for (std::uint64_t seed = options.first; seed < options.first + options.seeds;
+       ++seed) {
+    SeedSummary summary;
+    int signal = 0;
+    bool ok = true;
+    if (options.isolate) {
+      ok = runIsolated(seed, options, summary, signal);
+    } else {
+      const auto scenario =
+          nacar::oracle::generate(seed, options.grid, options.steps);
+      summary = summarize(seed, scenario, options);
+    }
+    seedsRun += 1;
+    if (!ok) {
+      crashSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " died with signal " +
+          std::to_string(signal) + " (" + strsignal(signal) + ")");
+      continue;
+    }
+    stepsRun += summary.stepsRun;
+    mismatchSteps += summary.mismatchSteps;
+    nonFiniteSteps += summary.nonFiniteSteps;
+    if (summary.mismatchSteps != 0) {
+      mismatchSeeds += 1;
+      addCluster(mismatchClusters, summary.mismatchKey.data(), seed);
+    }
+    if (summary.nonFiniteSteps != 0) {
+      nonFiniteSeeds += 1;
+      addCluster(nonFiniteClusters, summary.nonFiniteKey.data(), seed);
+    }
+    if (summary.asserted != 0) {
+      assertSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " step " +
+          std::to_string(summary.assertStep) +
+          " threw: " + summary.assertMessage.data());
+    }
+    if (summary.modelMismatch != 0) {
+      modelSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) +
+          " model: " + summary.modelMessage.data());
+    }
+    if (summary.nondeterministic != 0) {
+      nondeterministicSeeds += 1;
+      notes.push_back("seed " + std::to_string(seed) + " is not deterministic");
+    }
+    fingerprint = (fingerprint ^ summary.fingerprint) * 1099511628211ULL;
+  }
+
+  const auto elapsed =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
+          .count();
+  std::cout << "mode " << (options.grid ? "grid" : "flex") << " first "
+            << options.first << " seeds " << seedsRun << " steps/seed "
+            << options.steps << "\n"
+            << "steps_run " << stepsRun << "\n"
+            << "mismatch_steps " << mismatchSteps << " seeds " << mismatchSeeds
+            << "\n"
+            << "nonfinite_steps " << nonFiniteSteps << " seeds "
+            << nonFiniteSeeds << "\n"
+            << "assert_seeds " << assertSeeds << "\n"
+            << "crash_seeds " << crashSeeds << "\n"
+            << "model_mismatch_seeds " << modelSeeds << "\n"
+            << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
+            << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+  std::cerr << "elapsed_seconds " << elapsed << "\n";
+
+  const auto printClusters = [&](const char* title,
+                                 const std::map<std::string, Cluster>& clusters,
+                                 FailureKind kind) {
+    std::vector<std::pair<std::string, Cluster>> ordered(
+        clusters.begin(), clusters.end());
+    std::stable_sort(
+        ordered.begin(),
+        ordered.end(),
+        [](const auto& left, const auto& right) {
+          return left.second.seeds > right.second.seeds;
+        });
+    std::cout << "\n" << title << " clusters " << ordered.size() << "\n";
+    for (const auto& [key, cluster] : ordered) {
+      std::cout << "  " << cluster.seeds << " seeds  first_seed "
+                << cluster.firstSeed << "  " << key << "\n";
+    }
+    for (std::size_t index = 0;
+         index < ordered.size() && index < options.clusters;
+         ++index) {
+      const auto& [key, cluster] = ordered[index];
+      const auto scenario = nacar::oracle::generate(
+          cluster.firstSeed, options.grid, options.steps);
+      const auto minimal = nacar::oracle::shrink(scenario, kind, key);
+      std::cout << "\n// cluster " << key << " (" << cluster.seeds
+                << " seeds), minimal steps " << minimal.steps.size() << "\n"
+                << nacar::oracle::reproduce(
+                       minimal,
+                       std::string{title} + "Cluster" + std::to_string(index));
+    }
+  };
+  printClusters("mismatch", mismatchClusters, FailureKind::Mismatch);
+  printClusters("nonfinite", nonFiniteClusters, FailureKind::NonFinite);
+
+  if (!notes.empty()) {
+    std::cout << "\nnotes\n";
+    for (std::size_t index = 0; index < notes.size() && index < 50; ++index) {
+      std::cout << "  " << notes[index] << "\n";
+    }
+  }
+  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds == 0 ? 0
+                                                                            : 1;
+}

@@ -6,8 +6,9 @@
 # nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
 # file builds the C++ core and runs the upstream suite on every platform, builds
 # and hashes the determinism program on each of them, and compares the hashes.
-# The optional suite in nacar/oracle runs only when that directory exists. The
-# bench job runs the cachegrind scenarios twice and fails if their counts differ.
+# The oracle job runs the nacar/oracle tests labelled oracle, whose flex pass
+# must match an exact baseline. The bench job runs the cachegrind scenarios
+# twice and fails if their counts differ.
 # On a pull request it also builds the base and fails if any scenario's
 # instructions rise above the base by more than 0.1 %, or if an allocation count
 # rises at all.
@@ -295,29 +296,8 @@ jobs:
           done <<< "$rows"
           exit "$status"
 
-  detect:
-    name: Detect optional suites
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      oracle: ${{ steps.oracle.outputs.present }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - id: oracle
-        if: hashFiles('nacar/oracle/CMakeLists.txt') != ''
-        run: echo 'present=true' >> "$GITHUB_OUTPUT"
-
-  # Stub: runs when nacar/oracle exists. It expects the oracle to define the
-  # option NACAR_ORACLE (OFF by default) and to register its tests with the
-  # ctest label "oracle".
   oracle:
     name: Oracle
-    needs: detect
-    if: needs.detect.outputs.oracle == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

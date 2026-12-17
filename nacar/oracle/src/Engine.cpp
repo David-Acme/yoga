@@ -1,0 +1,327 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include "nacar/oracle/src/Engine.h"
+
+#include <yoga/Yoga.h>
+
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <vector>
+
+#include "nacar/oracle/src/Layout.h"
+#include "nacar/oracle/src/Model.h"
+#include "nacar/oracle/src/Properties.h"
+#include "nacar/oracle/src/Scenario.h"
+
+namespace nacar::oracle {
+namespace {
+
+constexpr std::uint64_t FNV_OFFSET = 1469598103934665603ULL;
+constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
+
+std::uint64_t fold(std::uint64_t hash, std::uint32_t word) {
+  return (hash ^ word) * FNV_PRIME;
+}
+
+std::string describe(float value) {
+  std::array<char, 64> buffer{};
+  std::snprintf(
+      buffer.data(),
+      buffer.size(),
+      "%.9g (0x%08x)",
+      static_cast<double>(value),
+      bitsOf(value));
+  return buffer.data();
+}
+
+std::string describeValue(const Value& value) {
+  return std::to_string(static_cast<int>(value.kind)) + ":" +
+      describe(value.number);
+}
+
+class LiveTree {
+ public:
+  explicit LiveTree(Model& model) : model_{model}, config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, model.scale());
+  }
+
+  LiveTree(const LiveTree&) = delete;
+  LiveTree& operator=(const LiveTree&) = delete;
+  LiveTree(LiveTree&&) = delete;
+  LiveTree& operator=(LiveTree&&) = delete;
+
+  ~LiveTree() {
+    if (refs_[0] != nullptr) {
+      YGNodeFreeRecursive(refs_[0]);
+    }
+    YGConfigFree(config_);
+  }
+
+  void apply(const Edit& edit) {
+    switch (edit.kind) {
+      case EditKind::NewNode: {
+        auto* node = YGNodeNewWithConfig(config_);
+        refs_[edit.node] = node;
+        if (model_.node(edit.node).measured) {
+          YGNodeSetMeasureFunc(node, measureLeaf);
+          YGNodeSetContext(node, &model_.node(edit.node).leaf);
+        }
+        return;
+      }
+      case EditKind::Set:
+        applyProperty(refs_[edit.node], edit.prop, edit.sub, edit.value);
+        return;
+      case EditKind::Leaf:
+        return;
+      case EditKind::Insert:
+        YGNodeInsertChild(refs_[edit.parent], refs_[edit.node], edit.index);
+        return;
+      case EditKind::Remove:
+        YGNodeRemoveChild(refs_[edit.parent], refs_[edit.node]);
+        return;
+      case EditKind::Free:
+        YGNodeFreeRecursive(refs_[edit.node]);
+        return;
+      case EditKind::MarkDirty:
+        YGNodeMarkDirty(refs_[edit.node]);
+        return;
+      case EditKind::Layout:
+        return;
+    }
+  }
+
+  YGNodeRef ref(std::size_t index) const {
+    return refs_[index];
+  }
+
+ private:
+  Model& model_;
+  YGConfigRef config_;
+  std::array<YGNodeRef, MAX_NODES> refs_{};
+};
+
+/** The same final state built from scratch, with no edit history. */
+class FreshTree {
+ public:
+  explicit FreshTree(Model& model) : config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, model.scale());
+    for (const auto index : model.alive()) {
+      auto& state = model.node(index);
+      refs_[index] = YGNodeNewWithConfig(config_);
+      if (state.measured) {
+        YGNodeSetMeasureFunc(refs_[index], measureLeaf);
+        YGNodeSetContext(refs_[index], &state.leaf);
+      }
+      forEachSetting(
+          model,
+          index,
+          [this, index](Prop prop, std::size_t sub, const Value& value) {
+            applyProperty(refs_[index], prop, sub, value);
+          });
+    }
+    for (const auto parent : model.alive()) {
+      const auto& children = model.node(parent).children;
+      for (std::size_t position = 0; position < children.size(); ++position) {
+        YGNodeInsertChild(refs_[parent], refs_[children[position]], position);
+      }
+    }
+  }
+
+  FreshTree(const FreshTree&) = delete;
+  FreshTree& operator=(const FreshTree&) = delete;
+  FreshTree(FreshTree&&) = delete;
+  FreshTree& operator=(FreshTree&&) = delete;
+
+  ~FreshTree() {
+    if (refs_[0] != nullptr) {
+      YGNodeFreeRecursive(refs_[0]);
+    }
+    YGConfigFree(config_);
+  }
+
+  YGNodeRef root() const {
+    return refs_[0];
+  }
+  YGNodeRef ref(std::size_t index) const {
+    return refs_[index];
+  }
+
+ private:
+  YGConfigRef config_;
+  std::array<YGNodeRef, MAX_NODES> refs_{};
+};
+
+void checkModel(
+    const Model& model,
+    const LiveTree& live,
+    std::size_t step,
+    Report& report) {
+  if (!report.modelMismatch.empty()) {
+    return;
+  }
+  for (const auto node : model.alive()) {
+    for (std::size_t index = 0; index < PROP_COUNT; ++index) {
+      const auto prop = static_cast<Prop>(index);
+      if (!isEnabled(prop, model.grid()) || !hasReadback(prop)) {
+        continue;
+      }
+      for (std::size_t sub = 0; sub < subCount(prop); ++sub) {
+        auto expected = model.node(node).style[slotOf(prop, sub)];
+        if (expected.kind == Kind::Span) {
+          expected = Value::ofAuto();
+        }
+        const auto actual = readProperty(live.ref(node), prop, sub);
+        if (actual != expected) {
+          report.modelMismatch = "step " + std::to_string(step) + " node " +
+              std::to_string(node) + " " + propName(prop) + " sub " +
+              std::to_string(sub) + " model " + describeValue(expected) +
+              " yoga " + describeValue(actual);
+          return;
+        }
+      }
+    }
+  }
+}
+
+void verify(
+    Model& model,
+    const LiveTree& live,
+    const Edit& layout,
+    std::size_t step,
+    const std::string& label,
+    Report& report,
+    bool trace) {
+  const auto direction = layout.rtl ? YGDirectionRTL : YGDirectionLTR;
+  YGNodeCalculateLayout(live.ref(0), layout.width, layout.height, direction);
+  FreshTree fresh{model};
+  YGNodeCalculateLayout(fresh.root(), layout.width, layout.height, direction);
+
+  StepFailure failure;
+  failure.step = step;
+  failure.label = label;
+  for (const auto node : model.alive()) {
+    const auto actual = readLayout(live.ref(node));
+    const auto expected = readLayout(fresh.ref(node));
+    for (std::size_t field = 0; field < LAYOUT_FIELD_COUNT; ++field) {
+      report.fingerprint = fold(report.fingerprint, bitsOf(actual[field]));
+      report.fingerprint = fold(report.fingerprint, bitsOf(expected[field]));
+      const std::string where =
+          "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
+      if (trace) {
+        report.trace.push_back(
+            "step " + std::to_string(step) + " " + label + " " + where +
+            " live=" + describe(actual[field]) +
+            " fresh=" + describe(expected[field]));
+      }
+      const bool liveFinite = std::isfinite(actual[field]);
+      const bool freshFinite = std::isfinite(expected[field]);
+      if (!(liveFinite && freshFinite) && !failure.nonFinite) {
+        const char* origin =
+            liveFinite ? "fresh-only" : (freshFinite ? "live-only" : "both");
+        failure.nonFinite = true;
+        failure.nonFiniteKey = std::string{"nonfinite "} + origin + " " +
+            LAYOUT_FIELD_NAMES[field] + " " + label;
+        failure.nonFiniteDetail = where + " live=" + describe(actual[field]) +
+            " fresh=" + describe(expected[field]);
+      }
+      if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
+          !failure.mismatch) {
+        failure.mismatch = true;
+        failure.mismatchKey =
+            std::string{"mismatch "} + LAYOUT_FIELD_NAMES[field] + " " + label;
+        failure.mismatchDetail = where + " live=" + describe(actual[field]) +
+            " fresh=" + describe(expected[field]);
+      }
+    }
+  }
+  if (failure.mismatch || failure.nonFinite) {
+    report.failures.push_back(std::move(failure));
+  }
+}
+
+} // namespace
+
+std::size_t Report::mismatchSteps() const {
+  std::size_t count = 0;
+  for (const auto& failure : failures) {
+    count += failure.mismatch ? 1U : 0U;
+  }
+  return count;
+}
+
+std::size_t Report::nonFiniteSteps() const {
+  std::size_t count = 0;
+  for (const auto& failure : failures) {
+    count += failure.nonFinite ? 1U : 0U;
+  }
+  return count;
+}
+
+const StepFailure* Report::firstMismatch() const {
+  for (const auto& failure : failures) {
+    if (failure.mismatch) {
+      return &failure;
+    }
+  }
+  return nullptr;
+}
+
+const StepFailure* Report::firstNonFinite() const {
+  for (const auto& failure : failures) {
+    if (failure.nonFinite) {
+      return &failure;
+    }
+  }
+  return nullptr;
+}
+
+Report runScenario(const Scenario& scenario, RunOptions options) {
+  Report report;
+  report.fingerprint = FNV_OFFSET;
+  Model model{scenario.scale, scenario.grid, scenario.dropped};
+  LiveTree live{model};
+  std::vector<Edit> edits;
+  std::size_t step = 0;
+  try {
+    planRoot(model, scenario.rootEntropy, edits);
+    for (const auto& edit : edits) {
+      live.apply(edit);
+    }
+    for (step = 0; step < scenario.steps.size(); ++step) {
+      edits.clear();
+      const auto label = planStep(model, scenario.steps[step], edits);
+      const bool laidOut =
+          options.layoutEveryStep || step + 1 == scenario.steps.size();
+      for (const auto& edit : edits) {
+        if (edit.kind == EditKind::Layout) {
+          if (laidOut) {
+            verify(model, live, edit, step, label, report, options.trace);
+          }
+        } else {
+          live.apply(edit);
+        }
+      }
+      report.stepsRun += 1;
+      if (options.checkModel) {
+        checkModel(model, live, step, report);
+      }
+    }
+  } catch (const std::exception& error) {
+    report.asserted = true;
+    report.assertStep = step;
+    report.assertMessage = error.what();
+  }
+  report.settingCount = model.settingCount();
+  return report;
+}
+
+} // namespace nacar::oracle

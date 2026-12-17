@@ -28,6 +28,12 @@ if(NACAR_BENCH)
     add_subdirectory(nacar/bench)
 endif()
 
+option(NACAR_ORACLE "Build nacar's history-independence oracle" OFF)
+if(NACAR_ORACLE)
+    enable_testing()
+    add_subdirectory(nacar/oracle)
+endif()
+
 # cmake install config
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
