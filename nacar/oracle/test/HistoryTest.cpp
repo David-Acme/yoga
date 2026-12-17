@@ -28,7 +28,6 @@ using nacar::oracle::FailureKind;
 
 constexpr std::uint64_t FNV_OFFSET_BASIS = 1469598103934665603ULL;
 constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
-constexpr std::uint64_t GRID_SEEDS = 10000;
 
 using Baseline = std::map<std::string, std::string>;
 
@@ -140,12 +139,68 @@ std::string hexOf(std::uint64_t value) {
 /** Returns whether `actual` equals the baseline. Any difference fails, higher
  * or lower, so every improvement is a reviewed change to the baseline. */
 template <typename T>
-bool expectBaseline(const char* name, const T& actual, const T& expected) {
+bool expectBaseline(
+    const char* path,
+    const char* name,
+    const T& actual,
+    const T& expected) {
   EXPECT_EQ(actual, expected)
       << name << " changed from " << expected << " to " << actual
-      << ". A fix must lower the baseline in the same commit (update "
-      << NACAR_ORACLE_FLEX_BASELINE << "); a higher count is a regression.";
+      << ". A fix must lower the baseline in the same commit (update " << path
+      << "); a higher count is a regression.";
   return actual == expected;
+}
+
+/** Runs one pass and compares its counts and fingerprint with the baseline at
+ * `path`. The seed count and the steps come from the baseline, so the counts
+ * only mean something at the recorded values. */
+void expectBaselinePass(bool grid, const char* path) {
+  const auto baseline = readBaseline(path);
+  const auto steps = baselineNumber(baseline, "steps");
+  const auto totals = sweep(grid, baselineNumber(baseline, "seeds"), steps);
+  bool drifted = false;
+  drifted |= !expectBaseline<std::uint64_t>(
+      path,
+      "mismatch_steps",
+      totals.mismatchSteps,
+      baselineNumber(baseline, "mismatch_steps"));
+  drifted |= !expectBaseline<std::uint64_t>(
+      path,
+      "mismatch_seeds",
+      totals.mismatchSeeds,
+      baselineNumber(baseline, "mismatch_seeds"));
+  drifted |= !expectBaseline<std::uint64_t>(
+      path,
+      "nonfinite_steps",
+      totals.nonFiniteSteps,
+      baselineNumber(baseline, "nonfinite_steps"));
+  drifted |= !expectBaseline<std::uint64_t>(
+      path,
+      "nonfinite_seeds",
+      totals.nonFiniteSeeds,
+      baselineNumber(baseline, "nonfinite_seeds"));
+  drifted |= !expectBaseline<std::string>(
+      path,
+      "fingerprint",
+      hexOf(totals.fingerprint),
+      baselineText(baseline, "fingerprint"));
+  EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
+  if (drifted && totals.mismatchSeeds != 0) {
+    ADD_FAILURE() << reproductionOf(
+        grid,
+        totals.firstMismatchSeed,
+        steps,
+        FailureKind::Mismatch,
+        "FirstMismatch");
+  }
+  if (drifted && totals.nonFiniteSeeds != 0) {
+    ADD_FAILURE() << reproductionOf(
+        grid,
+        totals.firstNonFiniteSeed,
+        steps,
+        FailureKind::NonFinite,
+        "FirstNonFinite");
+  }
 }
 
 } // namespace
@@ -194,80 +249,15 @@ TEST(HistoryOracle, SameSeedSameResult) {
   }
 }
 
-/** The CI gate. Seeds and steps come from the baseline, so the counts are only
- * comparable to the baseline when both are the recorded ones. */
+/** The CI gate for the flex pass: an exact ratchet on flex-baseline.txt. */
 TEST(HistoryOracle, FlexPass) {
-  const auto baseline = readBaseline(NACAR_ORACLE_FLEX_BASELINE);
-  const auto steps = baselineNumber(baseline, "steps");
-  const auto totals = sweep(false, baselineNumber(baseline, "seeds"), steps);
-  bool drifted = false;
-  drifted |= !expectBaseline<std::uint64_t>(
-      "mismatch_steps",
-      totals.mismatchSteps,
-      baselineNumber(baseline, "mismatch_steps"));
-  drifted |= !expectBaseline<std::uint64_t>(
-      "mismatch_seeds",
-      totals.mismatchSeeds,
-      baselineNumber(baseline, "mismatch_seeds"));
-  drifted |= !expectBaseline<std::uint64_t>(
-      "nonfinite_steps",
-      totals.nonFiniteSteps,
-      baselineNumber(baseline, "nonfinite_steps"));
-  drifted |= !expectBaseline<std::uint64_t>(
-      "nonfinite_seeds",
-      totals.nonFiniteSeeds,
-      baselineNumber(baseline, "nonfinite_seeds"));
-  drifted |= !expectBaseline<std::string>(
-      "fingerprint",
-      hexOf(totals.fingerprint),
-      baselineText(baseline, "fingerprint"));
-  EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
-  if (drifted && totals.mismatchSeeds != 0) {
-    ADD_FAILURE() << reproductionOf(
-        false,
-        totals.firstMismatchSeed,
-        steps,
-        FailureKind::Mismatch,
-        "FirstMismatch");
-  }
-  if (drifted && totals.nonFiniteSeeds != 0) {
-    ADD_FAILURE() << reproductionOf(
-        false,
-        totals.firstNonFiniteSeed,
-        steps,
-        FailureKind::NonFinite,
-        "FirstNonFinite");
-  }
+  expectBaselinePass(false, NACAR_ORACLE_FLEX_BASELINE);
 }
 
-/** Not in the CI gate: its grid fingerprint differs between GCC and Clang, so
- * no exact baseline can hold across toolchains. See README.md. */
+/** The CI gate for the grid pass: an exact ratchet on grid-baseline.txt. */
 TEST(HistoryOracle, GridPass) {
   if (!nacar::oracle::HAS_GRID) {
     GTEST_SKIP() << "this Yoga has no grid API";
   }
-  const auto steps = nacar::oracle::DEFAULT_STEPS;
-  const auto totals =
-      sweep(true, envNumber("NACAR_ORACLE_GRID_SEEDS", GRID_SEEDS), steps);
-  EXPECT_EQ(totals.mismatchSteps, 0U)
-      << "failing steps; first seed " << totals.firstMismatchSeed;
-  EXPECT_EQ(totals.nonFiniteSteps, 0U)
-      << "NaN or infinity steps; first seed " << totals.firstNonFiniteSeed;
-  EXPECT_EQ(totals.assertSeeds, 0U);
-  if (totals.mismatchSeeds != 0) {
-    ADD_FAILURE() << reproductionOf(
-        true,
-        totals.firstMismatchSeed,
-        steps,
-        FailureKind::Mismatch,
-        "FirstMismatch");
-  }
-  if (totals.nonFiniteSeeds != 0) {
-    ADD_FAILURE() << reproductionOf(
-        true,
-        totals.firstNonFiniteSeed,
-        steps,
-        FailureKind::NonFinite,
-        "FirstNonFinite");
-  }
+  expectBaselinePass(true, NACAR_ORACLE_GRID_BASELINE);
 }

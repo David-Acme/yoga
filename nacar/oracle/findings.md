@@ -138,7 +138,8 @@ Non-finite clusters:
 
 - Same seed, same result: `--twice` over 10000 seeds reports 0 nondeterministic seeds for GCC Release flex, GCC Release grid and Clang Release flex. Clang Release grid was not run with `--twice`.
 - Flex pass: the fingerprint `312a569fe05c2df0` is identical across GCC Release, Clang Release, GCC Debug and Clang ASan+UBSan (isolated). v3.2.2's flex fingerprint `20ec5d7093924328` is identical across GCC Release and Clang ASan+UBSan.
-- Grid pass: not identical across compilers. GCC (Debug and Release) gives `716e008103ea6300`; Clang (Debug, Release and ASan+UBSan) gives `b43b89e6a9782b80`. Mismatch and non-finite counts differ too (14913/3748 vs 14929/3744 mismatch steps/seeds).
+- Grid pass, before the draw-order fix: not identical across compilers. GCC (Debug and Release) gave `716e008103ea6300`; Clang (Debug, Release and ASan+UBSan) gave `b43b89e6a9782b80`. Mismatch and non-finite counts differed too (14913/3748 vs 14929/3744 mismatch steps/seeds). The grid tables in this file are from before the fix.
+- Grid pass, after the fix (commit `a3039e06`): identical across GCC and Clang, Debug and Release, with fingerprint `b43b89e6a9782b80`. Its counts are the gate's baseline in `grid-baseline.txt`.
 
 Where the grid difference comes from (what was checked):
 
