@@ -42,25 +42,153 @@ jobs:
       matrix:
         # cxxlib is libc++ for Clang on Linux, as upstream builds it. flags
         # reaches C, C++ and the linker; cxxlib reaches C++ and the linker only,
-        # because -stdlib is an error when compiling C under -Werror.
+        # because -stdlib is an error when compiling C under -Werror. The
+        # sanitizer job links libstdc++: Ubuntu's libc++ allocates exception
+        # messages with operator new and its libc++abi frees them with free,
+        # which ASan reports as a mismatch (llvm/llvm-project#59432).
         include:
-          - { name: linux-x64-gcc-Debug, os: ubuntu-24.04, build_type: Debug, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
-          - { name: linux-x64-gcc-Release, os: ubuntu-24.04, build_type: Release, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
-          - { name: linux-x64-clang-Debug, os: ubuntu-24.04, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
-          - { name: linux-x64-clang-Release, os: ubuntu-24.04, build_type: Release, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
-          - { name: linux-x64-clang-asan-ubsan-Debug, os: ubuntu-24.04, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: -fsanitize=address,undefined -fno-sanitize-recover=all }
-          - { name: linux-arm64-gcc-Debug, os: ubuntu-24.04-arm, build_type: Debug, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
-          - { name: linux-arm64-gcc-Release, os: ubuntu-24.04-arm, build_type: Release, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
-          - { name: linux-arm64-clang-Debug, os: ubuntu-24.04-arm, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
-          - { name: linux-arm64-clang-Release, os: ubuntu-24.04-arm, build_type: Release, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
-          - { name: macos-arm64-appleclang-Debug, os: macos-15, build_type: Debug, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
-          - { name: macos-arm64-appleclang-Release, os: macos-15, build_type: Release, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
-          - { name: macos-x64-appleclang-Debug, os: macos-15-intel, build_type: Debug, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
-          - { name: macos-x64-appleclang-Release, os: macos-15-intel, build_type: Release, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
-          - { name: windows-x64-msvc-Debug, os: windows-2025, build_type: Debug, arch: x64 }
-          - { name: windows-x64-msvc-Release, os: windows-2025, build_type: Release, arch: x64 }
-          - { name: windows-arm64-msvc-Debug, os: windows-11-arm, build_type: Debug, arch: ARM64 }
-          - { name: windows-arm64-msvc-Release, os: windows-11-arm, build_type: Release, arch: ARM64 }
+          - {
+              name: linux-x64-gcc-Debug,
+              os: ubuntu-24.04,
+              build_type: Debug,
+              cc: gcc,
+              cxx: g++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: linux-x64-gcc-Release,
+              os: ubuntu-24.04,
+              build_type: Release,
+              cc: gcc,
+              cxx: g++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: linux-x64-clang-Debug,
+              os: ubuntu-24.04,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: -stdlib=libc++,
+              flags: '',
+            }
+          - {
+              name: linux-x64-clang-Release,
+              os: ubuntu-24.04,
+              build_type: Release,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: -stdlib=libc++,
+              flags: '',
+            }
+          - {
+              name: linux-x64-clang-asan-ubsan-Debug,
+              os: ubuntu-24.04,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: '',
+              flags: -fsanitize=address,
+              undefined -fno-sanitize-recover=all,
+            }
+          - {
+              name: linux-arm64-gcc-Debug,
+              os: ubuntu-24.04-arm,
+              build_type: Debug,
+              cc: gcc,
+              cxx: g++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: linux-arm64-gcc-Release,
+              os: ubuntu-24.04-arm,
+              build_type: Release,
+              cc: gcc,
+              cxx: g++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: linux-arm64-clang-Debug,
+              os: ubuntu-24.04-arm,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: -stdlib=libc++,
+              flags: '',
+            }
+          - {
+              name: linux-arm64-clang-Release,
+              os: ubuntu-24.04-arm,
+              build_type: Release,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: -stdlib=libc++,
+              flags: '',
+            }
+          - {
+              name: macos-arm64-appleclang-Debug,
+              os: macos-15,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: macos-arm64-appleclang-Release,
+              os: macos-15,
+              build_type: Release,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: macos-x64-appleclang-Debug,
+              os: macos-15-intel,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: macos-x64-appleclang-Release,
+              os: macos-15-intel,
+              build_type: Release,
+              cc: clang,
+              cxx: clang++,
+              cxxlib: '',
+              flags: '',
+            }
+          - {
+              name: windows-x64-msvc-Debug,
+              os: windows-2025,
+              build_type: Debug,
+              arch: x64,
+            }
+          - {
+              name: windows-x64-msvc-Release,
+              os: windows-2025,
+              build_type: Release,
+              arch: x64,
+            }
+          - {
+              name: windows-arm64-msvc-Debug,
+              os: windows-11-arm,
+              build_type: Debug,
+              arch: ARM64,
+            }
+          - {
+              name: windows-arm64-msvc-Release,
+              os: windows-11-arm,
+              build_type: Release,
+              arch: ARM64,
+            }
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
