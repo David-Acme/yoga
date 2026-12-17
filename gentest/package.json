@@ -20,6 +20,6 @@
     "@types/node": "^22.0.0",
     "@types/selenium-webdriver": "^4.1.21",
     "babel-register-esm": "^1.2.5",
-    "glob": "^10.4.2"
+    "glob": "^14.0.6"
   }
 }
