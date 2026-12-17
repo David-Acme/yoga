@@ -114,6 +114,7 @@ def scenarios_mode(args: argparse.Namespace) -> int:
         "| Build allocations | Measure calls | Deterministic |"
     )
     print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |")
+    stable = True
     for shape in SHAPES:
         for nodes in SIZES:
             for operation in OPERATIONS:
@@ -136,8 +137,9 @@ def scenarios_mode(args: argparse.Namespace) -> int:
                     flush=True,
                 )
                 if not deterministic:
+                    stable = False
                     print(f"  runs differ: {runs}", file=sys.stderr)
-    return 0
+    return 0 if stable else 1
 
 
 def captures_mode(args: argparse.Namespace) -> int:
