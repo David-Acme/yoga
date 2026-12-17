@@ -23,6 +23,11 @@ if(NACAR_DETERMINISM)
     add_subdirectory(nacar/determinism)
 endif()
 
+option(NACAR_BENCH "Build nacar's cachegrind scenario benchmark" OFF)
+if(NACAR_BENCH)
+    add_subdirectory(nacar/bench)
+endif()
+
 # cmake install config
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
