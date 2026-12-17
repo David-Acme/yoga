@@ -18,6 +18,11 @@ if ('${CMAKE_CXX_COMPILER_ID}' MATCHES 'Clang' AND  BUILD_FUZZ_TESTS)
     add_subdirectory(fuzz)
 endif()
 
+option(NACAR_DETERMINISM "Build nacar's layout determinism program" OFF)
+if(NACAR_DETERMINISM)
+    add_subdirectory(nacar/determinism)
+endif()
+
 # cmake install config
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
