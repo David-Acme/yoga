@@ -6,15 +6,87 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include <yoga/Yoga.h>
 
-#define TREE_COUNT 240
+#define BASE_TREE_COUNT 240
+#define EXTENDED_TREE_COUNT 240
+#define TREE_COUNT (BASE_TREE_COUNT + EXTENDED_TREE_COUNT)
 #define MAX_NODES 48
+#define MIN_GRID_NODES 8
+#define REPORTED_NON_FINITE 20
 #define SEED UINT64_C(0x6e61636172)
+
+#define FEATURE_LIST(X)                                               \
+  X(DIRECTION, "direction")                                           \
+  X(FLEX_DIRECTION, "flex-direction")                                 \
+  X(FLEX_WRAP, "flex-wrap")                                           \
+  X(JUSTIFY_CONTENT, "justify-content")                               \
+  X(ALIGN_ITEMS, "align-items")                                       \
+  X(ALIGN_SELF, "align-self")                                         \
+  X(ALIGN_CONTENT, "align-content")                                   \
+  X(ALIGN_BASELINE, "align-baseline")                                 \
+  X(FLEX_GROW, "flex-grow")                                           \
+  X(FLEX_SHRINK, "flex-shrink")                                       \
+  X(FLEX_BASIS, "flex-basis")                                         \
+  X(FLEX_BASIS_PERCENT, "flex-basis-percent")                         \
+  X(SIZE, "size")                                                     \
+  X(SIZE_PERCENT, "size-percent")                                     \
+  X(MIN_SIZE, "min-size")                                             \
+  X(MIN_PERCENT, "min-percent")                                       \
+  X(MAX_SIZE, "max-size")                                             \
+  X(MAX_PERCENT, "max-percent")                                       \
+  X(MIN_MAX_KEYWORD, "min-max-keyword")                               \
+  X(ASPECT_RATIO, "aspect-ratio")                                     \
+  X(BOX_SIZING, "box-sizing")                                         \
+  X(OVERFLOW, "overflow")                                             \
+  X(POSITION_ABSOLUTE, "position-absolute")                           \
+  X(POSITION_STATIC, "position-static")                               \
+  X(POSITION_RELATIVE_INSETS, "position-relative-insets")             \
+  X(INSET_PHYSICAL, "inset-left-top-right-bottom")                    \
+  X(INSET_START_END, "inset-start-end")                               \
+  X(INSET_COMPOUND, "inset-horizontal-vertical-all")                  \
+  X(MARGIN, "margin")                                                 \
+  X(MARGIN_AUTO, "margin-auto")                                       \
+  X(PADDING, "padding")                                               \
+  X(BORDER, "border")                                                 \
+  X(GAP, "gap")                                                       \
+  X(GAP_PERCENT, "gap-percent")                                       \
+  X(DISPLAY_NONE, "display-none")                                     \
+  X(DISPLAY_CONTENTS, "display-contents")                             \
+  X(DISPLAY_GRID_LANES, "display-grid-lanes")                         \
+  X(BASELINE_FUNC, "baseline-func")                                   \
+  X(MEASURE, "measure")                                               \
+  X(GRID_CONTAINER, "grid-container")                                 \
+  X(GRID_TRACKS, "grid-tracks")                                       \
+  X(GRID_TRACK_MINMAX, "grid-track-minmax")                           \
+  X(GRID_AUTO_TRACKS, "grid-auto-tracks")                             \
+  X(GRID_AUTO_REPEAT, "grid-auto-repeat")                             \
+  X(GRID_AUTO_FLOW, "grid-auto-flow")                                 \
+  X(GRID_TEMPLATE_AREAS, "grid-template-areas")                       \
+  X(GRID_AREA, "grid-area")                                           \
+  X(GRID_LINE, "grid-line")                                           \
+  X(GRID_SPAN, "grid-span")                                           \
+  X(GRID_AUTO_PLACEMENT, "grid-auto-placement")                       \
+  X(WEB_DEFAULTS, "web-defaults")                                     \
+  X(POINT_SCALE, "point-scale")                                       \
+  X(ERRATA, "errata")                                                 \
+  X(EXP_WEB_FLEX_BASIS, "exp-web-flex-basis")                         \
+  X(EXP_FIX_FLEX_BASIS_FIT_CONTENT, "exp-fix-flex-basis-fit-content") \
+  X(EXP_GRID_LANES, "exp-grid-lanes")
+
+#define FEATURE_ENUM(id, name) F_##id,
+#define FEATURE_NAME(id, name) name,
+
+enum Feature { FEATURE_LIST(FEATURE_ENUM) F_COUNT };
+
+typedef char FEATURES_FIT_IN_MASK[F_COUNT <= 64 ? 1 : -1];
+
+static const char* const FEATURE_NAMES[F_COUNT] = {FEATURE_LIST(FEATURE_NAME)};
 
 static const float POINT_SCALES[5] = {1.0f, 1.5f, 2.0f, 2.625f, 3.0f};
 
@@ -205,6 +277,18 @@ static float quarter(uint64_t* state, unsigned n) {
   return (float)pick(state, n) / 4.0f;
 }
 
+static uint64_t bit(int on, unsigned feature) {
+  return on ? UINT64_C(1) << feature : 0;
+}
+
+static bool differs_float(float a, float b) {
+  return a != b && !(isnan(a) && isnan(b));
+}
+
+static bool differs_value(YGValue a, YGValue b) {
+  return a.unit != b.unit || differs_float(a.value, b.value);
+}
+
 typedef struct {
   unsigned chars;
   float charWidth;
@@ -214,7 +298,17 @@ typedef struct {
 typedef struct {
   YGNodeRef nodes[MAX_NODES];
   Leaf leaves[MAX_NODES];
+  unsigned parent[MAX_NODES];
+  int areas[MAX_NODES];
+  uint64_t marks[MAX_NODES];
+  bool laid[MAX_NODES];
 } Tree;
+
+typedef struct {
+  bool grid;
+  bool baseline;
+  bool gridLanes;
+} Plan;
 
 static YGSize measure(
     YGNodeConstRef node,
@@ -241,6 +335,10 @@ static YGSize measure(
       ? height
       : (float)lines * leaf->lineHeight;
   return size;
+}
+
+static float baseline_ascent(YGNodeConstRef node, float width, float height) {
+  return height > 0.0f ? height * 0.75f : 0.0f;
 }
 
 struct Axis {
@@ -299,6 +397,17 @@ static const YGEdge EDGES[4] = {
     YGEdgeTop,
     YGEdgeRight,
     YGEdgeBottom};
+
+static const YGEdge EDGES9[9] = {
+    YGEdgeLeft,
+    YGEdgeTop,
+    YGEdgeRight,
+    YGEdgeBottom,
+    YGEdgeStart,
+    YGEdgeEnd,
+    YGEdgeHorizontal,
+    YGEdgeVertical,
+    YGEdgeAll};
 
 static void style(YGNodeRef node, uint64_t* rng) {
   static const YGFlexDirection DIRECTIONS[4] = {
@@ -372,8 +481,13 @@ static void style(YGNodeRef node, uint64_t* rng) {
   }
 }
 
-static unsigned build(uint64_t* rng, YGConfigRef config, Tree* tree) {
-  unsigned count = 1 + pick(rng, MAX_NODES);
+static unsigned build(
+    uint64_t* rng,
+    YGConfigRef config,
+    Tree* tree,
+    unsigned minCount,
+    bool legacyParents) {
+  unsigned count = minCount + pick(rng, MAX_NODES - minCount + 1);
   unsigned inner[MAX_NODES];
   unsigned innerCount = 0;
   unsigned i;
@@ -382,6 +496,8 @@ static unsigned build(uint64_t* rng, YGConfigRef config, Tree* tree) {
     YGNodeRef node = YGNodeNewWithConfig(config);
     int leaf = i > 0 && pick(rng, 4) == 0;
     tree->nodes[i] = node;
+    tree->areas[i] = -1;
+    tree->marks[i] = 0;
     style(node, rng);
     if (leaf) {
       Leaf* data = &tree->leaves[i];
@@ -390,31 +506,774 @@ static unsigned build(uint64_t* rng, YGConfigRef config, Tree* tree) {
       data->lineHeight = (1.0f + whole(rng, 40)) / 2.0f;
       YGNodeSetContext(node, data);
       YGNodeSetMeasureFunc(node, measure);
-    } else {
+    } else if (legacyParents) {
       inner[innerCount++] = i;
     }
     if (i > 0) {
-      YGNodeRef parent = tree->nodes[inner[pick(rng, innerCount)]];
-      YGNodeInsertChild(parent, node, YGNodeGetChildCount(parent));
+      unsigned parent = inner[pick(rng, innerCount)];
+      tree->parent[i] = parent;
+      YGNodeInsertChild(
+          tree->nodes[parent], node, YGNodeGetChildCount(tree->nodes[parent]));
+    }
+    if (!legacyParents && !leaf) {
+      inner[innerCount++] = i;
     }
   }
   return count;
 }
 
-static void feed_node(Sha256* s, YGNodeRef node) {
+static void mark_laid(Tree* tree, unsigned count) {
+  unsigned i;
+  tree->laid[0] = true;
+  for (i = 1; i < count; i++) {
+    tree->laid[i] = tree->parent[i] != i && tree->laid[tree->parent[i]];
+  }
+}
+
+static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
+  static const YGErrata ERRATA[16] = {
+      YGErrataNone,
+      YGErrataClassic,
+      YGErrataAll,
+      YGErrataStretchFlexBasis,
+      YGErrataAbsolutePositionWithoutInsetsExcludesPadding,
+      YGErrataAbsolutePercentAgainstInnerSize,
+      YGErrataMinSizeUndefinedInsteadOfAuto,
+      YGErrataFlexFirstPassUsesRunningTotals,
+      YGErrataFitContentRowKeepsMaxContentWidth,
+      YGErrataPercentHeightAgainstIndefiniteOwner,
+      YGErrataFlexItemPercentMinMaxAgainstContainerOwner,
+      YGErrataFlexFromClampedFlexBasis,
+      YGErrataContentSizedPercentWidthUnresolved,
+      YGErrataFlexAspectRatioUsesBorderBox,
+      YGErrataFlexAspectRatioOverridesCrossSize,
+      YGErrataFlexFactorSumBelowOneIgnored};
+  Plan plan;
+
+  plan.grid = pick(rng, 2) == 0;
+  plan.baseline = pick(rng, 2) == 0;
+  plan.gridLanes = pick(rng, 3) == 0;
+  YGConfigSetErrata(config, ERRATA[pick(rng, 16)]);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, pick(rng, 3) == 0);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureFixFlexBasisFitContent, pick(rng, 3) == 0);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, plan.gridLanes);
+  return plan;
+}
+
+typedef void (*KeywordSetter)(YGNodeRef);
+
+static const KeywordSetter KEYWORDS[12] = {
+    YGNodeStyleSetMinWidthMaxContent,
+    YGNodeStyleSetMinWidthFitContent,
+    YGNodeStyleSetMinWidthStretch,
+    YGNodeStyleSetMinHeightMaxContent,
+    YGNodeStyleSetMinHeightFitContent,
+    YGNodeStyleSetMinHeightStretch,
+    YGNodeStyleSetMaxWidthMaxContent,
+    YGNodeStyleSetMaxWidthFitContent,
+    YGNodeStyleSetMaxWidthStretch,
+    YGNodeStyleSetMaxHeightMaxContent,
+    YGNodeStyleSetMaxHeightFitContent,
+    YGNodeStyleSetMaxHeightStretch};
+
+static const YGOverflow OVERFLOWS[3] = {
+    YGOverflowHidden,
+    YGOverflowScroll,
+    YGOverflowClip};
+
+static void
+extend(uint64_t* rng, Tree* tree, unsigned count, const Plan* plan) {
+  unsigned i;
+  unsigned k;
+
+  for (i = 0; i < count; i++) {
+    YGNodeRef node = tree->nodes[i];
+    unsigned d;
+
+    if (i > 0) {
+      d = pick(rng, 8);
+      if (d == 0) {
+        YGNodeStyleSetDisplay(node, YGDisplayNone);
+      } else if (d == 1) {
+        YGNodeStyleSetDisplay(node, YGDisplayContents);
+      }
+      if (pick(rng, 4) == 0) {
+        YGNodeStyleSetPositionType(node, YGPositionTypeStatic);
+      }
+    }
+    if (pick(rng, 4) == 0) {
+      YGNodeStyleSetMarginAuto(node, EDGES9[pick(rng, 9)]);
+    }
+    for (k = pick(rng, 3); k > 0; k--) {
+      unsigned edge = pick(rng, 9);
+      YGNodeStyleSetPosition(node, EDGES9[edge], quarter(rng, 400));
+    }
+    if (pick(rng, 3) == 0) {
+      YGNodeStyleSetBoxSizing(node, YGBoxSizingContentBox);
+    }
+    if (pick(rng, 3) == 0) {
+      YGNodeStyleSetOverflow(node, OVERFLOWS[pick(rng, 3)]);
+    }
+    if (pick(rng, 4) == 0) {
+      KEYWORDS[pick(rng, 12)](node);
+    }
+    if (plan->baseline) {
+      if (pick(rng, 2) == 0) {
+        YGNodeSetBaselineFunc(node, baseline_ascent);
+      }
+      if (pick(rng, 2) == 0) {
+        YGNodeStyleSetAlignSelf(node, YGAlignBaseline);
+      }
+      if (pick(rng, 2) == 0) {
+        YGNodeStyleSetAlignItems(node, YGAlignBaseline);
+      }
+    }
+    if (plan->gridLanes && YGNodeGetChildCount(node) > 0 &&
+        YGNodeStyleGetDisplay(node) == YGDisplayFlex && pick(rng, 2) == 0) {
+      YGNodeStyleSetDisplay(node, YGDisplayGridLanes);
+    }
+  }
+}
+
+struct GridAxis {
+  void (*count)(YGNodeRef, size_t);
+  void (*track)(YGNodeRef, size_t, YGGridTrackType, float);
+  void (*trackMinMax)(
+      YGNodeRef,
+      size_t,
+      YGGridTrackType,
+      float,
+      YGGridTrackType,
+      float);
+  void (*repeat)(YGNodeRef, YGGridAutoRepeat, size_t, size_t);
+  void (*autoCount)(YGNodeRef, size_t);
+  void (*autoTrack)(YGNodeRef, size_t, YGGridTrackType, float);
+  void (*autoTrackMinMax)(
+      YGNodeRef,
+      size_t,
+      YGGridTrackType,
+      float,
+      YGGridTrackType,
+      float);
+};
+
+static const struct GridAxis GRID_COLUMNS = {
+    YGNodeStyleSetGridTemplateColumnsCount,
+    YGNodeStyleSetGridTemplateColumn,
+    YGNodeStyleSetGridTemplateColumnMinMax,
+    YGNodeStyleSetGridTemplateColumnsAutoRepeat,
+    YGNodeStyleSetGridAutoColumnsCount,
+    YGNodeStyleSetGridAutoColumn,
+    YGNodeStyleSetGridAutoColumnMinMax};
+
+static const struct GridAxis GRID_ROWS = {
+    YGNodeStyleSetGridTemplateRowsCount,
+    YGNodeStyleSetGridTemplateRow,
+    YGNodeStyleSetGridTemplateRowMinMax,
+    YGNodeStyleSetGridTemplateRowsAutoRepeat,
+    YGNodeStyleSetGridAutoRowsCount,
+    YGNodeStyleSetGridAutoRow,
+    YGNodeStyleSetGridAutoRowMinMax};
+
+struct GridLines {
+  void (*start)(YGNodeRef, int);
+  void (*startAuto)(YGNodeRef);
+  void (*startSpan)(YGNodeRef, int);
+  void (*end)(YGNodeRef, int);
+  void (*endAuto)(YGNodeRef);
+  void (*endSpan)(YGNodeRef, int);
+};
+
+static const struct GridLines GRID_COLUMN_LINES = {
+    YGNodeStyleSetGridColumnStart,
+    YGNodeStyleSetGridColumnStartAuto,
+    YGNodeStyleSetGridColumnStartSpan,
+    YGNodeStyleSetGridColumnEnd,
+    YGNodeStyleSetGridColumnEndAuto,
+    YGNodeStyleSetGridColumnEndSpan};
+
+static const struct GridLines GRID_ROW_LINES = {
+    YGNodeStyleSetGridRowStart,
+    YGNodeStyleSetGridRowStartAuto,
+    YGNodeStyleSetGridRowStartSpan,
+    YGNodeStyleSetGridRowEnd,
+    YGNodeStyleSetGridRowEndAuto,
+    YGNodeStyleSetGridRowEndSpan};
+
+struct GridArea {
+  const char* name;
+  int rowStart;
+  int rowEnd;
+  int columnStart;
+  int columnEnd;
+};
+
+struct GridTemplate {
+  unsigned rows;
+  unsigned columns;
+  unsigned areaCount;
+  struct GridArea areas[3];
+};
+
+static const struct GridTemplate TEMPLATES[3] = {
+    {1, 2, 2, {{"a", 1, 2, 1, 2}, {"b", 1, 2, 2, 3}}},
+    {2, 3, 3, {{"h", 1, 2, 1, 4}, {"s", 2, 3, 1, 2}, {"m", 2, 3, 2, 4}}},
+    {2, 2, 3, {{"a", 1, 2, 1, 3}, {"b", 2, 3, 1, 2}, {"c", 2, 3, 2, 3}}}};
+
+static const YGGridTrackType TRACK_TYPES[6] = {
+    YGGridTrackTypePoints,
+    YGGridTrackTypePercent,
+    YGGridTrackTypeFr,
+    YGGridTrackTypeAuto,
+    YGGridTrackTypeMaxContent,
+    YGGridTrackTypeFitContent};
+
+static const YGGridTrackType MIN_TYPES[4] = {
+    YGGridTrackTypePoints,
+    YGGridTrackTypePercent,
+    YGGridTrackTypeAuto,
+    YGGridTrackTypeMaxContent};
+
+static const YGGridTrackType MAX_TYPES[5] = {
+    YGGridTrackTypePoints,
+    YGGridTrackTypePercent,
+    YGGridTrackTypeFr,
+    YGGridTrackTypeAuto,
+    YGGridTrackTypeMaxContent};
+
+static float track_value(uint64_t* rng, YGGridTrackType type) {
+  switch (type) {
+    case YGGridTrackTypePoints:
+      return (float)(20 + pick(rng, 180));
+    case YGGridTrackTypePercent:
+      return (float)(10 + pick(rng, 50));
+    case YGGridTrackTypeFr:
+      return (float)(1 + pick(rng, 3));
+    case YGGridTrackTypeFitContent:
+      return (float)(20 + pick(rng, 180));
+    default:
+      return 0.0f;
+  }
+}
+
+static uint64_t grid_track(
+    uint64_t* rng,
+    YGNodeRef node,
+    const struct GridAxis* axis,
+    bool autoTrack,
+    size_t index,
+    bool points) {
+  if (!points && pick(rng, 3) == 0) {
+    YGGridTrackType min = MIN_TYPES[pick(rng, 4)];
+    YGGridTrackType max = MAX_TYPES[pick(rng, 5)];
+    float minValue = track_value(rng, min);
+    float maxValue = track_value(rng, max);
+    if (autoTrack) {
+      axis->autoTrackMinMax(node, index, min, minValue, max, maxValue);
+    } else {
+      axis->trackMinMax(node, index, min, minValue, max, maxValue);
+    }
+    return bit(1, F_GRID_TRACK_MINMAX);
+  }
+  {
+    YGGridTrackType type =
+        points ? YGGridTrackTypePoints : TRACK_TYPES[pick(rng, 6)];
+    float value = track_value(rng, type);
+    if (autoTrack) {
+      axis->autoTrack(node, index, type, value);
+    } else {
+      axis->track(node, index, type, value);
+    }
+  }
+  return 0;
+}
+
+static uint64_t grid_tracks(
+    uint64_t* rng,
+    YGNodeRef node,
+    const struct GridAxis* axis,
+    unsigned count,
+    bool autoTracks) {
+  uint64_t marks =
+      bit(!autoTracks, F_GRID_TRACKS) | bit(autoTracks, F_GRID_AUTO_TRACKS);
+  unsigned repeatStart = count;
+  unsigned repeatCount = 0;
+  unsigned k;
+
+  if (autoTracks) {
+    axis->autoCount(node, count);
+  } else {
+    axis->count(node, count);
+    if (pick(rng, 4) == 0) {
+      repeatStart = pick(rng, count);
+      repeatCount = 1 + pick(rng, count - repeatStart);
+    }
+  }
+  for (k = 0; k < count; k++) {
+    bool points = k >= repeatStart && k < repeatStart + repeatCount;
+    marks |= grid_track(rng, node, axis, autoTracks, k, points);
+  }
+  if (repeatCount > 0) {
+    axis->repeat(
+        node,
+        pick(rng, 2) == 0 ? YGGridAutoRepeatAutoFill : YGGridAutoRepeatAutoFit,
+        repeatStart,
+        repeatCount);
+    marks |= bit(1, F_GRID_AUTO_REPEAT);
+  }
+  return marks;
+}
+
+static uint64_t grid_container(uint64_t* rng, YGNodeRef node, int* area) {
+  uint64_t marks =
+      grid_tracks(rng, node, &GRID_COLUMNS, 1 + pick(rng, 4), false);
+  unsigned rows = 1 + pick(rng, 3);
+  unsigned templateIndex = pick(rng, 4);
+  static const YGGridAutoFlow FLOWS[4] = {
+      YGGridAutoFlowRow,
+      YGGridAutoFlowRowDense,
+      YGGridAutoFlowColumn,
+      YGGridAutoFlowColumnDense};
+
+  marks |= grid_tracks(rng, node, &GRID_ROWS, rows, false);
+  if (pick(rng, 3) == 0) {
+    marks |= grid_tracks(rng, node, &GRID_COLUMNS, 1 + pick(rng, 2), true);
+  }
+  if (pick(rng, 3) == 0) {
+    marks |= grid_tracks(rng, node, &GRID_ROWS, 1 + pick(rng, 2), true);
+  }
+  YGNodeStyleSetGridAutoFlow(node, FLOWS[pick(rng, 4)]);
+  *area = -1;
+  if (templateIndex < 3) {
+    const struct GridTemplate* t = &TEMPLATES[templateIndex];
+    unsigned k;
+    YGNodeStyleSetGridTemplateAreasCount(
+        node, t->rows, t->columns, t->areaCount);
+    for (k = 0; k < t->areaCount; k++) {
+      YGNodeStyleSetGridTemplateArea(
+          node,
+          k,
+          t->areas[k].name,
+          t->areas[k].rowStart,
+          t->areas[k].rowEnd,
+          t->areas[k].columnStart,
+          t->areas[k].columnEnd);
+    }
+    *area = (int)templateIndex;
+    marks |= bit(1, F_GRID_TEMPLATE_AREAS);
+  }
+  return marks;
+}
+
+static unsigned axis_kind(uint64_t* rng) {
+  unsigned kind = pick(rng, 10);
+  return kind < 4 ? 0 : kind - 3;
+}
+
+static uint64_t place_axis(
+    uint64_t* rng,
+    YGNodeRef node,
+    const struct GridLines* lines,
+    unsigned kind) {
+  int start;
+  int span;
+  int end;
+  switch (kind) {
+    case 1:
+      start = 1 + (int)pick(rng, 4);
+      lines->start(node, start);
+      lines->endAuto(node);
+      return bit(1, F_GRID_LINE);
+    case 2:
+      span = 1 + (int)pick(rng, 3);
+      lines->startAuto(node);
+      lines->endSpan(node, span);
+      return bit(1, F_GRID_SPAN);
+    case 3:
+      span = 1 + (int)pick(rng, 3);
+      lines->startSpan(node, span);
+      lines->endAuto(node);
+      return bit(1, F_GRID_SPAN);
+    case 4:
+      start = 1 + (int)pick(rng, 4);
+      end = start + 1 + (int)pick(rng, 3);
+      lines->start(node, start);
+      lines->end(node, end);
+      return bit(1, F_GRID_LINE);
+    case 5:
+      start = 1 + (int)pick(rng, 3);
+      span = 1 + (int)pick(rng, 3);
+      lines->start(node, start);
+      lines->endSpan(node, span);
+      return bit(1, F_GRID_LINE) | bit(1, F_GRID_SPAN);
+    case 6:
+      lines->start(node, -1);
+      lines->endAuto(node);
+      return bit(1, F_GRID_LINE);
+    default:
+      return 0;
+  }
+}
+
+static uint64_t grid_item(uint64_t* rng, YGNodeRef node, int area) {
+  uint64_t marks = 0;
+  unsigned column;
+  unsigned row;
+
+  if (area >= 0 && pick(rng, 3) == 0) {
+    const struct GridTemplate* t = &TEMPLATES[area];
+    unsigned k = pick(rng, t->areaCount + 1);
+    YGNodeStyleSetGridArea(
+        node, k == t->areaCount ? "missing" : t->areas[k].name);
+    return bit(1, F_GRID_AREA);
+  }
+  column = axis_kind(rng);
+  row = axis_kind(rng);
+  marks |= place_axis(rng, node, &GRID_COLUMN_LINES, column);
+  marks |= place_axis(rng, node, &GRID_ROW_LINES, row);
+  marks |= bit(column == 0 && row == 0, F_GRID_AUTO_PLACEMENT);
+  return marks;
+}
+
+static void grid_pass(uint64_t* rng, Tree* tree, unsigned count) {
+  unsigned i;
+  unsigned j;
+
+  for (i = 0; i < count; i++) {
+    YGNodeRef node = tree->nodes[i];
+    int area = -1;
+
+    if (YGNodeGetChildCount(node) == 0 ||
+        YGNodeStyleGetDisplay(node) != YGDisplayFlex) {
+      continue;
+    }
+    if (i > 0 && pick(rng, 2) == 0) {
+      continue;
+    }
+    YGNodeStyleSetDisplay(node, YGDisplayGrid);
+    tree->marks[i] |= grid_container(rng, node, &area);
+    tree->areas[i] = area;
+    for (j = 1; j < count; j++) {
+      if (tree->parent[j] == i) {
+        tree->marks[j] |= grid_item(rng, tree->nodes[j], area);
+      }
+    }
+  }
+}
+
+static void
+extend_tree(uint64_t* rng, Tree* tree, unsigned count, const Plan* plan) {
+  extend(rng, tree, count, plan);
+  if (plan->grid) {
+    grid_pass(rng, tree, count);
+  }
+}
+
+static uint64_t length_marks(
+    YGValue value,
+    YGValue initial,
+    unsigned points,
+    unsigned percent,
+    int keyword) {
+  if (!differs_value(value, initial)) {
+    return 0;
+  }
+  switch (value.unit) {
+    case YGUnitPoint:
+      return bit(1, points);
+    case YGUnitPercent:
+      return bit(1, percent);
+    case YGUnitMaxContent:
+    case YGUnitFitContent:
+    case YGUnitStretch:
+      return bit(keyword, F_MIN_MAX_KEYWORD);
+    default:
+      return 0;
+  }
+}
+
+static uint64_t node_marks(YGNodeConstRef node, YGNodeConstRef fresh) {
+  static const YGGutter GUTTERS[3] = {YGGutterColumn, YGGutterRow, YGGutterAll};
+  uint64_t marks = 0;
+  bool insets = false;
+  YGPositionType positionType = YGNodeStyleGetPositionType(node);
+  YGDisplay display = YGNodeStyleGetDisplay(node);
+  unsigned i;
+  unsigned g;
+
+  marks |=
+      bit(YGNodeStyleGetDirection(node) != YGNodeStyleGetDirection(fresh),
+          F_DIRECTION);
+  marks |= bit(
+      YGNodeStyleGetFlexDirection(node) != YGNodeStyleGetFlexDirection(fresh),
+      F_FLEX_DIRECTION);
+  marks |=
+      bit(YGNodeStyleGetFlexWrap(node) != YGNodeStyleGetFlexWrap(fresh),
+          F_FLEX_WRAP);
+  marks |= bit(
+      YGNodeStyleGetJustifyContent(node) != YGNodeStyleGetJustifyContent(fresh),
+      F_JUSTIFY_CONTENT);
+  marks |=
+      bit(YGNodeStyleGetAlignItems(node) != YGNodeStyleGetAlignItems(fresh),
+          F_ALIGN_ITEMS);
+  marks |=
+      bit(YGNodeStyleGetAlignSelf(node) != YGNodeStyleGetAlignSelf(fresh),
+          F_ALIGN_SELF);
+  marks |=
+      bit(YGNodeStyleGetAlignContent(node) != YGNodeStyleGetAlignContent(fresh),
+          F_ALIGN_CONTENT);
+  marks |=
+      bit(YGNodeStyleGetAlignItems(node) == YGAlignBaseline ||
+              YGNodeStyleGetAlignSelf(node) == YGAlignBaseline ||
+              YGNodeStyleGetAlignContent(node) == YGAlignBaseline,
+          F_ALIGN_BASELINE);
+  marks |=
+      bit(differs_float(
+              YGNodeStyleGetFlexGrow(node), YGNodeStyleGetFlexGrow(fresh)),
+          F_FLEX_GROW);
+  marks |=
+      bit(differs_float(
+              YGNodeStyleGetFlexShrink(node), YGNodeStyleGetFlexShrink(fresh)),
+          F_FLEX_SHRINK);
+  marks |= length_marks(
+      YGNodeStyleGetFlexBasis(node),
+      YGNodeStyleGetFlexBasis(fresh),
+      F_FLEX_BASIS,
+      F_FLEX_BASIS_PERCENT,
+      0);
+  marks |= length_marks(
+      YGNodeStyleGetWidth(node),
+      YGNodeStyleGetWidth(fresh),
+      F_SIZE,
+      F_SIZE_PERCENT,
+      0);
+  marks |= length_marks(
+      YGNodeStyleGetHeight(node),
+      YGNodeStyleGetHeight(fresh),
+      F_SIZE,
+      F_SIZE_PERCENT,
+      0);
+  marks |= length_marks(
+      YGNodeStyleGetMinWidth(node),
+      YGNodeStyleGetMinWidth(fresh),
+      F_MIN_SIZE,
+      F_MIN_PERCENT,
+      1);
+  marks |= length_marks(
+      YGNodeStyleGetMinHeight(node),
+      YGNodeStyleGetMinHeight(fresh),
+      F_MIN_SIZE,
+      F_MIN_PERCENT,
+      1);
+  marks |= length_marks(
+      YGNodeStyleGetMaxWidth(node),
+      YGNodeStyleGetMaxWidth(fresh),
+      F_MAX_SIZE,
+      F_MAX_PERCENT,
+      1);
+  marks |= length_marks(
+      YGNodeStyleGetMaxHeight(node),
+      YGNodeStyleGetMaxHeight(fresh),
+      F_MAX_SIZE,
+      F_MAX_PERCENT,
+      1);
+  marks |= bit(
+      differs_float(
+          YGNodeStyleGetAspectRatio(node), YGNodeStyleGetAspectRatio(fresh)),
+      F_ASPECT_RATIO);
+  marks |=
+      bit(YGNodeStyleGetBoxSizing(node) != YGNodeStyleGetBoxSizing(fresh),
+          F_BOX_SIZING);
+  marks |=
+      bit(YGNodeStyleGetOverflow(node) != YGNodeStyleGetOverflow(fresh),
+          F_OVERFLOW);
+  for (i = 0; i < 9; i++) {
+    YGValue margin = YGNodeStyleGetMargin(node, EDGES9[i]);
+    YGValue position = YGNodeStyleGetPosition(node, EDGES9[i]);
+    YGValue padding = YGNodeStyleGetPadding(node, EDGES9[i]);
+    marks |= bit(margin.unit == YGUnitAuto, F_MARGIN_AUTO);
+    marks |=
+        bit(margin.unit != YGUnitAuto &&
+                differs_value(margin, YGNodeStyleGetMargin(fresh, EDGES9[i])),
+            F_MARGIN);
+    marks |=
+        bit(differs_value(padding, YGNodeStyleGetPadding(fresh, EDGES9[i])),
+            F_PADDING);
+    marks |=
+        bit(differs_float(
+                YGNodeStyleGetBorder(node, EDGES9[i]),
+                YGNodeStyleGetBorder(fresh, EDGES9[i])),
+            F_BORDER);
+    if (position.unit != YGUnitUndefined) {
+      insets = true;
+      marks |= bit(i < 4, F_INSET_PHYSICAL);
+      marks |= bit(i >= 4 && i < 6, F_INSET_START_END);
+      marks |= bit(i >= 6, F_INSET_COMPOUND);
+    }
+  }
+  for (g = 0; g < 3; g++) {
+    YGValue gap = YGNodeStyleGetGap(node, GUTTERS[g]);
+    marks |=
+        bit(gap.unit == YGUnitPercent &&
+                differs_value(gap, YGNodeStyleGetGap(fresh, GUTTERS[g])),
+            F_GAP_PERCENT);
+    marks |=
+        bit(gap.unit == YGUnitPoint &&
+                differs_value(gap, YGNodeStyleGetGap(fresh, GUTTERS[g])),
+            F_GAP);
+  }
+  marks |= bit(positionType == YGPositionTypeAbsolute, F_POSITION_ABSOLUTE);
+  marks |= bit(positionType == YGPositionTypeStatic, F_POSITION_STATIC);
+  marks |=
+      bit(positionType == YGPositionTypeRelative && insets,
+          F_POSITION_RELATIVE_INSETS);
+  marks |= bit(display == YGDisplayNone, F_DISPLAY_NONE);
+  marks |= bit(display == YGDisplayContents, F_DISPLAY_CONTENTS);
+  marks |= bit(display == YGDisplayGridLanes, F_DISPLAY_GRID_LANES);
+  marks |= bit(display == YGDisplayGrid, F_GRID_CONTAINER);
+  marks |=
+      bit(YGNodeStyleGetGridAutoFlow(node) != YGNodeStyleGetGridAutoFlow(fresh),
+          F_GRID_AUTO_FLOW);
+  marks |= bit(YGNodeHasMeasureFunc(node), F_MEASURE);
+  marks |= bit(YGNodeHasBaselineFunc(node), F_BASELINE_FUNC);
+  return marks;
+}
+
+static uint64_t config_marks(YGConfigRef config, YGErrata initialErrata) {
+  return bit(YGConfigGetUseWebDefaults(config), F_WEB_DEFAULTS) |
+      bit(YGConfigGetPointScaleFactor(config) != 1.0f, F_POINT_SCALE) |
+      bit(YGConfigGetErrata(config) != initialErrata, F_ERRATA) |
+      bit(YGConfigIsExperimentalFeatureEnabled(
+              config, YGExperimentalFeatureWebFlexBasis),
+          F_EXP_WEB_FLEX_BASIS) |
+      bit(YGConfigIsExperimentalFeatureEnabled(
+              config, YGExperimentalFeatureFixFlexBasisFitContent),
+          F_EXP_FIX_FLEX_BASIS_FIT_CONTENT) |
+      bit(YGConfigIsExperimentalFeatureEnabled(
+              config, YGExperimentalFeatureGridLanes),
+          F_EXP_GRID_LANES);
+}
+
+static unsigned g_nonFinite;
+
+static void feed_value(
+    Sha256* treeHash,
+    Sha256* total,
+    float value,
+    bool laid,
+    unsigned tree,
+    unsigned node,
+    const char* field) {
+  if (laid && !isfinite(value)) {
+    if (g_nonFinite < REPORTED_NON_FINITE) {
+      fprintf(
+          stderr,
+          "nan-or-inf tree %u node %u field %s value %g\n",
+          tree,
+          node,
+          field,
+          (double)value);
+    }
+    g_nonFinite++;
+  }
+  sha256_float(treeHash, value);
+  sha256_float(total, value);
+}
+
+static const char* const MARGIN_FIELDS[4] = {
+    "margin.left",
+    "margin.top",
+    "margin.right",
+    "margin.bottom"};
+
+static const char* const PADDING_FIELDS[4] = {
+    "padding.left",
+    "padding.top",
+    "padding.right",
+    "padding.bottom"};
+
+static const char* const BORDER_FIELDS[4] = {
+    "border.left",
+    "border.top",
+    "border.right",
+    "border.bottom"};
+
+static void feed_node(
+    Sha256* treeHash,
+    Sha256* total,
+    YGNodeRef node,
+    bool laid,
+    unsigned tree,
+    unsigned index) {
   YGEdge edge;
-  sha256_float(s, YGNodeLayoutGetLeft(node));
-  sha256_float(s, YGNodeLayoutGetTop(node));
-  sha256_float(s, YGNodeLayoutGetRight(node));
-  sha256_float(s, YGNodeLayoutGetBottom(node));
-  sha256_float(s, YGNodeLayoutGetWidth(node));
-  sha256_float(s, YGNodeLayoutGetHeight(node));
-  sha256_float(s, YGNodeLayoutGetRawWidth(node));
-  sha256_float(s, YGNodeLayoutGetRawHeight(node));
+  feed_value(
+      treeHash, total, YGNodeLayoutGetLeft(node), laid, tree, index, "left");
+  feed_value(
+      treeHash, total, YGNodeLayoutGetTop(node), laid, tree, index, "top");
+  feed_value(
+      treeHash, total, YGNodeLayoutGetRight(node), laid, tree, index, "right");
+  feed_value(
+      treeHash,
+      total,
+      YGNodeLayoutGetBottom(node),
+      laid,
+      tree,
+      index,
+      "bottom");
+  feed_value(
+      treeHash, total, YGNodeLayoutGetWidth(node), laid, tree, index, "width");
+  feed_value(
+      treeHash,
+      total,
+      YGNodeLayoutGetHeight(node),
+      laid,
+      tree,
+      index,
+      "height");
+  feed_value(
+      treeHash,
+      total,
+      YGNodeLayoutGetRawWidth(node),
+      laid,
+      tree,
+      index,
+      "rawWidth");
+  feed_value(
+      treeHash,
+      total,
+      YGNodeLayoutGetRawHeight(node),
+      laid,
+      tree,
+      index,
+      "rawHeight");
   for (edge = YGEdgeLeft; edge <= YGEdgeBottom; edge++) {
-    sha256_float(s, YGNodeLayoutGetMargin(node, edge));
-    sha256_float(s, YGNodeLayoutGetPadding(node, edge));
-    sha256_float(s, YGNodeLayoutGetBorder(node, edge));
+    feed_value(
+        treeHash,
+        total,
+        YGNodeLayoutGetMargin(node, edge),
+        laid,
+        tree,
+        index,
+        MARGIN_FIELDS[edge]);
+    feed_value(
+        treeHash,
+        total,
+        YGNodeLayoutGetPadding(node, edge),
+        laid,
+        tree,
+        index,
+        PADDING_FIELDS[edge]);
+    feed_value(
+        treeHash,
+        total,
+        YGNodeLayoutGetBorder(node, edge),
+        laid,
+        tree,
+        index,
+        BORDER_FIELDS[edge]);
   }
 }
 
@@ -423,6 +1282,10 @@ int main(void) {
   Sha256 total;
   uint8_t digest[32];
   char hex[65];
+  unsigned featureTrees[F_COUNT];
+  unsigned featureNodes[F_COUNT];
+  unsigned detached = 0;
+  unsigned f;
   unsigned t;
 
   if (!sha256_selftest()) {
@@ -430,19 +1293,42 @@ int main(void) {
     return 1;
   }
 
+  memset(featureTrees, 0, sizeof featureTrees);
+  memset(featureNodes, 0, sizeof featureNodes);
   sha256_init(&total);
   printf("trees %u\n", TREE_COUNT);
   for (t = 0; t < TREE_COUNT; t++) {
+    bool extended = t >= BASE_TREE_COUNT;
     float scale = POINT_SCALES[t % 5];
     YGConfigRef config = YGConfigNew();
+    YGErrata initialErrata = YGConfigGetErrata(config);
+    Plan plan = {false, false, false};
     Tree tree;
     Sha256 treeHash;
+    YGNodeRef fresh;
+    uint64_t configBits;
+    uint64_t treeMarks = 0;
     unsigned count;
     unsigned i;
 
     YGConfigSetPointScaleFactor(config, scale);
     YGConfigSetUseWebDefaults(config, pick(&rng, 4) == 0);
-    count = build(&rng, config, &tree);
+    if (extended) {
+      plan = plan_extended(&rng, config);
+    }
+    count =
+        build(&rng, config, &tree, plan.grid ? MIN_GRID_NODES : 1, !extended);
+    mark_laid(&tree, count);
+    if (extended) {
+      extend_tree(&rng, &tree, count, &plan);
+    }
+    fresh = YGNodeNewWithConfig(config);
+    configBits = config_marks(config, initialErrata);
+    for (i = 0; i < count; i++) {
+      tree.marks[i] |= node_marks(tree.nodes[i], fresh) | configBits;
+    }
+    YGNodeFree(fresh);
+
     float availableWidth =
         pick(&rng, 3) == 0 ? YGUndefined : 1.0f + whole(&rng, 400);
     float availableHeight =
@@ -454,8 +1340,18 @@ int main(void) {
 
     sha256_init(&treeHash);
     for (i = 0; i < count; i++) {
-      feed_node(&treeHash, tree.nodes[i]);
-      feed_node(&total, tree.nodes[i]);
+      feed_node(&treeHash, &total, tree.nodes[i], tree.laid[i], t, i);
+      if (tree.laid[i]) {
+        treeMarks |= tree.marks[i];
+        for (f = 0; f < F_COUNT; f++) {
+          featureNodes[f] += (unsigned)((tree.marks[i] >> f) & 1);
+        }
+      } else {
+        detached++;
+      }
+    }
+    for (f = 0; f < F_COUNT; f++) {
+      featureTrees[f] += (unsigned)((treeMarks >> f) & 1);
     }
     sha256_final(&treeHash, digest);
     to_hex(digest, hex);
@@ -463,9 +1359,24 @@ int main(void) {
         "tree %u scale %g nodes %u sha256 %s\n", t, (double)scale, count, hex);
 
     YGNodeFreeRecursive(tree.nodes[0]);
+    for (i = 1; i < count; i++) {
+      if (!tree.laid[i] && tree.parent[i] == i) {
+        YGNodeRemoveChild(tree.nodes[i], tree.nodes[i]);
+        YGNodeFreeRecursive(tree.nodes[i]);
+      }
+    }
     YGConfigFree(config);
   }
 
+  for (f = 0; f < F_COUNT; f++) {
+    printf(
+        "feature %s trees %u nodes %u\n",
+        FEATURE_NAMES[f],
+        featureTrees[f],
+        featureNodes[f]);
+  }
+  printf("detached-nodes %u\n", detached);
+  printf("nan-or-inf %u\n", g_nonFinite);
   sha256_final(&total, digest);
   to_hex(digest, hex);
   printf("total sha256 %s\n", hex);
