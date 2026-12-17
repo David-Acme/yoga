@@ -34,6 +34,8 @@ and records what Yoga computes for each changed or disabled test.
 ## Reproduce
 
 Run from the worktree root. Scratch files stay under `build/scratch-browser/`.
+Node.js v24 must be on `PATH`, and `/usr/bin` must provide `chromium` and
+`chromedriver`.
 
 ```sh
 export WT=$(pwd)
@@ -42,7 +44,6 @@ export TMPDIR=$WT/build/scratch-browser/tmp && mkdir -p "$TMPDIR"
 export COREPACK_HOME=$WT/build/corepack COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 export YARN_CACHE_FOLDER=$WT/build/yarn-cache npm_config_cache=$WT/build/npm-cache
 export SE_OFFLINE=true
-export PATH=/home/acme/.nvm/versions/node/v24.18.0/bin:/usr/bin:/bin
 
 corepack yarn@1.22.22 install --frozen-lockfile --non-interactive
 
