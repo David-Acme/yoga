@@ -1,0 +1,241 @@
+# Copyright (c) nacar contributors.
+#
+# This source code is licensed under the MIT license found in the
+# LICENSE file in the root directory of this source tree.
+#
+# nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
+# file builds the C++ core and runs the upstream suite on every platform, builds
+# and hashes the determinism program on each of them, and compares the hashes.
+# Optional suites in nacar/oracle and nacar/bench run only when those
+# directories exist.
+
+name: nacar CI
+
+on:
+  push:
+    branches: [nacar]
+  pull_request:
+    branches: [nacar]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The floating-point contract of every build here, in one place. Contraction
+  # (fused multiply-add) is off, so each compiler rounds every operation the
+  # same way. See nacar/determinism/README.md.
+  NACAR_FP_GNU: -ffp-contract=off
+  NACAR_FP_MSVC: /fp:precise
+
+jobs:
+  core:
+    name: Core [${{ matrix.name }}]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # cxxlib is libc++ for Clang on Linux, as upstream builds it. flags
+        # reaches C, C++ and the linker; cxxlib reaches C++ and the linker only,
+        # because -stdlib is an error when compiling C under -Werror.
+        include:
+          - { name: linux-x64-gcc-Debug, os: ubuntu-24.04, build_type: Debug, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
+          - { name: linux-x64-gcc-Release, os: ubuntu-24.04, build_type: Release, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
+          - { name: linux-x64-clang-Debug, os: ubuntu-24.04, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
+          - { name: linux-x64-clang-Release, os: ubuntu-24.04, build_type: Release, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
+          - { name: linux-x64-clang-asan-ubsan-Debug, os: ubuntu-24.04, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: -fsanitize=address,undefined -fno-sanitize-recover=all }
+          - { name: linux-arm64-gcc-Debug, os: ubuntu-24.04-arm, build_type: Debug, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
+          - { name: linux-arm64-gcc-Release, os: ubuntu-24.04-arm, build_type: Release, cc: gcc, cxx: g++, cxxlib: '', flags: '' }
+          - { name: linux-arm64-clang-Debug, os: ubuntu-24.04-arm, build_type: Debug, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
+          - { name: linux-arm64-clang-Release, os: ubuntu-24.04-arm, build_type: Release, cc: clang, cxx: clang++, cxxlib: -stdlib=libc++, flags: '' }
+          - { name: macos-arm64-appleclang-Debug, os: macos-15, build_type: Debug, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
+          - { name: macos-arm64-appleclang-Release, os: macos-15, build_type: Release, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
+          - { name: macos-x64-appleclang-Debug, os: macos-15-intel, build_type: Debug, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
+          - { name: macos-x64-appleclang-Release, os: macos-15-intel, build_type: Release, cc: clang, cxx: clang++, cxxlib: '', flags: '' }
+          - { name: windows-x64-msvc-Debug, os: windows-2025, build_type: Debug, arch: x64 }
+          - { name: windows-x64-msvc-Release, os: windows-2025, build_type: Release, arch: x64 }
+          - { name: windows-arm64-msvc-Debug, os: windows-11-arm, build_type: Debug, arch: ARM64 }
+          - { name: windows-arm64-msvc-Release, os: windows-11-arm, build_type: Release, arch: ARM64 }
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Install libc++ (Linux, Clang)
+        if: runner.os == 'Linux' && matrix.cxxlib != ''
+        run: sudo apt-get install -y libc++-dev libc++abi-dev
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          cmake -S . -B build/core -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU} ${{ matrix.flags }}" \
+            "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU} ${{ matrix.flags }} ${{ matrix.cxxlib }}" \
+            "-DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flags }} ${{ matrix.cxxlib }}" \
+            -DNACAR_DETERMINISM=ON
+
+      - name: Configure (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cmake -S . -B build/core -G "Visual Studio 17 2022" -A ${{ matrix.arch }} "-DCMAKE_C_FLAGS=$env:NACAR_FP_MSVC" "-DCMAKE_CXX_FLAGS=$env:NACAR_FP_MSVC" -DNACAR_DETERMINISM=ON
+
+      - name: Build
+        run: cmake --build build/core --config ${{ matrix.build_type }}
+
+      - name: Upstream suite
+        run: ctest --test-dir build/core/tests -C ${{ matrix.build_type }} -j 2 --output-on-failure
+
+      - name: Determinism hash
+        shell: bash
+        env:
+          PROGRAM: ${{ runner.os == 'Windows' && format('build/core/nacar/determinism/{0}/nacar_determinism.exe', matrix.build_type) || 'build/core/nacar/determinism/nacar_determinism' }}
+        run: |
+          set -euo pipefail
+          "$PROGRAM" | tr -d '\r' > determinism.txt
+          grep -Eq '^total sha256 [0-9a-f]{64}$' determinism.txt
+          tail -n 1 determinism.txt
+
+      - name: Upload determinism hash
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: determinism-${{ matrix.name }}
+          path: determinism.txt
+          if-no-files-found: error
+
+  determinism:
+    name: Compare determinism hashes
+    needs: core
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download hashes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: determinism-*
+          path: hashes
+
+      - name: Compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          rows=$(while IFS= read -r file; do
+            label=$(basename "$(dirname "$file")")
+            digest=$(sed -n 's/^total sha256 //p' "$file")
+            printf '%s %s\n' "$digest" "${label#determinism-}"
+          done < <(find hashes -name determinism.txt | sort))
+          if [ -z "$rows" ]; then
+            echo "::error::no determinism hashes were uploaded"
+            exit 1
+          fi
+          if grep -qv -E '^[0-9a-f]{64} ' <<< "$rows"; then
+            echo "::error::malformed determinism hash in:"
+            cat <<< "$rows"
+            exit 1
+          fi
+          majority=$(cut -d' ' -f1 <<< "$rows" | sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
+          echo "$(wc -l <<< "$rows") hashes; majority $majority"
+          sort -k2 <<< "$rows"
+          status=0
+          while read -r digest label; do
+            if [ "$digest" != "$majority" ]; then
+              echo "::error::$label disagrees: $digest"
+              status=1
+            fi
+          done <<< "$rows"
+          exit "$status"
+
+  detect:
+    name: Detect optional suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      oracle: ${{ steps.oracle.outputs.present }}
+      bench: ${{ steps.bench.outputs.present }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: oracle
+        if: hashFiles('nacar/oracle/CMakeLists.txt') != ''
+        run: echo 'present=true' >> "$GITHUB_OUTPUT"
+
+      - id: bench
+        if: hashFiles('nacar/bench/CMakeLists.txt') != ''
+        run: echo 'present=true' >> "$GITHUB_OUTPUT"
+
+  # Stub: runs when nacar/oracle exists. It expects the oracle to define the
+  # option NACAR_ORACLE (OFF by default) and to register its tests with the
+  # ctest label "oracle".
+  oracle:
+    name: Oracle
+    needs: detect
+    if: needs.detect.outputs.oracle == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Build and run the oracle tests
+        run: |
+          cmake -S . -B build/oracle -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
+            -DNACAR_ORACLE=ON
+          cmake --build build/oracle
+          ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure
+
+  # Stub: runs when nacar/bench exists. It expects the option NACAR_BENCH (OFF
+  # by default) and the ctest label "bench" for its cachegrind scenarios.
+  bench:
+    name: Bench
+    needs: detect
+    if: needs.detect.outputs.bench == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and Valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build valgrind
+
+      - name: Build and run the benchmark scenarios
+        run: |
+          cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
+            -DNACAR_BENCH=ON
+          cmake --build build/bench
+          ctest --test-dir build/bench -L bench -j 2 --output-on-failure
