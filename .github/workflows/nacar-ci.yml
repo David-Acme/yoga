@@ -6,9 +6,9 @@
 # nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
 # file builds the C++ core and runs the upstream suite on every platform, builds
 # and hashes the determinism program on each of them, and compares the hashes.
-# The oracle job runs the nacar/oracle tests labelled oracle, whose flex pass
-# must match an exact baseline. The bench job runs the cachegrind scenarios
-# twice and fails if their counts differ.
+# The oracle job runs the nacar/oracle tests labelled oracle, whose flex and
+# grid passes must match exact baselines, under GCC and Clang. The bench job
+# runs the cachegrind scenarios twice and fails if their counts differ.
 # On a pull request it also builds the base and fails if any scenario's
 # instructions rise above the base by more than 0.1 %, or if an allocation count
 # rises at all.
@@ -297,9 +297,20 @@ jobs:
           exit "$status"
 
   oracle:
-    name: Oracle
+    name: Oracle [${{ matrix.name }}]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: linux-x64-gcc-Debug, build_type: Debug, cc: gcc, cxx: g++}
+          - {
+              name: linux-x64-clang-Debug,
+              build_type: Debug,
+              cc: clang,
+              cxx: clang++,
+            }
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -311,13 +322,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build
 
-      - name: Build and run the oracle tests
+      - name: Build the oracle tests
         run: |
-          cmake -S . -B build/oracle -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+          cmake -S . -B build/oracle -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
             "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_ORACLE=ON
           cmake --build build/oracle
-          ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
+
+      - name: Run the oracle gate
+        run: ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
 
   # The head is the checkout of the event: on a pull request, GitHub's merge of
   # the pull request into the base. The base is the pull request's base commit.
