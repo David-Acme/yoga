@@ -1339,5 +1339,5 @@ int main(void) {
   sha256_final(&total, digest);
   to_hex(digest, hex);
   printf("total sha256 %s\n", hex);
-  return 0;
+  return unlaid == 0 ? 0 : 1;
 }

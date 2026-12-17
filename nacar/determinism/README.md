@@ -32,7 +32,8 @@ trees, with 8 to 48 nodes each.
     total sha256 <hex>
 
 - `unlaid-nodes` counts nodes whose width and height are still the initial NaN
-  after `YGNodeCalculateLayout`. It must be 0. The rule applies to every node,
+  after `YGNodeCalculateLayout`. It must be 0, and the program exits with
+  status 1 otherwise. The rule applies to every node,
   display-none nodes included, with no exception: Yoga zeroes the layout of a
   display-none subtree under a laid-out parent (`zeroOutLayoutRecursively` in
   `yoga/algorithm/CalculateLayout.cpp`), so none stays NaN. A scratch copy
@@ -163,7 +164,8 @@ decision belongs to a later task. CI pins contraction off so that the decision
 stays visible in one place.
 
 The Clang builds above used libstdc++, because libc++ is not installed on the
-development machine. CI builds Clang on Linux with libc++, as upstream does.
+development machine. CI builds Clang on Linux with libc++, as upstream does,
+except the sanitizer job, which links libstdc++ (see `nacar-ci.yml`).
 
 ## Not in the corpus
 
