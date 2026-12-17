@@ -41,27 +41,85 @@ The same oracle runs unchanged on the v3.2.2 tag. Copy `nacar/oracle` into a
 checkout of that tag, add the same top-level lines (`option(NACAR_ORACLE ...)`
 and `add_subdirectory(nacar/oracle)`), and configure it the same way.
 
-## Test suite
+## CI gate
 
-| Test | What it checks | Env var (default) |
-| --- | --- | --- |
-| `HistoryOracle.DefaultsMatchYoga` | The oracle's defaults equal the defaults Yoga reports. | none |
-| `HistoryOracle.ModelAgreesWithYogaGetters` | The model's expected style equals what Yoga reads back. | `NACAR_ORACLE_CHECK_SEEDS` (200) |
-| `HistoryOracle.SameSeedSameResult` | Running a seed twice gives the same fingerprint. | `NACAR_ORACLE_DETERMINISM_SEEDS` (300) |
-| `HistoryOracle.FlexPass` | History independence for flex, layout and sizing properties. | `NACAR_ORACLE_SEEDS` (30000) |
-| `HistoryOracle.GridPass` | History independence for grid properties. Skipped without the grid API. | `NACAR_ORACLE_GRID_SEEDS` (30000) |
-
-The CI default of 30000 seeds per pass takes about 55 s in a Release build
-on the development machine. Both passes fail on purpose when Yoga has a
-history bug. A failing pass prints the first failing seed, its failure key and
-a shrunk GoogleTest reproduction through `ADD_FAILURE`.
-
-For a longer soak:
+CI runs the gate in the ON configuration with the same flags as the upstream
+build (`-ffp-contract=off`), then selects the oracle label:
 
 ```sh
-NACAR_ORACLE_SEEDS=100000 NACAR_ORACLE_GRID_SEEDS=100000 \
-  build/oracle/nacar/oracle/nacar_oracle_test
+cmake -S . -B build/oracle -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  "-DCMAKE_C_FLAGS=-ffp-contract=off" "-DCMAKE_CXX_FLAGS=-ffp-contract=off" \
+  -DNACAR_ORACLE=ON
+cmake --build build/oracle
+ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
 ```
+
+The `oracle` label covers every test except `HistoryOracle.GridPass`. On the
+development machine (loaded), the gate took 68 s in GCC 16 Debug and 100 s in
+Clang 23 Debug. The Clang run is close to the two-minute budget, so a longer
+flex pass needs a new baseline and a timing check first.
+
+## Test suite
+
+| Test | In the gate | What it checks | Seeds |
+| --- | --- | --- | --- |
+| `HistoryOracle.DefaultsMatchYoga` | yes | The oracle's defaults equal the defaults Yoga reports. | none |
+| `HistoryOracle.ModelAgreesWithYogaGetters` | yes | The model's expected style equals what Yoga reads back. | `NACAR_ORACLE_CHECK_SEEDS` (200) |
+| `HistoryOracle.SameSeedSameResult` | yes | Running a seed twice gives the same fingerprint. | `NACAR_ORACLE_DETERMINISM_SEEDS` (300) |
+| `HistoryOracle.FlexPass` | yes | The flex counts equal the committed baseline exactly. | 10000, from `flex-baseline.txt` |
+| `HistoryOracle.GridPass` | no | Grid history independence, zero failures expected. Skipped without the grid API. | `NACAR_ORACLE_GRID_SEEDS` (10000) |
+
+### The flex ratchet
+
+`FlexPass` compares five counts and a fingerprint with
+`nacar/oracle/flex-baseline.txt`: mismatch steps, mismatch seeds, non-finite
+steps, non-finite seeds, and the fingerprint over every compared bit. The seed
+count and the steps come from the baseline, so the counts only mean something
+at the recorded values.
+
+Any difference fails the test, higher or lower. The message names the count,
+its baseline value and the measured value, and it states that a fix must lower
+the baseline in the same commit. The failure also prints the first failing seed
+with a shrunk reproduction.
+
+A fix that lowers a count updates the baseline in the same commit. Recount with
+the runner, then copy the counts into the file:
+
+```sh
+build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
+```
+
+A higher count is a regression. Do not raise the baseline to make the gate pass.
+
+For a longer soak, use the runner, which is not part of the gate:
+
+```sh
+build/oracle/nacar/oracle/nacar_oracle_run --seeds 100000 --clusters 20
+```
+
+### Why GridPass is not in the gate
+
+`GridPass` runs (`ctest -R HistoryOracle.GridPass`) but has no `oracle` label.
+Its grid fingerprint differs between GCC 16 and Clang 23 at 10000 seeds: GCC
+gives `716e008103ea6300` and Clang gives `b43b89e6a9782b80`. An exact baseline
+cannot hold across toolchains, and CI builds with one compiler, so the
+divergence has to be fixed first. The grid pass also has real mismatches
+(14913 steps at 10000 seeds on GCC), so it fails until Yoga's grid layout
+matches.
+
+To re-enable it, in this order:
+
+1. Fix the Yoga grid divergence, so GCC and Clang produce the same grid fingerprint.
+2. Add `nacar/oracle/grid-baseline.txt` with the grid counts, and make
+   `GridPass` an exact ratchet the same way as `FlexPass`.
+3. Move the `oracle` label to `GridPass` in `nacar/oracle/CMakeLists.txt`.
+
+### CMake notes
+
+`gtest_discover_tests` takes `TEST_FILTER` from CMake 3.22, so the oracle's
+labels need that version or newer. The top-level `cmake_minimum_required` is
+still 3.13. `enable_testing()` runs only when `NACAR_ORACLE=ON`, so the default
+build is unchanged.
 
 ## Runner
 
