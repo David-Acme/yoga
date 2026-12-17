@@ -9,23 +9,16 @@ little-endian. Equal output on every platform and toolchain is goal 2 of
 
 480 trees from one splitmix64 stream seeded with `nacar`. The generator uses
 integers only, so the corpus is the same on every platform. A tree has 1 to 48
-nodes: leaves with measure functions, the rest flex containers. Point scale
-factors cycle through 1, 1.5, 2, 2.625 and 3, 96 trees each. Fractions are
-dyadic, so every input is exact.
+nodes: leaves with measure functions, the rest flex containers. Each node picks
+its parent among the nodes created before it, so every node belongs to the
+root's tree and Yoga lays out every node. Trees 0 to 239 changed because nodes
+now choose earlier parents only; before, a node could pick itself, which
+detached nodes from the root and left them unlaid. Point scale factors cycle
+through 1, 1.5, 2, 2.625 and 3, 96 trees each. Fractions are dyadic, so every
+input is exact.
 
-Trees 0 to 239 are the original corpus and are built exactly as before, so
-their per-tree hashes are unchanged. Trees 240 to 479 add the features in the
-table below. Half of them are grid trees, with 8 to 48 nodes each.
-
-Known defect in trees 0 to 239. `build()` adds a non-leaf node to the pool of
-parents before it picks the node's parent, so a node can pick itself.
-`YGNodeInsertChild(n, n)` then detaches the subtree from the root, and Yoga
-never lays it out. In trees 0 to 239, 2758 of the 5800 nodes are detached this
-way. Their layout values stay at the initial NaN (`YGUndefined`). They are still
-hashed, as canonical NaN, so the hashes are deterministic, but those nodes test
-nothing. Trees 240 to 479 pick parents among earlier nodes only, so they have
-no detached nodes. Fixing the legacy path changes trees 0 to 239 and therefore
-the published hashes, so it is left for a separate decision.
+Trees 240 to 479 add the features in the table below. Half of them are grid
+trees, with 8 to 48 nodes each.
 
 ## Output
 
@@ -34,23 +27,27 @@ the published hashes, so it is left for a separate decision.
     ...
     feature <name> trees <n> nodes <m>
     ...
-    detached-nodes <count>
+    unlaid-nodes <count>
     nan-or-inf <count>
     total sha256 <hex>
 
-- `feature`: `trees` counts the trees where a laid-out node has the feature at
-  a non-default value. `nodes` counts the laid-out nodes that have it. For most
-  features, non-default means the value differs from a fresh node in the same
-  config. `errata` is non-default when it differs from the config's initial
-  errata, and `point-scale` when the scale is not 1. `grid-auto-placement`
-  counts grid items with auto lines on both axes and no named area, which is
-  the default placement and so is a coverage marker, not a changed value.
-- `nan-or-inf`: the number of NaN and infinite layout values (left, top,
-  right, bottom, width, height, raw width and height, and the margin, padding
-  and border on each edge) of laid-out nodes, counted before canonicalisation.
-  The first 20 offenders go to stderr as `nan-or-inf tree T node N field F value V`.
-- `detached-nodes`: nodes Yoga does not lay out (see the defect above). They
-  are not counted in `feature`, and not in `nan-or-inf`.
+- `unlaid-nodes` counts nodes whose width and height are still the initial NaN
+  after `YGNodeCalculateLayout`. It must be 0. The rule applies to every node,
+  display-none nodes included, with no exception: Yoga zeroes the layout of a
+  display-none subtree under a laid-out parent (`zeroOutLayoutRecursively` in
+  `yoga/algorithm/CalculateLayout.cpp`), so none stays NaN. A scratch copy
+  that re-introduces the self-pick reports 5563 unlaid nodes.
+- `nan-or-inf` counts the NaN and infinite layout values of every node, before
+  canonicalisation: left, top, right, bottom, width, height, raw width, raw
+  height, and the margin, padding and border on each edge. The first 20
+  offenders go to stderr as `nan-or-inf tree T node N field F value V`.
+- `feature`: `trees` counts the trees where a node has the feature at a
+  non-default value. `nodes` counts the nodes that have it. For most features,
+  non-default means the value differs from a fresh node in the same config.
+  `errata` is non-default when it differs from the config's initial errata,
+  and `point-scale` when the scale is not 1. `grid-auto-placement` counts grid
+  items with auto lines on both axes and no named area. That is the default
+  placement, so it is a coverage marker, not a changed value.
 - `total sha256` is the last line. CI parses only that line.
 
 The program first checks its SHA-256 against the FIPS 180-4 vectors and exits
@@ -62,64 +59,64 @@ with status 1 if they fail. The implementation was also checked against
 Counts from the GCC 16.2.1 Release build. The last two columns split the tree
 count between the original trees and the added ones.
 
-| Feature | Trees | Nodes | Trees 0-239 | Trees 240-479 |
-|---|---:|---:|---:|---:|
-| direction | 429 | 2348 | 193 | 236 |
-| flex-direction | 471 | 7136 | 232 | 239 |
-| flex-wrap | 438 | 3113 | 204 | 234 |
-| justify-content | 480 | 9379 | 240 | 240 |
-| align-items | 472 | 8028 | 232 | 240 |
-| align-self | 480 | 9379 | 240 | 240 |
-| align-content | 478 | 9018 | 238 | 240 |
-| align-baseline | 455 | 5191 | 217 | 238 |
-| flex-grow | 468 | 6144 | 230 | 238 |
-| flex-shrink | 470 | 6277 | 231 | 239 |
-| flex-basis | 438 | 3125 | 204 | 234 |
-| flex-basis-percent | 386 | 1570 | 167 | 219 |
-| size | 470 | 7007 | 230 | 240 |
-| size-percent | 420 | 2232 | 189 | 231 |
-| min-size | 449 | 3929 | 212 | 237 |
-| min-percent | 451 | 3923 | 214 | 237 |
-| max-size | 455 | 3927 | 218 | 237 |
-| max-percent | 446 | 3991 | 211 | 235 |
-| min-max-keyword | 233 | 1540 | 0 | 233 |
-| aspect-ratio | 444 | 3102 | 209 | 235 |
-| box-sizing | 236 | 2111 | 0 | 236 |
-| overflow | 234 | 2122 | 0 | 234 |
-| position-absolute | 418 | 1897 | 190 | 228 |
-| position-static | 230 | 1564 | 0 | 230 |
-| position-relative-insets | 466 | 4786 | 227 | 239 |
-| inset-left-top-right-bottom | 470 | 7124 | 230 | 240 |
-| inset-start-end | 228 | 1256 | 0 | 228 |
-| inset-horizontal-vertical-all | 236 | 1846 | 0 | 236 |
-| margin | 473 | 7492 | 233 | 240 |
-| margin-auto | 232 | 1547 | 0 | 232 |
-| padding | 468 | 6518 | 228 | 240 |
-| border | 462 | 5546 | 225 | 237 |
-| gap | 459 | 5166 | 222 | 237 |
-| gap-percent | 404 | 1605 | 177 | 227 |
-| display-none | 206 | 710 | 0 | 206 |
-| display-contents | 217 | 813 | 0 | 217 |
-| display-grid-lanes | 70 | 318 | 0 | 70 |
-| baseline-func | 121 | 1505 | 0 | 121 |
-| measure | 429 | 2341 | 197 | 232 |
-| grid-container | 125 | 581 | 0 | 125 |
-| grid-tracks | 125 | 581 | 0 | 125 |
-| grid-track-minmax | 121 | 468 | 0 | 121 |
-| grid-auto-tracks | 107 | 327 | 0 | 107 |
-| grid-auto-repeat | 105 | 247 | 0 | 105 |
-| grid-auto-flow | 119 | 427 | 0 | 119 |
-| grid-template-areas | 118 | 435 | 0 | 118 |
-| grid-area | 104 | 364 | 0 | 104 |
-| grid-line | 117 | 697 | 0 | 117 |
-| grid-span | 118 | 576 | 0 | 118 |
-| grid-auto-placement | 85 | 156 | 0 | 85 |
-| web-defaults | 111 | 2130 | 52 | 59 |
-| point-scale | 384 | 7442 | 192 | 192 |
-| errata | 240 | 6337 | 0 | 240 |
-| exp-web-flex-basis | 72 | 1906 | 0 | 72 |
-| exp-fix-flex-basis-fit-content | 72 | 1905 | 0 | 72 |
-| exp-grid-lanes | 72 | 1935 | 0 | 72 |
+| Feature                        | Trees | Nodes | Trees 0-239 | Trees 240-479 |
+| ------------------------------ | ----: | ----: | ----------: | ------------: |
+| direction                      |   455 |  3055 |         219 |           236 |
+| flex-direction                 |   476 |  9226 |         237 |           239 |
+| flex-wrap                      |   461 |  4035 |         227 |           234 |
+| justify-content                |   480 | 12137 |         240 |           240 |
+| align-items                    |   477 | 10288 |         237 |           240 |
+| align-self                     |   480 | 12137 |         240 |           240 |
+| align-content                  |   479 | 11664 |         239 |           240 |
+| align-baseline                 |   473 |  6367 |         235 |           238 |
+| flex-grow                      |   475 |  8014 |         237 |           238 |
+| flex-shrink                    |   475 |  8104 |         236 |           239 |
+| flex-basis                     |   456 |  4047 |         222 |           234 |
+| flex-basis-percent             |   426 |  2066 |         207 |           219 |
+| size                           |   478 |  9095 |         238 |           240 |
+| size-percent                   |   446 |  2899 |         215 |           231 |
+| min-size                       |   470 |  5144 |         233 |           237 |
+| min-percent                    |   470 |  5134 |         233 |           237 |
+| max-size                       |   473 |  5136 |         236 |           237 |
+| max-percent                    |   462 |  5239 |         227 |           235 |
+| min-max-keyword                |   233 |  1540 |           0 |           233 |
+| aspect-ratio                   |   465 |  4073 |         230 |           235 |
+| box-sizing                     |   236 |  2111 |           0 |           236 |
+| overflow                       |   234 |  2122 |           0 |           234 |
+| position-absolute              |   449 |  2543 |         221 |           228 |
+| position-static                |   230 |  1564 |           0 |           230 |
+| position-relative-insets       |   476 |  6266 |         237 |           239 |
+| inset-left-top-right-bottom    |   478 |  9040 |         238 |           240 |
+| inset-start-end                |   228 |  1256 |           0 |           228 |
+| inset-horizontal-vertical-all  |   236 |  1846 |           0 |           236 |
+| margin                         |   479 |  9694 |         239 |           240 |
+| margin-auto                    |   232 |  1547 |           0 |           232 |
+| padding                        |   477 |  8359 |         237 |           240 |
+| border                         |   469 |  7133 |         232 |           237 |
+| gap                            |   472 |  6709 |         235 |           237 |
+| gap-percent                    |   443 |  2052 |         216 |           227 |
+| display-none                   |   206 |   710 |           0 |           206 |
+| display-contents               |   217 |   813 |           0 |           217 |
+| display-grid-lanes             |    70 |   318 |           0 |            70 |
+| baseline-func                  |   121 |  1505 |           0 |           121 |
+| measure                        |   444 |  2903 |         212 |           232 |
+| grid-container                 |   125 |   581 |           0 |           125 |
+| grid-tracks                    |   125 |   581 |           0 |           125 |
+| grid-track-minmax              |   121 |   468 |           0 |           121 |
+| grid-auto-tracks               |   107 |   327 |           0 |           107 |
+| grid-auto-repeat               |   105 |   247 |           0 |           105 |
+| grid-auto-flow                 |   119 |   427 |           0 |           119 |
+| grid-template-areas            |   118 |   435 |           0 |           118 |
+| grid-area                      |   104 |   364 |           0 |           104 |
+| grid-line                      |   117 |   697 |           0 |           117 |
+| grid-span                      |   118 |   576 |           0 |           118 |
+| grid-auto-placement            |    85 |   156 |           0 |            85 |
+| web-defaults                   |   111 |  2756 |          52 |            59 |
+| point-scale                    |   384 |  9615 |         192 |           192 |
+| errata                         |   240 |  6337 |           0 |           240 |
+| exp-web-flex-basis             |    72 |  1906 |           0 |            72 |
+| exp-fix-flex-basis-fit-content |    72 |  1905 |           0 |            72 |
+| exp-grid-lanes                 |    72 |  1935 |           0 |            72 |
 
 ## Build
 
@@ -141,29 +138,27 @@ and `copysign` (`yoga/algorithm/PixelGrid.cpp`, `grid/AutoRepeat.cpp`). Basic
 arithmetic is correctly rounded under IEEE 754. So fused multiply-add
 contraction is the one known source of cross-compiler differences.
 
-Measured locally, 2026-12-17, with GCC 16.2.1, Clang 23.1.5 and CMake 3.31.6,
-on x86-64 with FMA:
+Measured locally with GCC 16.2.1, Clang 23.1.5 and CMake 3.31.6, on x86-64 with
+FMA:
 
-| build | total sha256 |
-|---|---|
-| GCC 16.2.1, Debug, `-ffp-contract=off` | `8891e68c1c002044c5bb49df1180f921c76b07774bba9d78a537d4b2259ae0c1` |
-| GCC 16.2.1, Release, `-ffp-contract=off` | same |
-| Clang 23.1.5, Debug, `-ffp-contract=off` | same |
-| Clang 23.1.5, Release, `-ffp-contract=off` | same |
-| Clang 23.1.5, Debug, ASan and UBSan, `-ffp-contract=off` | same, no sanitizer report |
-| GCC 16.2.1, Release, `-ffp-contract=fast -march=x86-64-v3` | `d2435a369867f830d411585b2dcdfccad09df790a3091cc5f8845bbd6e290ced` |
+| build                                                      | total sha256                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| GCC 16.2.1, Debug, `-ffp-contract=off`                     | `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7` |
+| GCC 16.2.1, Release, `-ffp-contract=off`                   | same                                                               |
+| Clang 23.1.5, Debug, `-ffp-contract=off`                   | same                                                               |
+| Clang 23.1.5, Release, `-ffp-contract=off`                 | same                                                               |
+| Clang 23.1.5, Debug, ASan and UBSan, `-ffp-contract=off`   | same, no sanitizer report                                          |
+| GCC 16.2.1, Release, `-ffp-contract=fast -march=x86-64-v3` | `0ab515820c9ee55f720dbc5595e4904606fee444d76f51b8144686be02e26c9b` |
 
-All four optimisation and compiler combinations agree on every per-tree line,
-and `nan-or-inf` is 0 in each.
+All four non-FMA builds give the same output on every line, per tree and in
+total, and `unlaid-nodes` and `nan-or-inf` are 0 in each.
 
-With contraction on and FMA enabled, the total changes and 70 of 480 trees
-differ. The first 240 trees: scale 1 has 9, 1.5 has 4, 2 has 7, 2.625 has 11
-and 3 has 6, so 37, which matches the earlier measurement. Trees 240 to 479:
-scale 1 has 9, 1.5 has 4, 2 has 7, 2.625 has 5 and 3 has 8, so 33. Among the
-trees that contain a feature, the share that differs runs from 4.2%
-(`exp-grid-lanes`, `display-grid-lanes`) to 17.1% (`gap-percent`), against
-14.6% over all trees. No single feature accounts for the difference. Which
-engine operations contract was not traced. This is not fixed here. The engine
+With contraction on and FMA enabled, 105 of 480 trees differ: 72 of the first
+240 and 33 of trees 240 to 479. Within trees 240 to 479, the share of trees
+with a given feature that differs runs from 4.2% (`exp-grid-lanes`,
+`display-grid-lanes`) to 15.5% (`display-none`), against 13.8% for those trees
+overall. The first 240 trees differ more often, 30%. No new feature stands out.
+The cause in the engine was not traced. This is not fixed here. The engine
 decision belongs to a later task. CI pins contraction off so that the decision
 stays visible in one place.
 

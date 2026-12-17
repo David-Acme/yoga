@@ -301,7 +301,6 @@ typedef struct {
   unsigned parent[MAX_NODES];
   int areas[MAX_NODES];
   uint64_t marks[MAX_NODES];
-  bool laid[MAX_NODES];
 } Tree;
 
 typedef struct {
@@ -481,12 +480,8 @@ static void style(YGNodeRef node, uint64_t* rng) {
   }
 }
 
-static unsigned build(
-    uint64_t* rng,
-    YGConfigRef config,
-    Tree* tree,
-    unsigned minCount,
-    bool legacyParents) {
+static unsigned
+build(uint64_t* rng, YGConfigRef config, Tree* tree, unsigned minCount) {
   unsigned count = minCount + pick(rng, MAX_NODES - minCount + 1);
   unsigned inner[MAX_NODES];
   unsigned innerCount = 0;
@@ -506,8 +501,6 @@ static unsigned build(
       data->lineHeight = (1.0f + whole(rng, 40)) / 2.0f;
       YGNodeSetContext(node, data);
       YGNodeSetMeasureFunc(node, measure);
-    } else if (legacyParents) {
-      inner[innerCount++] = i;
     }
     if (i > 0) {
       unsigned parent = inner[pick(rng, innerCount)];
@@ -515,19 +508,11 @@ static unsigned build(
       YGNodeInsertChild(
           tree->nodes[parent], node, YGNodeGetChildCount(tree->nodes[parent]));
     }
-    if (!legacyParents && !leaf) {
+    if (!leaf) {
       inner[innerCount++] = i;
     }
   }
   return count;
-}
-
-static void mark_laid(Tree* tree, unsigned count) {
-  unsigned i;
-  tree->laid[0] = true;
-  for (i = 1; i < count; i++) {
-    tree->laid[i] = tree->parent[i] != i && tree->laid[tree->parent[i]];
-  }
 }
 
 static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
@@ -1163,11 +1148,10 @@ static void feed_value(
     Sha256* treeHash,
     Sha256* total,
     float value,
-    bool laid,
     unsigned tree,
     unsigned node,
     const char* field) {
-  if (laid && !isfinite(value)) {
+  if (!isfinite(value)) {
     if (g_nonFinite < REPORTED_NON_FINITE) {
       fprintf(
           stderr,
@@ -1205,47 +1189,23 @@ static void feed_node(
     Sha256* treeHash,
     Sha256* total,
     YGNodeRef node,
-    bool laid,
     unsigned tree,
     unsigned index) {
   YGEdge edge;
+  feed_value(treeHash, total, YGNodeLayoutGetLeft(node), tree, index, "left");
+  feed_value(treeHash, total, YGNodeLayoutGetTop(node), tree, index, "top");
+  feed_value(treeHash, total, YGNodeLayoutGetRight(node), tree, index, "right");
   feed_value(
-      treeHash, total, YGNodeLayoutGetLeft(node), laid, tree, index, "left");
+      treeHash, total, YGNodeLayoutGetBottom(node), tree, index, "bottom");
+  feed_value(treeHash, total, YGNodeLayoutGetWidth(node), tree, index, "width");
   feed_value(
-      treeHash, total, YGNodeLayoutGetTop(node), laid, tree, index, "top");
+      treeHash, total, YGNodeLayoutGetHeight(node), tree, index, "height");
   feed_value(
-      treeHash, total, YGNodeLayoutGetRight(node), laid, tree, index, "right");
-  feed_value(
-      treeHash,
-      total,
-      YGNodeLayoutGetBottom(node),
-      laid,
-      tree,
-      index,
-      "bottom");
-  feed_value(
-      treeHash, total, YGNodeLayoutGetWidth(node), laid, tree, index, "width");
-  feed_value(
-      treeHash,
-      total,
-      YGNodeLayoutGetHeight(node),
-      laid,
-      tree,
-      index,
-      "height");
-  feed_value(
-      treeHash,
-      total,
-      YGNodeLayoutGetRawWidth(node),
-      laid,
-      tree,
-      index,
-      "rawWidth");
+      treeHash, total, YGNodeLayoutGetRawWidth(node), tree, index, "rawWidth");
   feed_value(
       treeHash,
       total,
       YGNodeLayoutGetRawHeight(node),
-      laid,
       tree,
       index,
       "rawHeight");
@@ -1254,7 +1214,6 @@ static void feed_node(
         treeHash,
         total,
         YGNodeLayoutGetMargin(node, edge),
-        laid,
         tree,
         index,
         MARGIN_FIELDS[edge]);
@@ -1262,7 +1221,6 @@ static void feed_node(
         treeHash,
         total,
         YGNodeLayoutGetPadding(node, edge),
-        laid,
         tree,
         index,
         PADDING_FIELDS[edge]);
@@ -1270,11 +1228,23 @@ static void feed_node(
         treeHash,
         total,
         YGNodeLayoutGetBorder(node, edge),
-        laid,
         tree,
         index,
         BORDER_FIELDS[edge]);
   }
+}
+
+static unsigned count_unlaid(const Tree* tree, unsigned count) {
+  unsigned i;
+  unsigned n = 0;
+  for (i = 0; i < count; i++) {
+    YGNodeConstRef node = tree->nodes[i];
+    if (isnan(YGNodeLayoutGetWidth(node)) &&
+        isnan(YGNodeLayoutGetHeight(node))) {
+      n++;
+    }
+  }
+  return n;
 }
 
 int main(void) {
@@ -1284,7 +1254,7 @@ int main(void) {
   char hex[65];
   unsigned featureTrees[F_COUNT];
   unsigned featureNodes[F_COUNT];
-  unsigned detached = 0;
+  unsigned unlaid = 0;
   unsigned f;
   unsigned t;
 
@@ -1316,9 +1286,7 @@ int main(void) {
     if (extended) {
       plan = plan_extended(&rng, config);
     }
-    count =
-        build(&rng, config, &tree, plan.grid ? MIN_GRID_NODES : 1, !extended);
-    mark_laid(&tree, count);
+    count = build(&rng, config, &tree, plan.grid ? MIN_GRID_NODES : 1);
     if (extended) {
       extend_tree(&rng, &tree, count, &plan);
     }
@@ -1337,17 +1305,14 @@ int main(void) {
         pick(&rng, 2) == 0 ? YGDirectionLTR : YGDirectionRTL;
     YGNodeCalculateLayout(
         tree.nodes[0], availableWidth, availableHeight, ownerDirection);
+    unlaid += count_unlaid(&tree, count);
 
     sha256_init(&treeHash);
     for (i = 0; i < count; i++) {
-      feed_node(&treeHash, &total, tree.nodes[i], tree.laid[i], t, i);
-      if (tree.laid[i]) {
-        treeMarks |= tree.marks[i];
-        for (f = 0; f < F_COUNT; f++) {
-          featureNodes[f] += (unsigned)((tree.marks[i] >> f) & 1);
-        }
-      } else {
-        detached++;
+      feed_node(&treeHash, &total, tree.nodes[i], t, i);
+      treeMarks |= tree.marks[i];
+      for (f = 0; f < F_COUNT; f++) {
+        featureNodes[f] += (unsigned)((tree.marks[i] >> f) & 1);
       }
     }
     for (f = 0; f < F_COUNT; f++) {
@@ -1359,12 +1324,6 @@ int main(void) {
         "tree %u scale %g nodes %u sha256 %s\n", t, (double)scale, count, hex);
 
     YGNodeFreeRecursive(tree.nodes[0]);
-    for (i = 1; i < count; i++) {
-      if (!tree.laid[i] && tree.parent[i] == i) {
-        YGNodeRemoveChild(tree.nodes[i], tree.nodes[i]);
-        YGNodeFreeRecursive(tree.nodes[i]);
-      }
-    }
     YGConfigFree(config);
   }
 
@@ -1375,7 +1334,7 @@ int main(void) {
         featureTrees[f],
         featureNodes[f]);
   }
-  printf("detached-nodes %u\n", detached);
+  printf("unlaid-nodes %u\n", unlaid);
   printf("nan-or-inf %u\n", g_nonFinite);
   sha256_final(&total, digest);
   to_hex(digest, hex);
