@@ -96,7 +96,7 @@ jobs:
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build/core -G "Visual Studio 17 2022" -A ${{ matrix.arch }} "-DCMAKE_C_FLAGS=$env:NACAR_FP_MSVC" "-DCMAKE_CXX_FLAGS=$env:NACAR_FP_MSVC" -DNACAR_DETERMINISM=ON
+        run: cmake -S . -B build/core -A ${{ matrix.arch }} "-DCMAKE_C_FLAGS=$env:NACAR_FP_MSVC" "-DCMAKE_CXX_FLAGS=$env:NACAR_FP_MSVC" -DNACAR_DETERMINISM=ON
 
       - name: Build
         run: cmake --build build/core --config ${{ matrix.build_type }}

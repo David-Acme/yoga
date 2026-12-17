@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -143,6 +144,9 @@ static void sha256_float(Sha256* s, float value) {
   uint32_t bits;
   uint8_t b[4];
   memcpy(&bits, &value, sizeof bits);
+  if (isnan(value)) {
+    bits = UINT32_C(0x7fc00000);
+  }
   b[0] = (uint8_t)bits;
   b[1] = (uint8_t)(bits >> 8);
   b[2] = (uint8_t)(bits >> 16);
