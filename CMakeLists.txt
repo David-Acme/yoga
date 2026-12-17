@@ -18,6 +18,11 @@ if ('${CMAKE_CXX_COMPILER_ID}' MATCHES 'Clang' AND  BUILD_FUZZ_TESTS)
     add_subdirectory(fuzz)
 endif()
 
+option(NACAR_ORACLE "Build nacar's history-independence oracle" OFF)
+if(NACAR_ORACLE)
+    add_subdirectory(nacar/oracle)
+endif()
+
 # cmake install config
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
