@@ -13,6 +13,7 @@ import {promisify} from 'node:util';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import minimist from 'minimist';
+import type {Box} from './fractional.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -294,14 +295,34 @@ async function commandYoga(args: minimist.ParsedArgs): Promise<void> {
       '#define NACAR_YOGA_VALUE(line, actual) std::printf("NACAR_YOGA %s %d %.9g\\n", ' +
       '::testing::UnitTest::GetInstance()->current_test_info()->name(), ' +
       '(line), static_cast<double>(actual))';
+    const pointScale =
+      args['point-scale'] === undefined ? null : String(args['point-scale']);
+    let configs = 0;
     const instrumented = lines.map((text, i) => {
       if (text.trim() === 'GTEST_SKIP();') {
         return '';
+      }
+      if (
+        pointScale !== null &&
+        text.trim() === 'YGConfigRef config = YGConfigNew();'
+      ) {
+        configs++;
+        return `${text} YGConfigSetPointScaleFactor(config, ${pointScale});`;
       }
       const m =
         /^(\s*)ASSERT_FLOAT_EQ\(.+, (YGNodeLayoutGet\w+\(\w+\))\);$/.exec(text);
       return m ? `${m[1]}NACAR_YOGA_VALUE(${i + 1}, ${m[2]});` : text;
     });
+    if (pointScale !== null) {
+      const tests = lines.filter(text =>
+        /^TEST\(YogaTest, \w+\) \{$/.test(text),
+      ).length;
+      if (configs !== tests) {
+        throw new Error(
+          `${fixture}: set the point scale in ${configs} of ${tests} tests`,
+        );
+      }
+    }
     const src = join(work, fixture + '.cpp');
     const bin = join(work, fixture + '.bin');
     await fs.writeFile(src, instrumented.join('\n'));
@@ -338,7 +359,13 @@ async function commandYoga(args: minimist.ParsedArgs): Promise<void> {
   if (args.json) {
     await fs.writeFile(args.json, JSON.stringify(records, null, 2) + '\n');
   }
-  console.log(JSON.stringify({fixtures, recorded: records.length}));
+  console.log(
+    JSON.stringify({
+      fixtures,
+      recorded: records.length,
+      pointScale: args['point-scale'] ?? 'default',
+    }),
+  );
 }
 
 async function commandClassify(args: minimist.ParsedArgs): Promise<void> {
@@ -409,6 +436,324 @@ async function commandClassify(args: minimist.ParsedArgs): Promise<void> {
   console.log(JSON.stringify(out, null, 2));
 }
 
+const TOLERANCE = 1 / 64;
+
+const PROPERTY_KEY: Record<string, 'left' | 'top' | 'width' | 'height'> = {
+  Left: 'left',
+  Top: 'top',
+  Width: 'width',
+  Height: 'height',
+};
+
+interface SubpixelRow {
+  fixture: string;
+  test: string;
+  line: number;
+  direction: string;
+  node: string;
+  property: string;
+  chrome: number;
+  yoga: number;
+  diff: number;
+  disabled: boolean;
+  experimental: boolean;
+  style: string;
+  cls: string;
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function subpixelClass(diff: number): string {
+  if (diff <= TOLERANCE) {
+    return 'exact';
+  }
+  return diff < 0.5 ? 'sub-pixel' : 'whole-pixel';
+}
+
+function boxKey(b: Box): string {
+  return `${b.fixture}|${b.test}|${b.direction}|${b.node}`;
+}
+
+async function readBoxes(path: string): Promise<{scale: number; boxes: Box[]}> {
+  const file = JSON.parse(await fs.readFile(resolve(path), 'utf8'));
+  return {scale: file.scale, boxes: file.boxes};
+}
+
+async function commandSubpixel(args: minimist.ParsedArgs): Promise<void> {
+  const chrome = await readBoxes(String(args.chrome));
+  const yogaRecords: YogaValue[] = JSON.parse(
+    await fs.readFile(resolve(args.yoga), 'utf8'),
+  );
+  const tree = await loadTree(resolve(args['new-dir']));
+  const boxes = new Map(chrome.boxes.map(b => [boxKey(b), b]));
+  const yoga = new Map(
+    yogaRecords.map(y => [`${y.fixture}|${y.test}|${y.line}`, y.value]),
+  );
+  const fixtures = new Set(chrome.boxes.map(b => b.fixture));
+  const skippedFixtures = [...tree.keys()].filter(f => !fixtures.has(f));
+
+  const rows: SubpixelRow[] = [];
+  const referenced = new Set<string>();
+  let unverified = 0;
+  for (const [fixture, tests] of tree) {
+    if (!fixtures.has(fixture)) {
+      continue;
+    }
+    for (const t of tests) {
+      for (const a of t.assertions) {
+        const key = `${fixture}|${t.name}|${a.direction.toLowerCase()}|${a.node}`;
+        referenced.add(key);
+        const box = boxes.get(key);
+        const value = yoga.get(`${fixture}|${t.name}|${a.line}`);
+        if (box === undefined || value === undefined) {
+          unverified++;
+          continue;
+        }
+        const chromeValue = box[PROPERTY_KEY[a.property]];
+        const diff = Math.abs(value - chromeValue);
+        rows.push({
+          fixture,
+          test: t.name,
+          line: a.line,
+          direction: a.direction,
+          node: a.node,
+          property: a.property,
+          chrome: chromeValue,
+          yoga: value,
+          diff,
+          disabled: t.disabled,
+          experimental: t.experiments.length > 0,
+          style: boxes.get(`${fixture}|${t.name}|ltr|${a.node}`)?.style ?? '',
+          cls: subpixelClass(diff),
+        });
+      }
+    }
+  }
+  const boxesWithoutAssertion = chrome.boxes.filter(
+    b => !referenced.has(boxKey(b)),
+  ).length;
+
+  const byFixture = new Map<string, SubpixelRow[]>();
+  for (const r of rows) {
+    const group = byFixture.get(r.fixture);
+    if (group) {
+      group.push(r);
+    } else {
+      byFixture.set(r.fixture, [r]);
+    }
+  }
+  const fixtureRows = [...byFixture.keys()].sort(compareText).map(fixture => {
+    const group = byFixture.get(fixture) as SubpixelRow[];
+    const worst = group.reduce((w, r) => (r.diff > w.diff ? r : w));
+    const count = (cls: string) => group.filter(r => r.cls === cls).length;
+    return {
+      fixture,
+      assertions: group.length,
+      exact: count('exact'),
+      subPixel: count('sub-pixel'),
+      wholePixel: count('whole-pixel'),
+      class: worst.cls,
+      maxDiff: worst.diff,
+      worst: {
+        test: worst.test,
+        node: worst.node,
+        direction: worst.direction,
+        property: worst.property,
+        chrome: worst.chrome,
+        yoga: worst.yoga,
+        disabled: worst.disabled,
+        experimental: worst.experimental,
+      },
+    };
+  });
+
+  const largest = [...rows]
+    .sort(
+      (a, b) =>
+        b.diff - a.diff ||
+        compareText(a.fixture, b.fixture) ||
+        compareText(a.test, b.test) ||
+        a.line - b.line,
+    )
+    .slice(0, 20);
+  const countClass = (cls: string) => rows.filter(r => r.cls === cls).length;
+  const countFixtures = (cls: string) =>
+    fixtureRows.filter(f => f.class === cls).length;
+  const whole = rows.filter(r => r.cls === 'whole-pixel');
+  const summary = {
+    chromeScale: chrome.scale,
+    tolerance: TOLERANCE,
+    assertions: rows.length,
+    unverified,
+    boxesWithoutAssertion,
+    skippedFixtures,
+    assertionClasses: {
+      exact: countClass('exact'),
+      'sub-pixel': countClass('sub-pixel'),
+      'whole-pixel': countClass('whole-pixel'),
+    },
+    fixtureClasses: {
+      exact: countFixtures('exact'),
+      'sub-pixel': countFixtures('sub-pixel'),
+      'whole-pixel': countFixtures('whole-pixel'),
+    },
+    wholePixelInEnabledTests: whole.filter(r => !r.disabled && !r.experimental)
+      .length,
+    wholePixelInDisabledOrExperimental: whole.filter(
+      r => r.disabled || r.experimental,
+    ).length,
+    fixtures: fixtureRows,
+    largest,
+  };
+  if (unverified !== 0 || boxesWithoutAssertion !== 0) {
+    throw new Error(
+      `${unverified} assertions without a Chromium box or Yoga value; ` +
+        `${boxesWithoutAssertion} Chromium boxes without an assertion`,
+    );
+  }
+  if (args.json) {
+    await fs.writeFile(
+      resolve(args.json),
+      JSON.stringify(summary, null, 2) + '\n',
+    );
+  }
+  console.log(
+    JSON.stringify(
+      {
+        chromeScale: summary.chromeScale,
+        tolerance: summary.tolerance,
+        assertions: summary.assertions,
+        unverified: summary.unverified,
+        boxesWithoutAssertion: summary.boxesWithoutAssertion,
+        skippedFixtures: summary.skippedFixtures,
+        assertionClasses: summary.assertionClasses,
+        fixtureClasses: summary.fixtureClasses,
+        wholePixelInEnabledTests: summary.wholePixelInEnabledTests,
+        wholePixelInDisabledOrExperimental:
+          summary.wholePixelInDisabledOrExperimental,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+async function commandRounded(args: minimist.ParsedArgs): Promise<void> {
+  const tree = await loadTree(resolve(args['new-dir']));
+  const yogaRecords: YogaValue[] = JSON.parse(
+    await fs.readFile(resolve(args.yoga), 'utf8'),
+  );
+  const yoga = new Map(
+    yogaRecords.map(y => [`${y.fixture}|${y.test}|${y.line}`, y.value]),
+  );
+  const fixtures = new Set(yogaRecords.map(y => y.fixture));
+  let assertions = 0;
+  let missing = 0;
+  const mismatches: Array<Record<string, string | number | boolean>> = [];
+  for (const [fixture, tests] of tree) {
+    if (!fixtures.has(fixture)) {
+      continue;
+    }
+    for (const t of tests) {
+      for (const a of t.assertions) {
+        assertions++;
+        const value = yoga.get(`${fixture}|${t.name}|${a.line}`);
+        if (value === undefined) {
+          missing++;
+        } else if (!sameFloat(a.expected, value)) {
+          mismatches.push({
+            fixture,
+            test: t.name,
+            line: a.line,
+            direction: a.direction,
+            node: a.node,
+            property: a.property,
+            expected: a.expected,
+            yoga: value,
+            disabled: t.disabled,
+          });
+        }
+      }
+    }
+  }
+  console.log(
+    JSON.stringify(
+      {assertions, missing, mismatchCount: mismatches.length, mismatches},
+      null,
+      2,
+    ),
+  );
+  if (missing !== 0) {
+    throw new Error(`${missing} assertions have no recorded Yoga value`);
+  }
+}
+
+async function commandDsf(args: minimist.ParsedArgs): Promise<void> {
+  const base = await readBoxes(String(args.base));
+  const other = await readBoxes(String(args.other));
+  const otherBoxes = new Map(other.boxes.map(b => [boxKey(b), b]));
+  const baseKeys = new Set(base.boxes.map(boxKey));
+  const props = ['left', 'top', 'width', 'height'] as const;
+  let values = 0;
+  let missing = 0;
+  let changedAny = 0;
+  let changedOverTolerance = 0;
+  let maxDiff = 0;
+  const changedFixtures = new Set<string>();
+  const diffs: Array<{
+    key: string;
+    property: string;
+    base: number;
+    other: number;
+    diff: number;
+  }> = [];
+  for (const b of base.boxes) {
+    const o = otherBoxes.get(boxKey(b));
+    if (o === undefined) {
+      missing++;
+      continue;
+    }
+    for (const p of props) {
+      values++;
+      const diff = Math.abs(o[p] - b[p]);
+      maxDiff = Math.max(maxDiff, diff);
+      if (diff > 1e-9) {
+        changedAny++;
+        diffs.push({
+          key: boxKey(b),
+          property: p,
+          base: b[p],
+          other: o[p],
+          diff,
+        });
+      }
+      if (diff > TOLERANCE) {
+        changedOverTolerance++;
+        changedFixtures.add(b.fixture);
+      }
+    }
+  }
+  const extra = [...otherBoxes.keys()].filter(k => !baseKeys.has(k)).length;
+  const top = diffs
+    .sort((a, b) => b.diff - a.diff || compareText(a.key, b.key))
+    .slice(0, 10);
+  const summary = {
+    baseScale: base.scale,
+    otherScale: other.scale,
+    values,
+    missing,
+    extra,
+    changedAnyPastFloatNoise: changedAny,
+    changedOverTolerance,
+    maxDiff,
+    changedFixtures: [...changedFixtures].sort(compareText),
+    top,
+  };
+  console.log(JSON.stringify(summary, null, 2));
+}
+
 const [command, ...rest] = process.argv.slice(2);
 const args = minimist(rest);
 if (command === 'compare') {
@@ -417,7 +762,15 @@ if (command === 'compare') {
   await commandYoga(args);
 } else if (command === 'classify') {
   await commandClassify(args);
+} else if (command === 'subpixel') {
+  await commandSubpixel(args);
+} else if (command === 'dsf') {
+  await commandDsf(args);
+} else if (command === 'rounded') {
+  await commandRounded(args);
 } else {
-  console.error('usage: parity.ts compare|yoga|classify [options]');
+  console.error(
+    'usage: parity.ts compare|yoga|classify|subpixel|dsf|rounded [options]',
+  );
   process.exit(2);
 }
