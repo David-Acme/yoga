@@ -13,6 +13,7 @@ import * as process from 'node:process';
 import {fileURLToPath, pathToFileURL} from 'url';
 import {stdin, stdout} from 'node:process';
 import {randomUUID} from 'node:crypto';
+import {tmpdir} from 'node:os';
 import minimist from 'minimist';
 import readline from 'node:readline/promises';
 import signedsource from 'signedsource';
@@ -86,7 +87,7 @@ async function processFixture(fixturePath: string): Promise<void> {
   const html = templateWithFont.replace('%FIXTURE%', fixture);
 
   // Write to temp file
-  const tmpFile = `/tmp/gentest-${randomUUID()}.html`;
+  const tmpFile = `${tmpdir()}/gentest-${randomUUID()}.html`;
   await fs.writeFile(tmpFile, html);
 
   let ltrTree: LayoutNode[];
