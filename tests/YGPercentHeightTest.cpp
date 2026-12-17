@@ -212,11 +212,12 @@ TEST(YogaTest, content_sized_root_resolves_width_and_height_independently) {
       YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
       // The maximum bounds the root's height without making it definite
-      const float height = heightErrata == YGErrataNone ? 40 : 100;
+      const float height = heightErrata == YGErrataNone ? 40.0f : 100.0f;
       EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root));
       EXPECT_FLOAT_EQ(height + 50, YGNodeLayoutGetHeight(root));
       EXPECT_FLOAT_EQ(
-          widthErrata == YGErrataNone ? 50 : 100, YGNodeLayoutGetWidth(half));
+          widthErrata == YGErrataNone ? 50.0f : 100.0f,
+          YGNodeLayoutGetWidth(half));
       EXPECT_FLOAT_EQ(height, YGNodeLayoutGetHeight(half));
     }
   }
