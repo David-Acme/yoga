@@ -142,15 +142,19 @@ Non-finite clusters:
 
 Where the grid difference comes from (what was checked):
 
-- Bisection on prefix fingerprints puts the first diverging seed at **5**. `--trace-seed 5` (every compared field at every layout) shows the first differing field at step 3, node 0 (the root) width: `40` under GCC and `57.9047623` under Clang. Within each compiler, live and fresh agree on that field, so this is not a history effect. The two Yoga builds still disagree: the fingerprints differ, and so do the mismatch counts (14913 vs 14929 steps), so Yoga gives different grid results for the same input across compilers.
-- The oracle is not the source: a Clang-compiled oracle linked to GCC-compiled Yoga gives `716e…`, and a GCC-compiled oracle linked to Clang-compiled Yoga gives `b43b…`. The Yoga library decides.
+- Bisection on prefix fingerprints puts the first diverging seed at **5**. `--trace-seed 5` (every compared field at every layout) shows the first differing field at step 3, node 0 (the root) width: `40` under GCC and `57.9047623` under Clang. Within each compiler, live and fresh agree on that field, so this is not a history effect. The two runs still disagree: the fingerprints differ, and so do the mismatch counts (14913 vs 14929 steps). The inputs differ too, which the root cause below explains.
+- The oracle is the source, not Yoga (root cause below). A Clang-compiled oracle linked to GCC-compiled Yoga gives `b43b…`, and a GCC-compiled oracle linked to Clang-compiled Yoga gives `716e…`: the fingerprint follows the oracle's scenario generator, not the Yoga build. This corrects the earlier reading that the Yoga library decides.
 - Not optimization level: Clang `-O0` equals Clang `-O3`, and GCC Debug equals GCC Release.
 - Not uninitialized stack: Clang's Yoga built with `-ftrivial-auto-var-init=zero` and with `=pattern` keeps `b43b…`.
 - Not uninitialized heap: `MALLOC_PERTURB_` set to 85, 170 and 255 leaves both fingerprints unchanged.
 - Not caught by sanitizers on seed 5: the Clang build with ASan, UBSan and `float-cast-overflow`/`float-divide-by-zero` reports nothing.
-- Not localized yet: the grid path inside Yoga that differs. A function-level trace inside `yoga/algorithm/grid` is the next step.
+- Yoga itself is not the source: with the oracle fixed as below, GCC and Clang Yoga give the same grid fingerprint in Debug and Release, and the flex fingerprint is unchanged.
 
-A compiler-dependent result inside Yoga's grid code is a real determinism finding. This oracle does not decide which compiler's result is right.
+Root cause: `gridTrack()` in `src/Properties.cpp` passes two `random.between()` draws as sibling arguments of `Value::ofTrack(4, …)`. The order of evaluation of function arguments is unspecified in C++ (`[expr.call]`). GCC evaluates them right to left and Clang left to right. Both orders consume the same two draws, so the random stream stays in step, but the minmax track's `minimum` and `number` get each other's value. On seed 5 the GCC scenario has `minmax(11, 3)` and the Clang scenario has `minmax(29, 2)`; both Yoga builds then lay out different inputs. A scratch program shows the order: `f(draw(), draw())` prints `minimum` first under GCC and `number` first under Clang, at `-O0` and `-O2`.
+
+Fix (not applied on this branch, which only carries this note): draw each value into its own `const auto` local, in order, before the `return`. This is the only site with two draws in one expression. Verified in a scratch copy of the oracle, not committed: grid fingerprint `b43b89e6a9782b80` for GCC and Clang, Debug and Release (the fixed order is the one Clang uses, hence the Clang value); flex `312a569fe05c2df0`.
+
+A compiler-dependent scenario is still a determinism finding for the oracle: its output must not depend on the compiler.
 
 ## v3.2.2
 
@@ -171,7 +175,7 @@ A note on the first cluster. Seed 90 (flex, `mismatch height add`, 245 seeds) re
 
 - Grid readback: track counts and track values have no readback in the model check (`hasReadback` is false for them). Yoga reads an auto or span grid line as 0, so the readback cannot tell them apart; both are compared as auto.
 - v3.2.2 gap is not read back, and its grid pass is not applicable.
-- Grid cross-compiler divergence: located to the Yoga library, not to a line. Open.
+- Grid cross-compiler divergence: root cause is the oracle's unsequenced draws in `gridTrack()` (see above). The fix is pending in `src/Properties.cpp`.
 - Clusters are keyed by output field and operation, which is what the runner can measure. They do not name a root cause; the repros do. Many clusters are small.
 - Shrinking is greedy and per scenario. It stops at a local minimum, not necessarily the smallest scenario.
 
