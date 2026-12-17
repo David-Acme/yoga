@@ -337,6 +337,8 @@ static YGSize measure(
 }
 
 static float baseline_ascent(YGNodeConstRef node, float width, float height) {
+  (void)node;
+  (void)width;
   return height > 0.0f ? height * 0.75f : 0.0f;
 }
 
