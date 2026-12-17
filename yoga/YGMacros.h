@@ -49,6 +49,11 @@
 // obj-c the header is a mismatch for the Yoga ABI.
 #define YG_ENUM_BEGIN(name) NS_ENUM(int, name)
 #define YG_ENUM_END(name)
+#elif defined(__cplusplus)
+// With a fixed type every int is a valid value, so the complement of a flag
+// stays defined; MSVC and the NS_ENUM branch already use int.
+#define YG_ENUM_BEGIN(name) enum name : int
+#define YG_ENUM_END(name) name
 #else
 #define YG_ENUM_BEGIN(name) enum name
 #define YG_ENUM_END(name) name
