@@ -152,7 +152,7 @@ Where the grid difference comes from (what was checked):
 
 Root cause: `gridTrack()` in `src/Properties.cpp` passes two `random.between()` draws as sibling arguments of `Value::ofTrack(4, …)`. The order of evaluation of function arguments is unspecified in C++ (`[expr.call]`). GCC evaluates them right to left and Clang left to right. Both orders consume the same two draws, so the random stream stays in step, but the minmax track's `minimum` and `number` get each other's value. On seed 5 the GCC scenario has `minmax(11, 3)` and the Clang scenario has `minmax(29, 2)`; both Yoga builds then lay out different inputs. A scratch program shows the order: `f(draw(), draw())` prints `minimum` first under GCC and `number` first under Clang, at `-O0` and `-O2`.
 
-Fix (not applied on this branch, which only carries this note): draw each value into its own `const auto` local, in order, before the `return`. This is the only site with two draws in one expression. Verified in a scratch copy of the oracle, not committed: grid fingerprint `b43b89e6a9782b80` for GCC and Clang, Debug and Release (the fixed order is the one Clang uses, hence the Clang value); flex `312a569fe05c2df0`.
+Fix: each draw goes into its own `const auto` local, in order, before the `return`. The fixed order is the one Clang uses, so the grid fingerprint is the Clang value, `b43b89e6a9782b80`, for GCC and Clang, Debug and Release. The flex fingerprint is `312a569fe05c2df0`. No other draw site has two draws in one expression: `resizeTracks(…, random.below(n), …, random)` draws once and passes the generator on, and the braced `LeafParams{.width = …, .height = …}` is sequenced by the standard.
 
 A compiler-dependent scenario is still a determinism finding for the oracle: its output must not depend on the compiler.
 
@@ -175,7 +175,7 @@ A note on the first cluster. Seed 90 (flex, `mismatch height add`, 245 seeds) re
 
 - Grid readback: track counts and track values have no readback in the model check (`hasReadback` is false for them). Yoga reads an auto or span grid line as 0, so the readback cannot tell them apart; both are compared as auto.
 - v3.2.2 gap is not read back, and its grid pass is not applicable.
-- Grid cross-compiler divergence: root cause is the oracle's unsequenced draws in `gridTrack()` (see above). The fix is pending in `src/Properties.cpp`.
+- Grid cross-compiler divergence: root cause was the oracle's unsequenced draws in `gridTrack()` (see above), fixed in `src/Properties.cpp`.
 - Clusters are keyed by output field and operation, which is what the runner can measure. They do not name a root cause; the repros do. Many clusters are small.
 - Shrinking is greedy and per scenario. It stops at a local minimum, not necessarily the smallest scenario.
 

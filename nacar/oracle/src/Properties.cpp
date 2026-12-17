@@ -378,11 +378,11 @@ Value gridTrack(Random& random) {
           2, static_cast<float>(random.between(0, 100)), 0.0F);
     case 3:
       return Value::ofTrack(3, static_cast<float>(random.between(1, 3)), 0.0F);
-    default:
-      return Value::ofTrack(
-          4,
-          static_cast<float>(random.between(1, 3)),
-          static_cast<float>(random.between(0, 48)));
+    default: {
+      const auto number = static_cast<float>(random.between(1, 3));
+      const auto minimum = static_cast<float>(random.between(0, 48));
+      return Value::ofTrack(4, number, minimum);
+    }
   }
 }
 
