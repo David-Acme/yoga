@@ -18,6 +18,12 @@ if ('${CMAKE_CXX_COMPILER_ID}' MATCHES 'Clang' AND  BUILD_FUZZ_TESTS)
     add_subdirectory(fuzz)
 endif()
 
+option(NACAR_BENCH "Build nacar's cachegrind scenario benchmark" OFF)
+
+if(NACAR_BENCH)
+    add_subdirectory(nacar/bench)
+endif()
+
 # cmake install config
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
