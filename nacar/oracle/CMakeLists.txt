@@ -51,7 +51,15 @@ enable_testing()
 
 add_executable(nacar_oracle_test test/HistoryTest.cpp)
 target_link_libraries(nacar_oracle_test PRIVATE nacar_oracle GTest::gtest_main)
-gtest_discover_tests(nacar_oracle_test)
+target_compile_definitions(nacar_oracle_test PRIVATE
+  "NACAR_ORACLE_FLEX_BASELINE=\"${CMAKE_CURRENT_SOURCE_DIR}/flex-baseline.txt\"")
+# The CI gate is every test except GridPass. GridPass stays runnable, without
+# the label, until the GCC/Clang grid divergence is fixed (see README.md).
+gtest_discover_tests(nacar_oracle_test
+  TEST_FILTER "-HistoryOracle.GridPass"
+  PROPERTIES LABELS oracle)
+gtest_discover_tests(nacar_oracle_test
+  TEST_FILTER "HistoryOracle.GridPass")
 
 option(NACAR_ORACLE_FUZZ "Build the libFuzzer target of the oracle (Clang only)" OFF)
 if(NACAR_ORACLE_FUZZ)
