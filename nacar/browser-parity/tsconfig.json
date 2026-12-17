@@ -1,0 +1,4 @@
+{
+  "extends": "../../gentest/tsconfig.json",
+  "include": ["./*.ts"]
+}
