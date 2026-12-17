@@ -153,6 +153,7 @@ def captures_mode(args: argparse.Namespace) -> int:
         "(relayouts after the first layout, as in compare_instructions.py) | Deterministic |"
     )
     print("| --- | --- | ---: | ---: | --- |")
+    stable = True
     for capture in captures:
         for errata in ERRATA_MODES:
             label = errata or "as captured"
@@ -171,13 +172,14 @@ def captures_mode(args: argparse.Namespace) -> int:
                 firsts.append(first)
                 relayouts.append(relayout - first)
             deterministic = len(set(firsts)) == 1 and len(set(relayouts)) == 1
+            stable = stable and deterministic
             print(
                 f"| {capture.stem} | {label} | {firsts[0]:,} | "
                 f"{relayouts[0]:,} | "
                 f"{'yes' if deterministic else 'NO'} ({args.repeat} runs) |",
                 flush=True,
             )
-    return 0
+    return 0 if stable else 1
 
 
 def main() -> int:
