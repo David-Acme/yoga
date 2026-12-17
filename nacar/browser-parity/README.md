@@ -71,7 +71,7 @@ $P classify --old-dir ../build/scratch-browser/committed/tests/generated --new-d
 
 `yoga` needs the fixture list of every file with a changed expectation, plus
 the disabled ones. Pass them comma-separated to `--fixtures`. It rebuilds each
-test with the `GTEST_SKIP()` removed and each `ASSERT_FLOAT_EQ` replaced by a
+test with the `DISABLED_` prefix removed and each `ASSERT_FLOAT_EQ` replaced by a
 recorder that prints Yoga's value at the same line, then links the scratch
 binary against `build/gcc-debug/yoga/libyogacore.a` and `build/gcc-debug/lib`.
 
@@ -126,11 +126,12 @@ the font is what keeps the regeneration stable.
 
 | Test                                 | Fixture                                                               | Assertions | Yoga disagrees on                                                                         | Current Chromium and Yoga agree |
 | ------------------------------------ | --------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------- | ------------------------------- |
-| `grid_percent_items_nested_moderate` | `gentest/fixtures/grid/taffy/grid_percent_items_nested_moderate.html` | 24         | 1 (line 53, LTR width of `root / root_child0 / root_child0_child0`: Chromium 38, Yoga 39) | no                              |
+| `grid_percent_items_nested_moderate` | `gentest/fixtures/grid/taffy/grid_percent_items_nested_moderate.html` | 24         | 1 (line 51, LTR width of `root / root_child0 / root_child0_child0`: Chromium 38, Yoga 39) | no                              |
 
-It carries `data-disabled="true"` and emits `GTEST_SKIP()`. The fixture comment
-ties it to issue #2215: Chromium truncates percentage lengths to 1/64 px. No
-`DISABLED_` prefixes exist in `tests/`.
+It carries `data-disabled="true"`, so gentest emits it as
+`DISABLED_grid_percent_items_nested_moderate`: it compiles, and GoogleTest does
+not run it. The fixture comment ties it to issue #2215: Chromium truncates
+percentage lengths to 1/64 px.
 
 ## Limits
 

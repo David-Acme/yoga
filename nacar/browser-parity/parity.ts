@@ -60,11 +60,11 @@ export function parseGenerated(source: string): TestCase[] {
   const lines = source.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
-    const start = /^TEST\(YogaTest, (\w+)\) \{$/.exec(text);
+    const start = /^TEST\(YogaTest, (DISABLED_)?(\w+)\) \{$/.exec(text);
     if (start) {
       test = {
-        name: start[1],
-        disabled: false,
+        name: start[2],
+        disabled: start[1] != null,
         experiments: [],
         errata: null,
         assertions: [],
@@ -75,9 +75,6 @@ export function parseGenerated(source: string): TestCase[] {
     }
     if (test == null) {
       continue;
-    }
-    if (text.trim() === 'GTEST_SKIP();') {
-      test.disabled = true;
     }
     const experiment =
       /YGConfigSetExperimentalFeatureEnabled\(config, YGExperimentalFeature(\w+), true\);/.exec(
@@ -295,8 +292,8 @@ async function commandYoga(args: minimist.ParsedArgs): Promise<void> {
       '::testing::UnitTest::GetInstance()->current_test_info()->name(), ' +
       '(line), static_cast<double>(actual))';
     const instrumented = lines.map((text, i) => {
-      if (text.trim() === 'GTEST_SKIP();') {
-        return '';
+      if (text.startsWith('TEST(YogaTest, DISABLED_')) {
+        return text.replace('DISABLED_', '');
       }
       const m =
         /^(\s*)ASSERT_FLOAT_EQ\(.+, (YGNodeLayoutGet\w+\(\w+\))\);$/.exec(text);

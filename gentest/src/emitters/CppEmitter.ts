@@ -116,13 +116,8 @@ export class CppEmitter extends Emitter {
     errata: string | null,
     disabled: boolean,
   ): void {
-    this.push('TEST(YogaTest, ' + name + ') {');
+    this.push('TEST(YogaTest, ' + (disabled ? 'DISABLED_' : '') + name + ') {');
     this.pushIndent();
-
-    if (disabled) {
-      this.push('GTEST_SKIP();');
-      this.push('');
-    }
 
     this.push('YGConfigRef config = YGConfigNew();');
     for (const experiment of experiments) {
