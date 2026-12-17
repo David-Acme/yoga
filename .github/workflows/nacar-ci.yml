@@ -6,8 +6,8 @@
 # nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
 # file builds the C++ core and runs the upstream suite on every platform, builds
 # and hashes the determinism program on each of them, and compares the hashes.
-# Optional suites in nacar/oracle and nacar/bench run only when those
-# directories exist.
+# The optional suite in nacar/oracle runs only when that directory exists. The
+# bench job runs the cachegrind scenarios twice and fails if their counts differ.
 
 name: nacar CI
 
@@ -102,7 +102,7 @@ jobs:
         run: cmake --build build/core --config ${{ matrix.build_type }}
 
       - name: Upstream suite
-        run: ctest --test-dir build/core/tests -C ${{ matrix.build_type }} -j 2 --output-on-failure
+        run: ctest --test-dir build/core/tests -C ${{ matrix.build_type }} -j 2 --output-on-failure --no-tests=error
 
       - name: Determinism hash
         shell: bash
@@ -170,7 +170,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       oracle: ${{ steps.oracle.outputs.present }}
-      bench: ${{ steps.bench.outputs.present }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,10 +178,6 @@ jobs:
 
       - id: oracle
         if: hashFiles('nacar/oracle/CMakeLists.txt') != ''
-        run: echo 'present=true' >> "$GITHUB_OUTPUT"
-
-      - id: bench
-        if: hashFiles('nacar/bench/CMakeLists.txt') != ''
         run: echo 'present=true' >> "$GITHUB_OUTPUT"
 
   # Stub: runs when nacar/oracle exists. It expects the oracle to define the
@@ -211,14 +206,10 @@ jobs:
             "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_ORACLE=ON
           cmake --build build/oracle
-          ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure
+          ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
 
-  # Stub: runs when nacar/bench exists. It expects the option NACAR_BENCH (OFF
-  # by default) and the ctest label "bench" for its cachegrind scenarios.
   bench:
-    name: Bench
-    needs: detect
-    if: needs.detect.outputs.bench == 'true'
+    name: Bench (cachegrind scenarios)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -232,10 +223,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build valgrind
 
-      - name: Build and run the benchmark scenarios
+      - name: Build the scenario benchmark
         run: |
           cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
             "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_BENCH=ON
-          cmake --build build/bench
-          ctest --test-dir build/bench -L bench -j 2 --output-on-failure
+          cmake --build build/bench --target nacar-bench
+
+      - name: Run every scenario twice and require identical counts
+        run: |
+          python3 nacar/bench/run_scenarios.py scenarios \
+            --bench build/bench/nacar/bench/nacar-bench --repeat 2 \
+            --out build/bench/scenarios | tee build/bench/scenarios.md
+
+      - name: Upload the scenario table
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-scenarios
+          path: build/bench/scenarios.md
+          if-no-files-found: error
