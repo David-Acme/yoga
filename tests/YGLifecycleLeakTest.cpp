@@ -167,7 +167,9 @@ TEST_F(YGLifecycleLeakTest, node_moved_to_another_config_outlives_the_first) {
 TEST_F(YGLifecycleLeakTest, deep_chain_is_freed_recursively) {
   YGNodeRef root = YGNodeNew();
   YGNodeRef current = root;
-  for (std::size_t depth = 0; depth < 300; ++depth) {
+  // Layout recurses once per level. 300 levels need more than the 1 MB default
+  // stack of Windows (MSVC and MinGW), so 100 is the depth that runs there.
+  for (std::size_t depth = 0; depth < 100; ++depth) {
     YGNodeRef child = leaf(1.0f);
     YGNodeInsertChild(current, child, 0);
     current = child;

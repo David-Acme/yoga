@@ -7,34 +7,56 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <yoga/algorithm/FlexLine.h>
 #include <yoga/event/event.h>
 #include <yoga/node/Node.h>
 #include <yoga/style/GridStyle.h>
 #include <yoga/style/GridTrackSize.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
 #include "util/AllocationCounter.h"
 
 // Allocation counts of the public API, on the default config, one thread.
 //
-// Each count is exact for the code as it is. The `DISABLED_` twins assert the
-// target of the performance plan (nacar/perf-plan.md, item 3): a relayout that
-// allocates nothing. Phase B enables them by removing the prefix.
+// Each expected count is Yoga's own allocations (written in the test) plus the
+// cost of the standard library operations that Yoga performs there. The probes
+// below measure those operations in this binary, so the counts hold on every
+// standard library: MSVC's debug iterators allocate one container proxy per
+// vector object, and the growth policies differ. A probe runs the STL operation
+// and the control flow that selects it, never Yoga's own code, so an allocation
+// added to Yoga fails the test on every platform.
 //
-// STL-specific values are asserted only where the standard fixes the count
-// (one allocation per growing vector, one per `make_unique`). The byte totals
-// that depend on the STL's growth policy, or on its sort buffer, are asserted
-// under libstdc++ only, and the test says so where it applies.
+// The `DISABLED_` twins assert the target of the performance plan
+// (nacar/perf-plan.md item 3): a relayout that allocates nothing. Their
+// recorded numbers are libstdc++'s. The grid pass has about thirty vector sites
+// that are not enumerated, so its exact counts are asserted only where the
+// standard library is verified (libstdc++ and libc++) and are skipped
+// elsewhere.
 
 namespace {
 
 using facebook::yoga::Event;
+using facebook::yoga::FlexLine;
 using facebook::yoga::GridStyle;
+using facebook::yoga::GridTrackList;
 using facebook::yoga::GridTrackSize;
 using facebook::yoga::Node;
+using facebook::yoga::resolveRef;
 using facebook::yoga::test::AllocationCount;
 using facebook::yoga::test::countAllocations;
 
-constexpr std::size_t kPointer = sizeof(void*);
+#if defined(__GLIBCXX__) || defined(_LIBCPP_VERSION)
+constexpr bool kGridCountsVerified = true;
+#else
+constexpr bool kGridCountsVerified = false;
+#endif
 
 YGNodeRef leaf(float height = 10.0f) {
   YGNodeRef node = YGNodeNew();
@@ -82,6 +104,158 @@ YGSize measureFixed(
   return YGSize{.width = 10.0f, .height = 10.0f};
 }
 
+AllocationCount add(const AllocationCount& left, const AllocationCount& right) {
+  return AllocationCount{
+      .allocations = left.allocations + right.allocations,
+      .bytes = left.bytes + right.bytes,
+      .deallocations = left.deallocations + right.deallocations};
+}
+
+void expectSame(
+    const AllocationCount& actual,
+    const AllocationCount& expected) {
+  EXPECT_EQ(actual.allocations, expected.allocations);
+  EXPECT_EQ(actual.bytes, expected.bytes);
+  EXPECT_EQ(actual.deallocations, expected.deallocations);
+}
+
+// Yoga's own allocation of one Node: `new Node`.
+AllocationCount nodeAllocation() {
+  return AllocationCount{
+      .allocations = 1, .bytes = sizeof(Node), .deallocations = 0};
+}
+
+// Probes. Each one runs a standard library operation in this binary and
+// reports what it cost on the platform under test.
+
+// The optimizer may remove an allocation whose object nothing reads (Clang
+// Release does, for the list of a flex line). Storing the address in a volatile
+// sink makes the object escape, so the probe keeps the calls it measures.
+void keepAlive(const void* object) {
+#if defined(__GNUC__) || defined(__clang__)
+  asm volatile("" : : "g"(object) : "memory");
+#else
+  static const volatile void* volatile sink = nullptr;
+  sink = object;
+#endif
+}
+
+struct Lifetime {
+  AllocationCount build;
+  AllocationCount destroy;
+};
+
+// A child list as Node holds it, built empty by Node's constructor.
+Lifetime probeEmptyChildList() {
+  std::optional<std::vector<Node*>> list;
+  const AllocationCount build = countAllocations([&] {
+    list.emplace();
+    keepAlive(&list);
+  });
+  const AllocationCount destroy = countAllocations([&] { list.reset(); });
+  return Lifetime{.build = build, .destroy = destroy};
+}
+
+// A child list copied by Node's copy constructor from `source`.
+Lifetime probeChildListCopy(const std::vector<Node*>& source) {
+  std::optional<std::vector<Node*>> copy;
+  const AllocationCount build = countAllocations([&] {
+    copy.emplace(source);
+    keepAlive(&copy);
+  });
+  const AllocationCount destroy = countAllocations([&] { copy.reset(); });
+  return Lifetime{.build = build, .destroy = destroy};
+}
+
+// One insert at the end of a child list that already holds `existing`
+// children, as Node::insertChild does. The list is built with the same
+// inserts, so its capacity is the one Yoga's list has.
+AllocationCount probeInsertAtEnd(std::size_t existing) {
+  Node* const child = nullptr;
+  std::vector<Node*> children;
+  for (std::size_t i = 0; i < existing; ++i) {
+    children.insert(children.end(), child);
+  }
+  keepAlive(&children);
+  return countAllocations([&] {
+    children.insert(children.end(), child);
+    keepAlive(&children);
+  });
+}
+
+// The overflow block of SmallValueBuffer<4>: one heap block holding two
+// vectors, each pushed to once by the fifth value of a style.
+struct OverflowBlock {
+  std::vector<std::uint32_t> values;
+  std::vector<bool> wideElements;
+};
+
+AllocationCount probeOverflowPush() {
+  std::unique_ptr<OverflowBlock> overflow;
+  return countAllocations([&] {
+    overflow = std::make_unique<OverflowBlock>();
+    overflow->values.push_back(0u);
+    overflow->wideElements.push_back(false);
+    keepAlive(overflow.get());
+  });
+}
+
+// The grid style block that GridStyleStorage::ensure creates on the first grid
+// setter.
+AllocationCount probeGridStyleBlock() {
+  std::unique_ptr<GridStyle> grid;
+  return countAllocations([&] {
+    grid = std::make_unique<GridStyle>();
+    keepAlive(grid.get());
+  });
+}
+
+// The resize of a grid track list from empty to `count` tracks.
+AllocationCount probeTrackResize(std::size_t count) {
+  GridTrackList tracks;
+  return countAllocations([&] {
+    tracks.resize(count);
+    keepAlive(&tracks);
+  });
+}
+
+// The list that calculateFlexLine builds for one line: reserved for every
+// child of the container, then moved into the FlexLine it returns.
+AllocationCount probeFlexLineList(std::size_t childCount) {
+  return countAllocations([&] {
+    std::vector<Node*> itemsInFlow;
+    itemsInFlow.reserve(childCount);
+    const FlexLine line{.itemsInFlow = std::move(itemsInFlow)};
+    keepAlive(&line);
+  });
+}
+
+// The sorted child list of OrderedChildren: a copy, made only when the children
+// are out of `order`. No test in this file uses display:contents, the case
+// that OrderedChildren copies unconditionally.
+AllocationCount probeSortedChildren(const Node& container) {
+  return countAllocations([&] {
+    const auto order = [](const Node* child) { return child->style().order(); };
+    const auto& children = container.getChildren();
+    std::vector<Node*> copy;
+    if (!std::ranges::is_sorted(children, {}, order)) {
+      copy.assign(children.begin(), children.end());
+      std::ranges::stable_sort(copy, {}, order);
+    }
+    keepAlive(&copy);
+  });
+}
+
+// One flex pass of `container` that makes `lines` flex lines.
+AllocationCount probeFlexPass(const Node& container, std::size_t lines) {
+  AllocationCount total = probeSortedChildren(container);
+  const AllocationCount line = probeFlexLineList(container.getChildCount());
+  for (std::size_t i = 0; i < lines; ++i) {
+    total = add(total, line);
+  }
+  return total;
+}
+
 class YGAllocationTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -100,9 +274,7 @@ class YGAllocationTest : public ::testing::Test {
 TEST_F(YGAllocationTest, node_new_allocates_one_node) {
   YGNodeRef node = nullptr;
   const AllocationCount count = countAllocations([&] { node = YGNodeNew(); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, sizeof(Node));
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, add(nodeAllocation(), probeEmptyChildList().build));
   YGNodeFree(node);
 }
 
@@ -111,9 +283,7 @@ TEST_F(YGAllocationTest, node_new_with_config_allocates_one_node) {
   YGNodeRef node = nullptr;
   const AllocationCount count =
       countAllocations([&] { node = YGNodeNewWithConfig(config); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, sizeof(Node));
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, add(nodeAllocation(), probeEmptyChildList().build));
   YGNodeFree(node);
   YGConfigFree(config);
 }
@@ -132,7 +302,8 @@ TEST_F(YGAllocationTest, free_of_a_leaf_frees_one_node) {
   YGNodeRef node = leaf();
   const AllocationCount count = countAllocations([&] { YGNodeFree(node); });
   EXPECT_EQ(count.allocations, 0u);
-  EXPECT_EQ(count.deallocations, 1u);
+  EXPECT_EQ(
+      count.deallocations, 1u + probeEmptyChildList().destroy.deallocations);
 }
 
 TEST_F(YGAllocationTest, free_recursive_frees_every_node_and_child_list) {
@@ -149,7 +320,11 @@ TEST_F(YGAllocationTest, free_recursive_frees_every_node_and_child_list) {
   const AllocationCount count =
       countAllocations([&] { YGNodeFreeRecursive(root); });
   EXPECT_EQ(count.allocations, 0u);
-  EXPECT_EQ(count.deallocations, 6u + 2u);
+  // Each node: one `delete` and its empty child list's frees. Plus the two
+  // non-empty child lists, one buffer each.
+  EXPECT_EQ(
+      count.deallocations,
+      6u * (1u + probeEmptyChildList().destroy.deallocations) + 2u);
 }
 
 // Building the tree
@@ -159,9 +334,7 @@ TEST_F(YGAllocationTest, insert_into_empty_parent_allocates_one_slot) {
   YGNodeRef child = YGNodeNew();
   const AllocationCount count =
       countAllocations([&] { YGNodeInsertChild(parent, child, 0); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, kPointer);
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, probeInsertAtEnd(0));
   YGNodeFreeRecursive(parent);
 }
 
@@ -172,20 +345,17 @@ TEST_F(YGAllocationTest, second_and_third_insert_grow_the_child_list) {
   YGNodeRef third = YGNodeNew();
   YGNodeInsertChild(parent, first, 0);
 
-  // Capacity 1 to 2: one allocation of two slots, the old block is freed.
+  // Capacity 1 to 2 (the STL's growth policy): one allocation, and the old
+  // block is freed.
   const AllocationCount grow =
       countAllocations([&] { YGNodeInsertChild(parent, second, 1); });
-  EXPECT_EQ(grow.allocations, 1u);
-  EXPECT_EQ(grow.bytes, 2 * kPointer);
-  EXPECT_EQ(grow.deallocations, 1u);
+  expectSame(grow, probeInsertAtEnd(1));
 
-  // Capacity 2 to 3 or more: one allocation. Its size is the STL's growth
-  // policy (4 slots for libstdc++ and libc++, 3 for MSVC), so the bytes are
-  // not asserted here.
-  const AllocationCount third_insert =
+  // Capacity 2 to the next size: one allocation. Its size is the STL's growth
+  // policy (4 slots for libstdc++ and libc++, 3 for MSVC).
+  const AllocationCount thirdInsert =
       countAllocations([&] { YGNodeInsertChild(parent, third, 2); });
-  EXPECT_EQ(third_insert.allocations, 1u);
-  EXPECT_EQ(third_insert.deallocations, 1u);
+  expectSame(thirdInsert, probeInsertAtEnd(2));
   YGNodeFreeRecursive(parent);
 }
 
@@ -235,14 +405,7 @@ TEST_F(YGAllocationTest, fifth_fractional_value_allocates_the_style_overflow) {
   YGNodeStyleSetMaxWidth(node, 10.5f);
   const AllocationCount count =
       countAllocations([&] { YGNodeStyleSetMaxHeight(node, 10.5f); });
-  // The overflow block, its value list and its wide-element list.
-  EXPECT_EQ(count.allocations, 3u);
-  EXPECT_EQ(count.deallocations, 0u);
-#if defined(__GLIBCXX__)
-  // libstdc++: a 64-byte overflow block (two vectors, one of them a 40-byte
-  // vector<bool>), a 4-byte value list and an 8-byte bit list.
-  EXPECT_EQ(count.bytes, 64u + 4u + 8u);
-#endif
+  expectSame(count, probeOverflowPush());
   YGNodeFree(node);
 }
 
@@ -258,8 +421,7 @@ TEST_F(
   YGNodeStyleSetPadding(node, YGEdgeLeft, 1.5f);
   const AllocationCount count =
       countAllocations([&] { YGNodeStyleSetWidth(node, 10.25f); });
-  EXPECT_EQ(count.allocations, 3u);
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, probeOverflowPush());
   YGNodeFree(node);
 }
 
@@ -291,9 +453,7 @@ TEST_F(YGAllocationTest, first_grid_column_setter_allocates_style_and_list) {
   const AllocationCount count = countAllocations(
       [&] { YGNodeStyleSetGridTemplateColumnsCount(node, 3); });
   // The grid style block, then the three-entry track list.
-  EXPECT_EQ(count.allocations, 2u);
-  EXPECT_EQ(count.bytes, sizeof(GridStyle) + 3 * sizeof(GridTrackSize));
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, add(probeGridStyleBlock(), probeTrackResize(3)));
   YGNodeFree(node);
 }
 
@@ -315,9 +475,7 @@ TEST_F(YGAllocationTest, grid_rows_after_grid_columns_allocate_one_list) {
   YGNodeStyleSetGridTemplateColumnsCount(node, 3);
   const AllocationCount count =
       countAllocations([&] { YGNodeStyleSetGridTemplateRowsCount(node, 2); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, 2 * sizeof(GridTrackSize));
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(count, probeTrackResize(2));
   YGNodeFree(node);
 }
 
@@ -326,10 +484,8 @@ TEST_F(YGAllocationTest, grid_rows_after_grid_columns_allocate_one_list) {
 TEST_F(YGAllocationTest, first_layout_of_one_flex_line_allocates_one_list) {
   YGNodeRef root = column(10);
   const AllocationCount count = countAllocations([&] { layout(root); });
-  // One flex line, and its item list is freed when the line is done.
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, 10 * kPointer);
-  EXPECT_EQ(count.deallocations, 1u);
+  // One flex pass with one line of ten slots, freed when the line is done.
+  expectSame(count, probeFlexPass(*resolveRef(root), 1));
   YGNodeFreeRecursive(root);
 }
 
@@ -337,9 +493,7 @@ TEST_F(YGAllocationTest, first_layout_of_wrapped_row_allocates_once_per_line) {
   YGNodeRef root = wrappedRow(12);
   const AllocationCount count = countAllocations([&] { layout(root); });
   // Twelve items, two per line: six lines of twelve slots each.
-  EXPECT_EQ(count.allocations, 6u);
-  EXPECT_EQ(count.bytes, 6 * 12 * kPointer);
-  EXPECT_EQ(count.deallocations, 6u);
+  expectSame(count, probeFlexPass(*resolveRef(root), 6));
   YGNodeFreeRecursive(root);
 }
 
@@ -370,9 +524,7 @@ TEST_F(
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 11);
   const AllocationCount count = countAllocations([&] { layout(root); });
   // Issue react/yoga#2232: the flex line list is allocated again for each line.
-  EXPECT_EQ(count.allocations, 6u);
-  EXPECT_EQ(count.bytes, 6 * 12 * kPointer);
-  EXPECT_EQ(count.deallocations, 6u);
+  expectSame(count, probeFlexPass(*resolveRef(root), 6));
   YGNodeFreeRecursive(root);
 }
 
@@ -394,9 +546,7 @@ TEST_F(
   layout(root);
   YGNodeStyleSetHeight(YGNodeGetChild(root, 1), 11);
   const AllocationCount count = countAllocations([&] { layout(root); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, 3 * kPointer);
-  EXPECT_EQ(count.deallocations, 1u);
+  expectSame(count, probeFlexPass(*resolveRef(root), 1));
   YGNodeFreeRecursive(root);
 }
 
@@ -436,9 +586,7 @@ TEST_F(
   layout(root);
   YGNodeMarkDirty(text);
   const AllocationCount count = countAllocations([&] { layout(root); });
-  EXPECT_EQ(count.allocations, 2u);
-  EXPECT_EQ(count.bytes, 2 * 5 * kPointer);
-  EXPECT_EQ(count.deallocations, 2u);
+  expectSame(count, probeFlexPass(*resolveRef(root), 2));
   YGNodeFreeRecursive(root);
 }
 
@@ -458,7 +606,8 @@ TEST_F(
 
 TEST_F(YGAllocationTest, unsorted_order_copies_the_children_on_every_layout) {
   // Children in reverse `order`: the container keeps a sorted copy of its
-  // child list (OrderedChildren::copy_), built again on every layout pass.
+  // child list (OrderedChildren::copy_), built again on every layout pass, and
+  // the sort of the copy.
   YGNodeRef root = YGNodeNew();
   YGNodeStyleSetWidth(root, 300);
   YGNodeStyleSetHeight(root, 100);
@@ -469,17 +618,11 @@ TEST_F(YGAllocationTest, unsorted_order_copies_the_children_on_every_layout) {
     YGNodeInsertChild(root, child, i);
   }
   const AllocationCount first = countAllocations([&] { layout(root); });
-  // The copy, the flex line of four items, and (libstdc++) the buffer of the
-  // stable sort. Other STLs may sort without a buffer.
-  EXPECT_GE(first.allocations, 2u);
-#if defined(__GLIBCXX__)
-  EXPECT_EQ(first.allocations, 3u);
-  EXPECT_EQ(first.bytes, 4 * kPointer + 16u + 4 * kPointer);
-#endif
+  expectSame(first, probeFlexPass(*resolveRef(root), 1));
 
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 21);
   const AllocationCount relayout = countAllocations([&] { layout(root); });
-  EXPECT_GE(relayout.allocations, 2u);
+  expectSame(relayout, probeFlexPass(*resolveRef(root), 1));
   YGNodeFreeRecursive(root);
 }
 
@@ -503,9 +646,13 @@ TEST_F(YGAllocationTest, DISABLED_unsorted_order_relayout_allocates_nothing) {
 }
 
 TEST_F(YGAllocationTest, grid_relayout_after_item_restyle_allocates_tracks) {
-  // Six items in a three-column grid. A grid pass builds its track, item and
-  // placement lists, which are freed at the end of the pass. The sites are
-  // in TrackSizing, AutoPlacement, GridLayout and createGridTracks.
+  // The exact count is the sum of about thirty vector sites of the grid pass
+  // (TrackSizing, AutoPlacement, GridLayout, GridLanesLayout, AutoRepeat), each
+  // a vector object plus its buffers. Asserted where the STL is verified.
+  if (!kGridCountsVerified) {
+    GTEST_SKIP()
+        << "grid pass counts are verified on libstdc++ and libc++ only";
+  }
   YGNodeRef grid = YGNodeNew();
   YGNodeStyleSetDisplay(grid, YGDisplayGrid);
   YGNodeStyleSetWidth(grid, 300);
@@ -553,9 +700,10 @@ TEST_F(YGAllocationTest, clone_of_a_leaf_allocates_one_node) {
   YGNodeRef clone = nullptr;
   const AllocationCount count =
       countAllocations([&] { clone = YGNodeClone(node); });
-  EXPECT_EQ(count.allocations, 1u);
-  EXPECT_EQ(count.bytes, sizeof(Node));
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(
+      count,
+      add(nodeAllocation(),
+          probeChildListCopy(resolveRef(node)->getChildren()).build));
   YGNodeFree(clone);
   YGNodeFree(node);
 }
@@ -567,9 +715,10 @@ TEST_F(YGAllocationTest, clone_of_a_container_copies_its_child_list) {
       countAllocations([&] { clone = YGNodeClone(parent); });
   // The node, and a copy of the child list. The children stay shared with the
   // original until a layout clones them (YGPersistentNodeCloningTest).
-  EXPECT_EQ(count.allocations, 2u);
-  EXPECT_EQ(count.bytes, sizeof(Node) + 12 * kPointer);
-  EXPECT_EQ(count.deallocations, 0u);
+  expectSame(
+      count,
+      add(nodeAllocation(),
+          probeChildListCopy(resolveRef(parent)->getChildren()).build));
   YGNodeFree(clone);
   YGNodeFreeRecursive(parent);
 }
@@ -580,6 +729,10 @@ TEST_F(YGAllocationTest, free_of_a_shared_clone_frees_its_child_list) {
   const AllocationCount count = countAllocations([&] { YGNodeFree(clone); });
   // The node and its child list. The children belong to the original.
   EXPECT_EQ(count.allocations, 0u);
-  EXPECT_EQ(count.deallocations, 2u);
+  EXPECT_EQ(
+      count.deallocations,
+      1u +
+          probeChildListCopy(resolveRef(parent)->getChildren())
+              .destroy.deallocations);
   YGNodeFreeRecursive(parent);
 }
