@@ -3251,9 +3251,11 @@ void calculateLayout(
     const float previousTop =
         node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    if (previousLeft !=
-            node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
-        previousTop != node->getLayout().unroundedPosition(PhysicalEdge::Top)) {
+    if (!node->hasErrata(Errata::PixelGridRoundsCachedPositions) &&
+        (previousLeft !=
+             node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
+         previousTop !=
+             node->getLayout().unroundedPosition(PhysicalEdge::Top))) {
       roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
     } else {
       roundNodeToPixelGrid(node);

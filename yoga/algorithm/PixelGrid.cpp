@@ -192,6 +192,94 @@ void roundLayoutResults(
   }
 }
 
+// The pass as it was before the fix: it reads the layout the previous pass
+// rounded, so a cached subtree keeps the pixel relation of its old position.
+// Kept for configs that set Errata::PixelGridRoundsCachedPositions.
+template <bool withSubtree>
+void roundLayoutResultsLegacy(
+    yoga::Node* const node,
+    const double absoluteLeft,
+    const double absoluteTop) {
+  const auto pointScaleFactor =
+      static_cast<double>(node->getConfig()->getPointScaleFactor());
+
+  const double nodeLeft = node->getLayout().position(PhysicalEdge::Left);
+  const double nodeTop = node->getLayout().position(PhysicalEdge::Top);
+
+  const double nodeWidth = node->getLayout().dimension(Dimension::Width);
+  const double nodeHeight = node->getLayout().dimension(Dimension::Height);
+
+  const double absoluteNodeLeft = absoluteLeft + nodeLeft;
+  const double absoluteNodeTop = absoluteTop + nodeTop;
+
+  const double absoluteNodeRight = absoluteNodeLeft + nodeWidth;
+  const double absoluteNodeBottom = absoluteNodeTop + nodeHeight;
+
+  if (pointScaleFactor != 0.0) {
+    // If a node has a custom measure function we never want to round down its
+    // size as this could lead to unwanted text truncation.
+    const bool textRounding = node->getNodeType() == NodeType::Text;
+
+    node->getLayout().setRoundedPosition(
+        roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, textRounding),
+        PhysicalEdge::Left);
+
+    node->getLayout().setRoundedPosition(
+        roundValueToPixelGrid(nodeTop, pointScaleFactor, false, textRounding),
+        PhysicalEdge::Top);
+
+    // We multiply dimension by scale factor and if the result is close to the
+    // whole number, we don't have any fraction To verify if the result is close
+    // to whole number we want to check both floor and ceil numbers
+
+    const double scaledNodeWidth = nodeWidth * pointScaleFactor;
+    const bool hasFractionalWidth =
+        !yoga::inexactEquals(round(scaledNodeWidth), scaledNodeWidth);
+
+    const double scaledNodeHeight = nodeHeight * pointScaleFactor;
+    const bool hasFractionalHeight =
+        !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
+
+    node->getLayout().setRoundedDimension(
+        Dimension::Width,
+        textRounding && !hasFractionalWidth
+            ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
+            : static_cast<float>(
+                  roundValueToPixelGridDouble(
+                      absoluteNodeRight,
+                      pointScaleFactor,
+                      textRounding,
+                      false) -
+                  roundValueToPixelGridDouble(
+                      absoluteNodeLeft,
+                      pointScaleFactor,
+                      false,
+                      textRounding)));
+
+    node->getLayout().setRoundedDimension(
+        Dimension::Height,
+        textRounding && !hasFractionalHeight
+            ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
+            : static_cast<float>(
+                  roundValueToPixelGridDouble(
+                      absoluteNodeBottom,
+                      pointScaleFactor,
+                      textRounding,
+                      false) -
+                  roundValueToPixelGridDouble(
+                      absoluteNodeTop, pointScaleFactor, false, textRounding)));
+  }
+
+  if constexpr (withSubtree) {
+    for (yoga::Node* child : node->getChildren()) {
+      if (child->getOwner() != node) {
+        continue;
+      }
+      roundLayoutResultsLegacy<true>(child, absoluteNodeLeft, absoluteNodeTop);
+    }
+  }
+}
+
 } // namespace
 
 float roundValueToPixelGrid(
@@ -204,6 +292,10 @@ float roundValueToPixelGrid(
 }
 
 void roundNodeToPixelGrid(yoga::Node* const node) {
+  if (node->hasErrata(Errata::PixelGridRoundsCachedPositions)) {
+    roundLayoutResultsLegacy<false>(node, 0.0, 0.0);
+    return;
+  }
   roundLayoutResults<false>(node, 0.0, 0.0, 0.0, 0.0);
 }
 
@@ -211,6 +303,10 @@ void roundLayoutResultsToPixelGrid(
     yoga::Node* const node,
     const double absoluteLeft,
     const double absoluteTop) {
+  if (node->hasErrata(Errata::PixelGridRoundsCachedPositions)) {
+    roundLayoutResultsLegacy<true>(node, absoluteLeft, absoluteTop);
+    return;
+  }
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
   roundLayoutResults<true>(
