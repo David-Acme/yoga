@@ -261,3 +261,45 @@ TEST(HistoryOracle, GridPass) {
   }
   expectBaselinePass(true, NACAR_ORACLE_GRID_BASELINE);
 }
+
+YGSize measureLeafOf14By22(
+    YGNodeConstRef,
+    float,
+    YGMeasureMode,
+    float,
+    YGMeasureMode) {
+  return YGSize{.width = 14.0F, .height = 22.0F};
+}
+
+void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
+  YGNodeStyleSetMaxHeight(root, 37.0F);
+  YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 15.0F);
+  YGNodeSetMeasureFunc(child, measureLeafOf14By22);
+  YGNodeStyleSetFlexBasisPercent(child, 100.0F);
+  YGNodeInsertChild(root, child, 0);
+}
+
+TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 1.0F);
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  buildRetainedBasisShape(root, child);
+  YGNodeCalculateLayout(root, 319.0F, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef freshRoot = YGNodeNewWithConfig(config);
+  YGNodeRef freshChild = YGNodeNewWithConfig(config);
+  buildRetainedBasisShape(freshRoot, freshChild);
+  YGNodeCalculateLayout(freshRoot, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetHeight(freshRoot), YGNodeLayoutGetHeight(root));
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetHeight(freshChild), YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(freshRoot);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}

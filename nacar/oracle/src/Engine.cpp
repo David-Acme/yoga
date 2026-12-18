@@ -9,6 +9,7 @@
 
 #include <yoga/Yoga.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -46,6 +47,53 @@ std::string describe(float value) {
 std::string describeValue(const Value& value) {
   return std::to_string(static_cast<int>(value.kind)) + ":" +
       describe(value.number);
+}
+
+constexpr std::array<double, 3> PIXEL_SCALES = {1.0, 2.0, 3.0};
+
+struct Box {
+  bool rendered = true;
+  std::array<double, 4> edges{};
+};
+
+Box boxOf(YGNodeRef node) {
+  Box box;
+  double x = 0.0;
+  double y = 0.0;
+  for (auto current = node; current != nullptr;
+       current = YGNodeGetParent(current)) {
+    x += static_cast<double>(YGNodeLayoutGetLeft(current));
+    y += static_cast<double>(YGNodeLayoutGetTop(current));
+    box.rendered =
+        box.rendered && YGNodeStyleGetDisplay(current) != YGDisplayNone;
+  }
+  const auto width = static_cast<double>(YGNodeLayoutGetWidth(node));
+  const auto height = static_cast<double>(YGNodeLayoutGetHeight(node));
+  box.edges = {x, x + width, y, y + height};
+  return box;
+}
+
+bool pixelDiffers(double live, double fresh, double scale) {
+  const bool liveFinite = std::isfinite(live);
+  const bool freshFinite = std::isfinite(fresh);
+  if (!liveFinite || !freshFinite) {
+    return liveFinite != freshFinite;
+  }
+  return std::round(live * scale) != std::round(fresh * scale);
+}
+
+bool boxesDiffer(const Box& live, const Box& fresh) {
+  if (!live.rendered && !fresh.rendered) {
+    return false;
+  }
+  for (const auto scale : PIXEL_SCALES) {
+    for (std::size_t edge = 0; edge < live.edges.size(); ++edge) {
+      if (pixelDiffers(live.edges[edge], fresh.edges[edge], scale)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 class LiveTree {
@@ -199,7 +247,7 @@ void verify(
     std::size_t step,
     const std::string& label,
     Report& report,
-    bool trace) {
+    const RunOptions& options) {
   const auto direction = layout.rtl ? YGDirectionRTL : YGDirectionLTR;
   YGNodeCalculateLayout(live.ref(0), layout.width, layout.height, direction);
   FreshTree fresh{model};
@@ -208,6 +256,7 @@ void verify(
   StepFailure failure;
   failure.step = step;
   failure.label = label;
+  bool visible = false;
   for (const auto node : model.alive()) {
     const auto actual = readLayout(live.ref(node));
     const auto expected = readLayout(fresh.ref(node));
@@ -216,7 +265,15 @@ void verify(
       report.fingerprint = fold(report.fingerprint, bitsOf(expected[field]));
       const std::string where =
           "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
-      if (trace) {
+      if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
+          std::isfinite(actual[field]) && std::isfinite(expected[field])) {
+        failure.maxDelta = std::max(
+            failure.maxDelta,
+            std::fabs(
+                static_cast<double>(actual[field]) -
+                static_cast<double>(expected[field])));
+      }
+      if (options.trace) {
         report.trace.push_back(
             "step " + std::to_string(step) + " " + label + " " + where +
             " live=" + describe(actual[field]) +
@@ -242,8 +299,12 @@ void verify(
             " fresh=" + describe(expected[field]);
       }
     }
+    if (options.magnitudes && !visible) {
+      visible = boxesDiffer(boxOf(live.ref(node)), boxOf(fresh.ref(node)));
+    }
   }
   if (failure.mismatch || failure.nonFinite) {
+    failure.visible = visible;
     report.failures.push_back(std::move(failure));
   }
 }
@@ -304,7 +365,7 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
       for (const auto& edit : edits) {
         if (edit.kind == EditKind::Layout) {
           if (laidOut) {
-            verify(model, live, edit, step, label, report, options.trace);
+            verify(model, live, edit, step, label, report, options);
           }
         } else {
           live.apply(edit);

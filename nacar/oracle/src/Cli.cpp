@@ -43,6 +43,8 @@ struct Options {
   bool checkModel = false;
   bool finalLayoutOnly = false;
   bool twice = false;
+  bool magnitudes = false;
+  bool perSeed = false;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
   bool hasReproSeed = false;
@@ -64,6 +66,9 @@ struct SeedSummary {
   std::uint32_t assertStep = 0;
   std::uint32_t modelMismatch = 0;
   std::uint32_t nondeterministic = 0;
+  double maxDelta = 0.0;
+  std::uint32_t mismatchVisibleSteps = 0;
+  std::uint32_t nonFiniteVisibleSteps = 0;
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -74,10 +79,17 @@ void copyText(std::array<char, KEY_SIZE>& target, const std::string& text) {
   std::snprintf(target.data(), target.size(), "%s", text.c_str());
 }
 
+std::string formatPoints(double points) {
+  std::array<char, 32> buffer{};
+  std::snprintf(buffer.data(), buffer.size(), "%.9g points", points);
+  return buffer.data();
+}
+
 nacar::oracle::RunOptions runOptions(const Options& options) {
   return {
       .checkModel = options.checkModel,
-      .layoutEveryStep = !options.finalLayoutOnly};
+      .layoutEveryStep = !options.finalLayoutOnly,
+      .magnitudes = options.magnitudes};
 }
 
 SeedSummary summarize(
@@ -91,6 +103,15 @@ SeedSummary summarize(
   summary.stepsRun = static_cast<std::uint32_t>(report.stepsRun);
   summary.mismatchSteps = static_cast<std::uint32_t>(report.mismatchSteps());
   summary.nonFiniteSteps = static_cast<std::uint32_t>(report.nonFiniteSteps());
+  for (const auto& failure : report.failures) {
+    summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
+    if (failure.mismatch && failure.visible) {
+      summary.mismatchVisibleSteps += 1;
+    }
+    if (failure.nonFinite && failure.visible) {
+      summary.nonFiniteVisibleSteps += 1;
+    }
+  }
   summary.asserted = report.asserted ? 1U : 0U;
   summary.assertStep = static_cast<std::uint32_t>(report.assertStep);
   copyText(summary.assertMessage, report.assertMessage);
@@ -166,17 +187,23 @@ bool runIsolated(
 struct Cluster {
   std::uint64_t seeds = 0;
   std::uint64_t firstSeed = 0;
+  std::uint64_t visibleSeeds = 0;
+  double maxDelta = 0.0;
 };
 
 void addCluster(
     std::map<std::string, Cluster>& clusters,
     const std::string& key,
-    std::uint64_t seed) {
+    std::uint64_t seed,
+    bool visible,
+    double maxDelta) {
   auto& cluster = clusters[key];
   if (cluster.seeds == 0) {
     cluster.firstSeed = seed;
   }
   cluster.seeds += 1;
+  cluster.visibleSeeds += visible ? 1U : 0U;
+  cluster.maxDelta = std::max(cluster.maxDelta, maxDelta);
 }
 
 Options parse(int argc, char** argv) {
@@ -206,6 +233,10 @@ Options parse(int argc, char** argv) {
       options.finalLayoutOnly = true;
     } else if (arg == "--twice") {
       options.twice = true;
+    } else if (arg == "--magnitudes") {
+      options.magnitudes = true;
+    } else if (arg == "--per-seed") {
+      options.perSeed = true;
     } else if (arg == "--clusters") {
       options.clusters = std::stoull(value());
     } else if (arg == "--detail-seed") {
@@ -237,6 +268,10 @@ int printDetail(const Options& options, std::uint64_t seed) {
     }
     if (failure.nonFinite) {
       std::cout << "  NONFINITE " << failure.nonFiniteDetail;
+    }
+    if (options.magnitudes) {
+      std::cout << (failure.visible ? "  VISIBLE" : "  invisible")
+                << " max_delta " << formatPoints(failure.maxDelta);
     }
     std::cout << "\n";
   }
@@ -311,6 +346,10 @@ int main(int argc, char** argv) {
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
   std::uint64_t nondeterministicSeeds = 0;
+  std::uint64_t mismatchVisibleSeeds = 0;
+  std::uint64_t mismatchVisibleSteps = 0;
+  std::uint64_t nonFiniteVisibleSeeds = 0;
+  std::uint64_t nonFiniteVisibleSteps = 0;
   std::uint64_t fingerprint = 1469598103934665603ULL;
   std::map<std::string, Cluster> mismatchClusters;
   std::map<std::string, Cluster> nonFiniteClusters;
@@ -329,6 +368,14 @@ int main(int argc, char** argv) {
       summary = summarize(seed, scenario, options);
     }
     seedsRun += 1;
+    if (options.perSeed && ok) {
+      std::cout << "seed " << seed << " mismatch_steps "
+                << summary.mismatchSteps << " nonfinite_steps "
+                << summary.nonFiniteSteps << " visible_mismatch_steps "
+                << summary.mismatchVisibleSteps << " visible_nonfinite_steps "
+                << summary.nonFiniteVisibleSteps << " first_key "
+                << summary.mismatchKey.data() << "\n";
+    }
     if (!ok) {
       crashSeeds += 1;
       notes.push_back(
@@ -341,11 +388,27 @@ int main(int argc, char** argv) {
     nonFiniteSteps += summary.nonFiniteSteps;
     if (summary.mismatchSteps != 0) {
       mismatchSeeds += 1;
-      addCluster(mismatchClusters, summary.mismatchKey.data(), seed);
+      const bool visible = summary.mismatchVisibleSteps != 0;
+      mismatchVisibleSeeds += visible ? 1U : 0U;
+      mismatchVisibleSteps += summary.mismatchVisibleSteps;
+      addCluster(
+          mismatchClusters,
+          summary.mismatchKey.data(),
+          seed,
+          visible,
+          summary.maxDelta);
     }
     if (summary.nonFiniteSteps != 0) {
       nonFiniteSeeds += 1;
-      addCluster(nonFiniteClusters, summary.nonFiniteKey.data(), seed);
+      const bool visible = summary.nonFiniteVisibleSteps != 0;
+      nonFiniteVisibleSeeds += visible ? 1U : 0U;
+      nonFiniteVisibleSteps += summary.nonFiniteVisibleSteps;
+      addCluster(
+          nonFiniteClusters,
+          summary.nonFiniteKey.data(),
+          seed,
+          visible,
+          summary.maxDelta);
     }
     if (summary.asserted != 0) {
       assertSeeds += 1;
@@ -383,6 +446,17 @@ int main(int argc, char** argv) {
             << "model_mismatch_seeds " << modelSeeds << "\n"
             << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
             << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+  if (options.magnitudes) {
+    std::cout << "mismatch_visible_seeds " << mismatchVisibleSeeds
+              << " invisible " << mismatchSeeds - mismatchVisibleSeeds << "\n"
+              << "mismatch_visible_steps " << mismatchVisibleSteps
+              << " invisible " << mismatchSteps - mismatchVisibleSteps << "\n"
+              << "nonfinite_visible_seeds " << nonFiniteVisibleSeeds
+              << " invisible " << nonFiniteSeeds - nonFiniteVisibleSeeds << "\n"
+              << "nonfinite_visible_steps " << nonFiniteVisibleSteps
+              << " invisible " << nonFiniteSteps - nonFiniteVisibleSteps
+              << "\n";
+  }
   std::cerr << "elapsed_seconds " << elapsed << "\n";
 
   const auto printClusters = [&](const char* title,
@@ -399,7 +473,13 @@ int main(int argc, char** argv) {
     std::cout << "\n" << title << " clusters " << ordered.size() << "\n";
     for (const auto& [key, cluster] : ordered) {
       std::cout << "  " << cluster.seeds << " seeds  first_seed "
-                << cluster.firstSeed << "  " << key << "\n";
+                << cluster.firstSeed << "  " << key;
+      if (options.magnitudes) {
+        std::cout << "  visible " << cluster.visibleSeeds << " invisible "
+                  << cluster.seeds - cluster.visibleSeeds << "  max_delta "
+                  << formatPoints(cluster.maxDelta);
+      }
+      std::cout << "\n";
     }
     for (std::size_t index = 0;
          index < ordered.size() && index < options.clusters;
