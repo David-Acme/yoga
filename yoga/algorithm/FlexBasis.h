@@ -385,7 +385,8 @@ inline bool computeFlexBasisForChild(
     const uint32_t depth,
     const uint32_t generationCount,
     const Style::SizeLength styleFlexBasis,
-    const bool takesRowContributions) {
+    const bool takesRowContributions,
+    const bool resolvesPercentAgainstContainer) {
   const auto mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
   const bool isMainAxisRow = isRow(mainAxis);
@@ -457,8 +458,17 @@ inline bool computeFlexBasisForChild(
     // content, if the container was first measured with no main size. Replace
     // it once the container has an exact main size, where the items flex from
     // their flex bases. A container sized by its content within an available
-    // size keeps it, as the item's contribution to that size.
+    // size keeps it, as the item's contribution to that size. Without the
+    // erratum, a container resolves a percentage basis, and the length basis
+    // of an item with percentage padding, every time instead: they resolve
+    // against its main size and width, which may differ from when they were
+    // stored, in a later layout or when a root is laid out at the width its
+    // measurement found. For these items this replaces the rules above.
+    const bool resolvesAgainstContainer =
+        resolvesPercentAgainstContainer &&
+        (styleFlexBasis.isPercent() || child->style().hasPercentPadding());
     if (child->getLayout().computedFlexBasis.isUndefined() ||
+        resolvesAgainstContainer ||
         (webFlexBasis &&
          (hasExactMainSize ||
           child->getLayout().computedFlexBasisGeneration != generationCount))) {
@@ -824,6 +834,8 @@ template <bool useRowContributions>
   // passes would not agree. Look for such an item only once an item could
   // contribute.
   std::optional<bool> hasConflictingItem;
+  const bool resolvesPercentAgainstContainer =
+      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved);
   for (auto child : children) {
     child->processDimensions();
     if (child->style().display() == Display::None) {
@@ -891,7 +903,8 @@ template <bool useRowContributions>
               depth,
               generationCount,
               flexBasis,
-              takesRowContributions);
+              takesRowContributions,
+              resolvesPercentAgainstContainer);
       result.hasRowContribution |= tookContribution;
     }
 
