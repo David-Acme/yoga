@@ -139,8 +139,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "flex-aspect-ratio-overrides-cross-size";
     case YGErrataFlexFactorSumBelowOneIgnored:
       return "flex-factor-sum-below-one-ignored";
-    case YGErrataPixelGridRoundsCachedPositions:
-      return "pixel-grid-rounds-cached-positions";
+    case YGErrataPixelGridRoundingFeedsLayout:
+      return "pixel-grid-rounding-feeds-layout";
     case YGErrataAll:
       return "all";
     case YGErrataClassic:

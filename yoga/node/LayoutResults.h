@@ -149,12 +149,18 @@ struct LayoutResults {
   }
 
   void setPosition(PhysicalEdge physicalEdge, float dimension) {
-    position_[yoga::to_underlying(physicalEdge)] = dimension;
-    unroundedPosition_[yoga::to_underlying(physicalEdge)] = dimension;
+    const auto edge = yoga::to_underlying(physicalEdge);
+    position_[edge] = dimension;
+    if (edge < unroundedPosition_.size()) {
+      unroundedPosition_[edge] = dimension;
+    }
   }
 
+  // Only Left and Top are rounded, so the other edges have no unrounded copy.
   float unroundedPosition(PhysicalEdge physicalEdge) const {
-    return unroundedPosition_[yoga::to_underlying(physicalEdge)];
+    const auto edge = yoga::to_underlying(physicalEdge);
+    return edge < unroundedPosition_.size() ? unroundedPosition_[edge]
+                                            : position_[edge];
   }
 
   void setRoundedPosition(float dimension, PhysicalEdge physicalEdge) {
@@ -200,10 +206,15 @@ struct LayoutResults {
   std::array<float, 2> rawDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> unroundedDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 4> position_ = {};
-  std::array<float, 4> unroundedPosition_ = {};
+  std::array<float, 2> unroundedPosition_ = {};
   std::array<float, 4> margin_ = {};
   std::array<float, 4> border_ = {};
   std::array<float, 4> padding_ = {};
+
+  static_assert(
+      yoga::to_underlying(PhysicalEdge::Left) == 0 &&
+          yoga::to_underlying(PhysicalEdge::Top) == 1,
+      "unroundedPosition_ holds the Left and Top edges");
 };
 
 } // namespace facebook::yoga

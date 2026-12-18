@@ -332,3 +332,86 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_grid_seed_9447) {
     expectSameBox(n2, f2);
   }
 }
+
+namespace {
+
+YGConfigRef webFlexBasisConfigAtScaleTwo() {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGConfigSetPointScaleFactor(config, 2.0F);
+  return config;
+}
+
+// A root that fills its owner by percent edges, a child with a flex basis and a
+// leaf with a border; the leaf is created but not inserted.
+struct Chain {
+  YGNodeRef root;
+  YGNodeRef child;
+  YGNodeRef leaf;
+};
+
+Chain buildChain(YGConfigRef config) {
+  Chain chain{
+      .root = YGNodeNewWithConfig(config),
+      .child = YGNodeNewWithConfig(config),
+      .leaf = YGNodeNewWithConfig(config),
+  };
+  YGNodeStyleSetPositionPercent(chain.root, YGEdgeAll, 86.0F);
+  YGNodeStyleSetFlexBasis(chain.child, 18.0F);
+  YGNodeInsertChild(chain.root, chain.child, 0);
+  YGNodeStyleSetFlexShrink(chain.leaf, 1.0F);
+  YGNodeStyleSetHeight(chain.leaf, 69.0F);
+  YGNodeStyleSetMaxHeight(chain.leaf, 40.0F);
+  YGNodeStyleSetBorder(chain.leaf, YGEdgeTop, 2.0F);
+  YGNodeStyleSetBorder(chain.leaf, YGEdgeAll, 1.0F);
+  return chain;
+}
+
+} // namespace
+
+// A leaf's rounded height from one layout must not stand in for its unrounded
+// height in the next. Seed 6745 of the shrink oracle has this shape: the leaf
+// rounds to 24.5 at height 285, and a later layout without a height must still
+// round its unrounded 24.21 to 24.
+TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_height) {
+  struct Step {
+    bool insertLeaf;
+    YGDirection direction;
+    float height;
+  };
+  const Step steps[] = {
+      {false, YGDirectionLTR, YGUndefined},
+      {true, YGDirectionLTR, YGUndefined},
+      {true, YGDirectionRTL, YGUndefined},
+      {true, YGDirectionLTR, 285.0F},
+      {true, YGDirectionLTR, YGUndefined},
+  };
+
+  YGConfigRef config = webFlexBasisConfigAtScaleTwo();
+  Chain live = buildChain(config);
+  for (const Step& step : steps) {
+    if (step.insertLeaf && YGNodeGetParent(live.leaf) == nullptr) {
+      YGNodeInsertChild(live.child, live.leaf, 0);
+    }
+    YGNodeCalculateLayout(live.root, YGUndefined, step.height, step.direction);
+
+    // Fresh tree built from this step's state, with no edit history.
+    Chain fresh = buildChain(webFlexBasisConfigAtScaleTwo());
+    if (step.insertLeaf) {
+      YGNodeInsertChild(fresh.child, fresh.leaf, 0);
+    }
+    YGNodeCalculateLayout(fresh.root, YGUndefined, step.height, step.direction);
+
+    expectSameBox(live.root, fresh.root);
+    expectSameBox(live.child, fresh.child);
+    if (step.insertLeaf) {
+      expectSameBox(live.leaf, fresh.leaf);
+    }
+    YGNodeFreeRecursive(fresh.root);
+    if (!step.insertLeaf) {
+      YGNodeFree(fresh.leaf);
+    }
+  }
+  YGNodeFreeRecursive(live.root);
+}

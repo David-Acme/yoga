@@ -128,8 +128,7 @@ TEST(
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 1.0f);
   YGConfigSetErrata(
-      config,
-      YGConfigGetErrata(config) | YGErrataPixelGridRoundsCachedPositions);
+      config, YGConfigGetErrata(config) | YGErrataPixelGridRoundingFeedsLayout);
 
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeRef moved = YGNodeNewWithConfig(config);
@@ -182,8 +181,7 @@ TEST(YogaTest, rounding_errata_restores_previous_rounding_of_cached_root) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 2.625f);
   YGConfigSetErrata(
-      config,
-      YGConfigGetErrata(config) | YGErrataPixelGridRoundsCachedPositions);
+      config, YGConfigGetErrata(config) | YGErrataPixelGridRoundingFeedsLayout);
 
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetPositionPercent(root, YGEdgeVertical, 15.0f);

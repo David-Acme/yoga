@@ -96,11 +96,13 @@ YG_EXPORT float YGConfigGetPointScaleFactor(YGConfigConstRef config);
  * 3. YGErrataAll: Match layout behaviors of Yoga 1.x, including
  * `UseLegacyStretchBehaviour`
  *
- * YGErrataPixelGridRoundsCachedPositions keeps the pixel grid's earlier
+ * YGErrataPixelGridRoundingFeedsLayout keeps the pixel grid's earlier
  * rounding of cached layouts. A cached subtree keeps the rounding of its
- * previous position, and a cached root that moves does not round its children
- * again. Clearing it rounds a cached subtree from the unrounded layout, as a
- * fresh layout is. YGErrataAll and YGErrataClassic include it.
+ * previous position, a cached root that moves does not round its children
+ * again, and a measurement is cached under its available sizes rounded to the
+ * pixel grid. Clearing it makes layout read only unrounded values: a cached
+ * subtree is rounded from the unrounded layout, as a fresh layout is.
+ * YGErrataAll and YGErrataClassic include it.
  */
 YG_EXPORT void YGConfigSetErrata(YGConfigRef config, YGErrata errata);
 

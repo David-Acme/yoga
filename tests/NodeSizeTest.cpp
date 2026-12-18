@@ -21,11 +21,11 @@ static_assert(
     sizeof(CachedMeasurement) == 28,
     "CachedMeasurement changed size. Was this intended?");
 static_assert(
-    sizeof(LayoutResults) == 420,
+    sizeof(LayoutResults) == 412,
     "LayoutResults changed size. Was this intended?");
 // The debug libstdc++ vector has a different layout
 #if !defined(_GLIBCXX_DEBUG)
-static_assert(sizeof(Node) == 712, "Node changed size. Was this intended?");
+static_assert(sizeof(Node) == 704, "Node changed size. Was this intended?");
 #endif
 #endif
 

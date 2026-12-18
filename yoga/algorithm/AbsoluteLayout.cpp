@@ -546,10 +546,8 @@ bool layoutAbsoluteDescendants(
        * set with positions that are relative to the containing block if insets
        * are defined
        */
-      const float childLeftPosition =
-          child->getLayout().position(PhysicalEdge::Left);
-      const float childTopPosition =
-          child->getLayout().position(PhysicalEdge::Top);
+      const float childLeftPosition = child->layoutPosition(PhysicalEdge::Left);
+      const float childTopPosition = child->layoutPosition(PhysicalEdge::Top);
 
       const float childLeftOffsetFromParent = horizontalInsetsDefined
           ? (childLeftPosition - currentNodeLeftOffsetFromContainingBlock)
@@ -576,10 +574,10 @@ bool layoutAbsoluteDescendants(
       // will have their positions set for left and top.
       const float childLeftOffsetFromContainingBlock =
           currentNodeLeftOffsetFromContainingBlock +
-          child->getLayout().position(PhysicalEdge::Left);
+          child->layoutPosition(PhysicalEdge::Left);
       const float childTopOffsetFromContainingBlock =
           currentNodeTopOffsetFromContainingBlock +
-          child->getLayout().position(PhysicalEdge::Top);
+          child->layoutPosition(PhysicalEdge::Top);
 
       hasNewLayout = layoutAbsoluteDescendants(
                          containingNode,

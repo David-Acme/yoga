@@ -1619,7 +1619,7 @@ static void justifyMainAxis(
 
     if (performLayout) {
       child->setLayoutPosition(
-          childLayout.position(flexStartEdge(mainAxis)) +
+          child->layoutPosition(flexStartEdge(mainAxis)) +
               flexLine.layout.mainDim,
           flexStartEdge(mainAxis));
     }
@@ -2616,7 +2616,7 @@ std::optional<float> calculateLayoutImpl(
         }
         // And we apply the position
         child->setLayoutPosition(
-            child->getLayout().position(flexStartEdge(crossAxis)) +
+            child->layoutPosition(flexStartEdge(crossAxis)) +
                 totalLineCrossDim + leadingCrossDim,
             flexStartEdge(crossAxis));
       }
@@ -2778,7 +2778,7 @@ std::optional<float> calculateLayoutImpl(
             crossAxis, direction, availableInnerCrossDim);
         child->setLayoutPosition(
             node->getLayout().measuredDimension(dimension(crossAxis)) -
-                child->getLayout().position(flexStartEdge(crossAxis)) -
+                child->layoutPosition(flexStartEdge(crossAxis)) -
                 child->getLayout().measuredDimension(dimension(crossAxis)) +
                 marginStart - marginEnd + 2 * relativeOffset +
                 leadingPaddingAndBorderCross - trailingPaddingAndBorderCross,
@@ -3251,7 +3251,7 @@ void calculateLayout(
     const float previousTop =
         node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    if (!node->hasErrata(Errata::PixelGridRoundsCachedPositions) &&
+    if (!node->hasErrata(Errata::PixelGridRoundingFeedsLayout) &&
         (previousLeft !=
              node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
          previousTop !=

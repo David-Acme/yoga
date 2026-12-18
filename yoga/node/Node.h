@@ -141,6 +141,15 @@ class YG_EXPORT Node : public ::YGNode {
     return layout_;
   }
 
+  // The position a layout pass reads from this node. The pixel grid pass
+  // rounds the public position, so the pass reads the unrounded one, unless the
+  // config keeps the pass that rounded it.
+  float layoutPosition(PhysicalEdge physicalEdge) const {
+    return hasErrata(Errata::PixelGridRoundingFeedsLayout)
+        ? layout_.position(physicalEdge)
+        : layout_.unroundedPosition(physicalEdge);
+  }
+
   size_t getLineIndex() const {
     return lineIndex_;
   }

@@ -194,7 +194,7 @@ void roundLayoutResults(
 
 // The pass as it was before the fix: it reads the layout the previous pass
 // rounded, so a cached subtree keeps the pixel relation of its old position.
-// Kept for configs that set Errata::PixelGridRoundsCachedPositions.
+// Kept for configs that set Errata::PixelGridRoundingFeedsLayout.
 template <bool withSubtree>
 void roundLayoutResultsLegacy(
     yoga::Node* const node,
@@ -292,7 +292,7 @@ float roundValueToPixelGrid(
 }
 
 void roundNodeToPixelGrid(yoga::Node* const node) {
-  if (node->hasErrata(Errata::PixelGridRoundsCachedPositions)) {
+  if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
     roundLayoutResultsLegacy<false>(node, 0.0, 0.0);
     return;
   }
@@ -303,7 +303,7 @@ void roundLayoutResultsToPixelGrid(
     yoga::Node* const node,
     const double absoluteLeft,
     const double absoluteTop) {
-  if (node->hasErrata(Errata::PixelGridRoundsCachedPositions)) {
+  if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
     roundLayoutResultsLegacy<true>(node, absoluteLeft, absoluteTop);
     return;
   }
