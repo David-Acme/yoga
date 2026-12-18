@@ -18,8 +18,13 @@ name: nacar CI
 on:
   push:
     branches: [nacar]
+    paths-ignore: &javascript-only
+      - yarn.lock
+      - '**/package.json'
+      - website/**
   pull_request:
     branches: [nacar]
+    paths-ignore: *javascript-only
   workflow_dispatch:
 
 permissions:
