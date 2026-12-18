@@ -19,11 +19,17 @@ namespace {
 bool reproduces(
     const Scenario& scenario,
     FailureKind kind,
-    const std::string& key) {
-  return firstKey(runScenario(scenario), kind) == key;
+    const std::string& key,
+    const Baseline& baseline) {
+  return firstKey(runScenario(scenario), kind) == key &&
+      (!baseline || baseline(scenario));
 }
 
-bool removeSteps(Scenario& best, FailureKind kind, const std::string& key) {
+bool removeSteps(
+    Scenario& best,
+    FailureKind kind,
+    const std::string& key,
+    const Baseline& baseline) {
   bool changed = false;
   std::size_t granularity = 2;
   while (best.steps.size() >= 2) {
@@ -36,7 +42,8 @@ bool removeSteps(Scenario& best, FailureKind kind, const std::string& key) {
       candidate.steps.erase(
           candidate.steps.begin() + static_cast<std::ptrdiff_t>(start),
           candidate.steps.begin() + static_cast<std::ptrdiff_t>(end));
-      if (!candidate.steps.empty() && reproduces(candidate, kind, key)) {
+      if (!candidate.steps.empty() &&
+          reproduces(candidate, kind, key, baseline)) {
         best = std::move(candidate);
         granularity = std::max<std::size_t>(granularity - 1, 2);
         reduced = true;
@@ -58,7 +65,8 @@ bool dropSettings(
     Scenario& best,
     std::size_t settings,
     FailureKind kind,
-    const std::string& key) {
+    const std::string& key,
+    const Baseline& baseline) {
   bool changed = false;
   bool progress = true;
   while (progress) {
@@ -77,7 +85,7 @@ bool dropSettings(
             added = true;
           }
         }
-        if (added && reproduces(candidate, kind, key)) {
+        if (added && reproduces(candidate, kind, key, baseline)) {
           best = std::move(candidate);
           changed = true;
           progress = true;
@@ -92,13 +100,14 @@ bool simplifyStep(
     Scenario& best,
     std::size_t index,
     FailureKind kind,
-    const std::string& key) {
+    const std::string& key,
+    const Baseline& baseline) {
   bool changed = false;
   const auto attempt = [&](auto&& change) {
     Scenario candidate = best;
     change(candidate.steps[index]);
     if (candidate.steps[index] != best.steps[index] &&
-        reproduces(candidate, kind, key)) {
+        reproduces(candidate, kind, key, baseline)) {
       best = std::move(candidate);
       changed = true;
     }
@@ -112,12 +121,16 @@ bool simplifyStep(
   return changed;
 }
 
-bool simplifyHeader(Scenario& best, FailureKind kind, const std::string& key) {
+bool simplifyHeader(
+    Scenario& best,
+    FailureKind kind,
+    const std::string& key,
+    const Baseline& baseline) {
   bool changed = false;
   if (best.scale != 0) {
     Scenario candidate = best;
     candidate.scale = 0;
-    if (reproduces(candidate, kind, key)) {
+    if (reproduces(candidate, kind, key, baseline)) {
       best = std::move(candidate);
       changed = true;
     }
@@ -125,7 +138,7 @@ bool simplifyHeader(Scenario& best, FailureKind kind, const std::string& key) {
   if (best.rootEntropy != 0) {
     Scenario candidate = best;
     candidate.rootEntropy = 0;
-    if (reproduces(candidate, kind, key)) {
+    if (reproduces(candidate, kind, key, baseline)) {
       best = std::move(candidate);
       changed = true;
     }
@@ -145,8 +158,11 @@ std::string firstKey(const Report& report, FailureKind kind) {
                                        : failure->nonFiniteKey;
 }
 
-Scenario
-shrink(const Scenario& scenario, FailureKind kind, const std::string& key) {
+Scenario shrink(
+    const Scenario& scenario,
+    FailureKind kind,
+    const std::string& key,
+    const Baseline& baseline) {
   Scenario best = scenario;
   const auto report = runScenario(best);
   const auto* failure = kind == FailureKind::Mismatch ? report.firstMismatch()
@@ -157,12 +173,13 @@ shrink(const Scenario& scenario, FailureKind kind, const std::string& key) {
   bool changed = true;
   while (changed) {
     changed = false;
-    changed = removeSteps(best, kind, key) || changed;
+    changed = removeSteps(best, kind, key, baseline) || changed;
     for (std::size_t index = 0; index < best.steps.size(); ++index) {
-      changed = simplifyStep(best, index, kind, key) || changed;
+      changed = simplifyStep(best, index, kind, key, baseline) || changed;
     }
-    changed = simplifyHeader(best, kind, key) || changed;
-    changed = dropSettings(best, runScenario(best).settingCount, kind, key) ||
+    changed = simplifyHeader(best, kind, key, baseline) || changed;
+    changed = dropSettings(
+                  best, runScenario(best).settingCount, kind, key, baseline) ||
         changed;
   }
   return best;

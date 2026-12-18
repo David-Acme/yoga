@@ -32,15 +32,74 @@ std::string layoutArgument(float value) {
   return std::isnan(value) ? std::string{"YGUndefined"} : formatFloat(value);
 }
 
+std::string freshCheck(const Model& model, const Edit& layout) {
+  std::ostringstream out;
+  out << "  {\n"
+      << "  // Fresh tree built from this step's state, with no edit history.\n"
+      << "  YGConfigRef freshConfig = YGConfigNew();\n"
+      << "  YGConfigSetPointScaleFactor(freshConfig, "
+      << formatFloat(model.scale()) << ");\n";
+  for (const auto node : model.alive()) {
+    out << "  YGNodeRef " << freshName(node)
+        << " = YGNodeNewWithConfig(freshConfig);\n";
+    if (model.node(node).measured) {
+      out << "  YGNodeSetMeasureFunc(" << freshName(node)
+          << ", nacar::oracle::measureLeaf);\n"
+          << "  YGNodeSetContext(" << freshName(node) << ", &leaf" << node
+          << ");\n";
+    }
+    forEachSetting(
+        model,
+        node,
+        [&out, node](Prop prop, std::size_t sub, const Value& value) {
+          if (!isCountProp(prop) && !isTrackProp(prop) &&
+              value == defaultValue(prop)) {
+            return;
+          }
+          out << "  " << printProperty(prop, sub, value, freshName(node))
+              << "\n";
+        });
+  }
+  for (const auto parent : model.alive()) {
+    const auto& children = model.node(parent).children;
+    for (std::size_t position = 0; position < children.size(); ++position) {
+      out << "  YGNodeInsertChild(" << freshName(parent) << ", "
+          << freshName(children[position]) << ", " << position << ");\n";
+    }
+  }
+  out << "  YGNodeCalculateLayout(f0, " << layoutArgument(layout.width) << ", "
+      << layoutArgument(layout.height) << ", "
+      << (layout.rtl ? "YGDirectionRTL" : "YGDirectionLTR") << ");\n\n";
+  for (const auto node : model.alive()) {
+    out << "  nacar::oracle::expectSameLayout(" << nodeName(node) << ", "
+        << freshName(node) << ", \"node " << node << "\");\n"
+        << "  nacar::oracle::expectFiniteLayout(" << nodeName(node)
+        << ", \"live node " << node << "\");\n"
+        << "  nacar::oracle::expectFiniteLayout(" << freshName(node)
+        << ", \"fresh node " << node << "\");\n";
+  }
+  out << "  }\n";
+  return out.str();
+}
+
 } // namespace
 
 std::string reproduce(const Scenario& scenario, const std::string& testName) {
   Model model{scenario.scale, scenario.grid, scenario.dropped};
   std::vector<Edit> edits;
   planRoot(model, scenario.rootEntropy, edits);
+  std::vector<std::string> checks;
   for (const auto& step : scenario.steps) {
+    const auto first = edits.size();
     planStep(model, step, edits);
+    checks.resize(edits.size());
+    for (auto index = first; index < edits.size(); ++index) {
+      if (edits[index].kind == EditKind::Layout) {
+        checks[index] = freshCheck(model, edits[index]);
+      }
+    }
   }
+  checks.resize(edits.size());
 
   std::ostringstream out;
   out << "#include <gtest/gtest.h>\n"
@@ -51,10 +110,8 @@ std::string reproduce(const Scenario& scenario, const std::string& testName) {
       << "  YGConfigSetPointScaleFactor(config, "
       << formatFloat(SCALES[scenario.scale]) << ");\n";
 
-  float lastWidth = 0.0F;
-  float lastHeight = 0.0F;
-  bool lastRtl = false;
-  for (const auto& edit : edits) {
+  for (std::size_t index = 0; index < edits.size(); ++index) {
+    const auto& edit = edits[index];
     switch (edit.kind) {
       case EditKind::NewNode:
         out << "  YGNodeRef " << nodeName(edit.node)
@@ -93,59 +150,14 @@ std::string reproduce(const Scenario& scenario, const std::string& testName) {
         out << "  YGNodeMarkDirty(" << nodeName(edit.node) << ");\n";
         break;
       case EditKind::Layout:
-        lastWidth = edit.width;
-        lastHeight = edit.height;
-        lastRtl = edit.rtl;
         out << "  YGNodeCalculateLayout(n0, " << layoutArgument(edit.width)
             << ", " << layoutArgument(edit.height) << ", "
             << (edit.rtl ? "YGDirectionRTL" : "YGDirectionLTR") << ");\n";
+        out << checks[index];
         break;
     }
   }
 
-  out << "\n  // Fresh tree built from the final state, with no edit history.\n"
-      << "  YGConfigRef freshConfig = YGConfigNew();\n"
-      << "  YGConfigSetPointScaleFactor(freshConfig, "
-      << formatFloat(SCALES[scenario.scale]) << ");\n";
-  for (const auto node : model.alive()) {
-    out << "  YGNodeRef " << freshName(node)
-        << " = YGNodeNewWithConfig(freshConfig);\n";
-    if (model.node(node).measured) {
-      out << "  YGNodeSetMeasureFunc(" << freshName(node)
-          << ", nacar::oracle::measureLeaf);\n"
-          << "  YGNodeSetContext(" << freshName(node) << ", &leaf" << node
-          << ");\n";
-    }
-    forEachSetting(
-        model,
-        node,
-        [&out, node](Prop prop, std::size_t sub, const Value& value) {
-          if (!isCountProp(prop) && !isTrackProp(prop) &&
-              value == defaultValue(prop)) {
-            return;
-          }
-          out << "  " << printProperty(prop, sub, value, freshName(node))
-              << "\n";
-        });
-  }
-  for (const auto parent : model.alive()) {
-    const auto& children = model.node(parent).children;
-    for (std::size_t position = 0; position < children.size(); ++position) {
-      out << "  YGNodeInsertChild(" << freshName(parent) << ", "
-          << freshName(children[position]) << ", " << position << ");\n";
-    }
-  }
-  out << "  YGNodeCalculateLayout(f0, " << layoutArgument(lastWidth) << ", "
-      << layoutArgument(lastHeight) << ", "
-      << (lastRtl ? "YGDirectionRTL" : "YGDirectionLTR") << ");\n\n";
-  for (const auto node : model.alive()) {
-    out << "  nacar::oracle::expectSameLayout(" << nodeName(node) << ", "
-        << freshName(node) << ", \"node " << node << "\");\n"
-        << "  nacar::oracle::expectFiniteLayout(" << nodeName(node)
-        << ", \"live node " << node << "\");\n"
-        << "  nacar::oracle::expectFiniteLayout(" << freshName(node)
-        << ", \"fresh node " << node << "\");\n";
-  }
   out << "}\n";
   return out.str();
 }
