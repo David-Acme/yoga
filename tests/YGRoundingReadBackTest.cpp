@@ -83,6 +83,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_flex_seed_653) {
 
     expectSameBox(n0, f0);
     expectSameBox(n1, f1);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
   YGNodeRef n2 = YGNodeNewWithConfig(config);
   YGNodeStyleSetFlexBasisPercent(n2, 10.0F);
@@ -113,6 +115,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_flex_seed_653) {
     expectSameBox(n0, f0);
     expectSameBox(n1, f1);
     expectSameBox(n2, f2);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
   YGNodeRef n3 = YGNodeNewWithConfig(config);
   LeafParams leaf3{};
@@ -150,6 +154,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_flex_seed_653) {
     expectSameBox(n1, f1);
     expectSameBox(n2, f2);
     expectSameBox(n3, f3);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
   YGNodeStyleSetAlignItems(n0, YGAlignBaseline);
   YGNodeCalculateLayout(n0, YGUndefined, YGUndefined, YGDirectionLTR);
@@ -182,7 +188,11 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_flex_seed_653) {
     expectSameBox(n1, f1);
     expectSameBox(n2, f2);
     expectSameBox(n3, f3);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
+  YGNodeFreeRecursive(n0);
+  YGConfigFree(config);
 }
 
 // A cached child's rounded top must not feed back into the layout pass (grid,
@@ -265,6 +275,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_grid_seed_9447) {
 
     expectSameBox(n0, f0);
     expectSameBox(n1, f1);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
   YGNodeRef n2 = YGNodeNewWithConfig(config);
   YGNodeStyleSetMargin(n2, YGEdgeVertical, 5.0F);
@@ -330,7 +342,11 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_grid_seed_9447) {
     expectSameBox(n0, f0);
     expectSameBox(n1, f1);
     expectSameBox(n2, f2);
+    YGNodeFreeRecursive(f0);
+    YGConfigFree(freshConfig);
   }
+  YGNodeFreeRecursive(n0);
+  YGConfigFree(config);
 }
 
 namespace {
@@ -397,7 +413,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_height) {
     YGNodeCalculateLayout(live.root, YGUndefined, step.height, step.direction);
 
     // Fresh tree built from this step's state, with no edit history.
-    Chain fresh = buildChain(webFlexBasisConfigAtScaleTwo());
+    YGConfigRef freshConfig = webFlexBasisConfigAtScaleTwo();
+    Chain fresh = buildChain(freshConfig);
     if (step.insertLeaf) {
       YGNodeInsertChild(fresh.child, fresh.leaf, 0);
     }
@@ -412,6 +429,8 @@ TEST(YogaTest, rounding_result_does_not_feed_back_into_layout_height) {
     if (!step.insertLeaf) {
       YGNodeFree(fresh.leaf);
     }
+    YGConfigFree(freshConfig);
   }
   YGNodeFreeRecursive(live.root);
+  YGConfigFree(config);
 }
