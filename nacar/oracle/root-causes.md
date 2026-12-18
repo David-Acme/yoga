@@ -243,9 +243,15 @@ merge. Its ablation was not run.
   `--repro-seed 13`.
 - Ablation builds in history-apply and in history (RC-1 only), each reverted and
   verified against git (`git diff --quiet`).
+- `yogatests` on a0ebde63 (Release, GCC 16.2.1): 1671 passed, 0 failed, 1 disabled
+  (`YogaTest.grid_percent_items_nested_moderate`), matching the baseline.
+- Oracle gate `ctest -L oracle -j 2 --no-tests=error`: 5 of 5 active tests pass
+  on Release and on GCC Debug. The new repro is reported as disabled in both.
+- `nacar_oracle_test --gtest_also_run_disabled_tests` on the new repro: fails on
+  Release and on Debug (root and child height 0 against 37).
 - `clang-format --dry-run --Werror` passes on Engine.h, Engine.cpp, Cli.cpp and
   HistoryTest.cpp.
 - `-Wall -Wextra -fsyntax-only` with the project's compile flags: 0 warnings on
-  the three oracle sources.
-- Prettier 3.9.4 installed into `build/scratch-prettier` (not global) and used on
+  the three oracle sources. Debug build: 36 compile steps, 0 warnings.
+- Prettier 3.9.4, installed into `build/scratch-prettier` (not global), passes on
   this file.
