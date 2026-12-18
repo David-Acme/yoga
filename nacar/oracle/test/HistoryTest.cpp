@@ -303,3 +303,24 @@ TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
+
+std::size_t countOccurrences(
+    const std::string& text,
+    const std::string& needle) {
+  std::size_t count = 0;
+  for (auto at = text.find(needle); at != std::string::npos;
+       at = text.find(needle, at + needle.size())) {
+    ++count;
+  }
+  return count;
+}
+
+TEST(HistoryOracle, ReproChecksEveryLayout) {
+  const auto scenario = nacar::oracle::generate(1, false, 12);
+  const auto text = nacar::oracle::reproduce(scenario, "Seed1");
+  const auto layouts = countOccurrences(text, "YGNodeCalculateLayout(n0, ");
+  EXPECT_GT(layouts, 1U);
+  EXPECT_EQ(
+      layouts,
+      countOccurrences(text, "// Fresh tree built from this step's state"));
+}
