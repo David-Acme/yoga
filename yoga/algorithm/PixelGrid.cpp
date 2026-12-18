@@ -77,7 +77,9 @@ template <bool withSubtree>
 void roundLayoutResults(
     yoga::Node* const node,
     const double absoluteLeft,
-    const double absoluteTop) {
+    const double absoluteTop,
+    const double roundedAbsoluteLeft,
+    const double roundedAbsoluteTop) {
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
 
@@ -96,73 +98,83 @@ void roundLayoutResults(
   const double absoluteNodeRight = absoluteNodeLeft + nodeWidth;
   const double absoluteNodeBottom = absoluteNodeTop + nodeHeight;
 
+  // The rounded leading edges of a non-text node, which its children take
+  // their positions from.
+  double roundedNodeLeft = 0.0;
+  double roundedNodeTop = 0.0;
+
   if (pointScaleFactor != 0.0) {
     // If a node has a custom measure function we never want to round down its
     // size as this could lead to unwanted text truncation.
     const bool textRounding = node->getNodeType() == NodeType::Text;
 
-    // A node's size runs from its rounded absolute leading edge. A non-text
-    // node takes its position from the same edge, so a child that shares an
-    // edge with its parent keeps sharing it once rounded. A text node keeps
-    // its floored relative position, which stays put across relayouts.
-    const double roundedNodeLeft = roundValueToPixelGridDouble(
-        absoluteNodeLeft, pointScaleFactor, false, textRounding);
-    const double roundedNodeTop = roundValueToPixelGridDouble(
-        absoluteNodeTop, pointScaleFactor, false, textRounding);
+    if (textRounding) {
+      // A text node keeps its floored relative position, which stays put across
+      // relayouts. Text nodes have no children, so no parent edge is passed on.
+      node->getLayout().setRoundedPosition(
+          roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true),
+          PhysicalEdge::Left);
+      node->getLayout().setRoundedPosition(
+          roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true),
+          PhysicalEdge::Top);
 
-    node->getLayout().setRoundedPosition(
-        textRounding
-            ? roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true)
-            : static_cast<float>(
-                  roundedNodeLeft -
-                  roundValueToPixelGridDouble(
-                      absoluteLeft, pointScaleFactor, false, false)),
-        PhysicalEdge::Left);
+      // We multiply dimension by scale factor and if the result is close to the
+      // whole number, we don't have any fraction To verify if the result is
+      // close to whole number we want to check both floor and ceil numbers
 
-    node->getLayout().setRoundedPosition(
-        textRounding
-            ? roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true)
-            : static_cast<float>(
-                  roundedNodeTop -
-                  roundValueToPixelGridDouble(
-                      absoluteTop, pointScaleFactor, false, false)),
-        PhysicalEdge::Top);
+      const double scaledNodeWidth = nodeWidth * pointScaleFactor;
+      const bool hasFractionalWidth =
+          !yoga::inexactEquals(round(scaledNodeWidth), scaledNodeWidth);
 
-    // We multiply dimension by scale factor and if the result is close to the
-    // whole number, we don't have any fraction To verify if the result is close
-    // to whole number we want to check both floor and ceil numbers
+      const double scaledNodeHeight = nodeHeight * pointScaleFactor;
+      const bool hasFractionalHeight =
+          !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
 
-    const double scaledNodeWidth = nodeWidth * pointScaleFactor;
-    const bool hasFractionalWidth =
-        !yoga::inexactEquals(round(scaledNodeWidth), scaledNodeWidth);
+      node->getLayout().setRoundedDimension(
+          Dimension::Width,
+          !hasFractionalWidth
+              ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
+              : static_cast<float>(
+                    roundValueToPixelGridDouble(
+                        absoluteNodeRight, pointScaleFactor, true, false) -
+                    roundValueToPixelGridDouble(
+                        absoluteNodeLeft, pointScaleFactor, false, true)));
 
-    const double scaledNodeHeight = nodeHeight * pointScaleFactor;
-    const bool hasFractionalHeight =
-        !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
+      node->getLayout().setRoundedDimension(
+          Dimension::Height,
+          !hasFractionalHeight
+              ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
+              : static_cast<float>(
+                    roundValueToPixelGridDouble(
+                        absoluteNodeBottom, pointScaleFactor, true, false) -
+                    roundValueToPixelGridDouble(
+                        absoluteNodeTop, pointScaleFactor, false, true)));
+    } else {
+      // A node's size runs between its rounded absolute edges, and its position
+      // is its rounded leading edge relative to its parent's, so a child that
+      // shares an edge with its parent keeps sharing it once rounded.
+      roundedNodeLeft = roundValueToPixelGridDouble(
+          absoluteNodeLeft, pointScaleFactor, false, false);
+      roundedNodeTop = roundValueToPixelGridDouble(
+          absoluteNodeTop, pointScaleFactor, false, false);
+      const double roundedNodeRight = roundValueToPixelGridDouble(
+          absoluteNodeRight, pointScaleFactor, false, false);
+      const double roundedNodeBottom = roundValueToPixelGridDouble(
+          absoluteNodeBottom, pointScaleFactor, false, false);
 
-    node->getLayout().setRoundedDimension(
-        Dimension::Width,
-        textRounding && !hasFractionalWidth
-            ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
-            : static_cast<float>(
-                  roundValueToPixelGridDouble(
-                      absoluteNodeRight,
-                      pointScaleFactor,
-                      textRounding,
-                      false) -
-                  roundedNodeLeft));
-
-    node->getLayout().setRoundedDimension(
-        Dimension::Height,
-        textRounding && !hasFractionalHeight
-            ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
-            : static_cast<float>(
-                  roundValueToPixelGridDouble(
-                      absoluteNodeBottom,
-                      pointScaleFactor,
-                      textRounding,
-                      false) -
-                  roundedNodeTop));
+      node->getLayout().setRoundedPosition(
+          static_cast<float>(roundedNodeLeft - roundedAbsoluteLeft),
+          PhysicalEdge::Left);
+      node->getLayout().setRoundedPosition(
+          static_cast<float>(roundedNodeTop - roundedAbsoluteTop),
+          PhysicalEdge::Top);
+      node->getLayout().setRoundedDimension(
+          Dimension::Width,
+          static_cast<float>(roundedNodeRight - roundedNodeLeft));
+      node->getLayout().setRoundedDimension(
+          Dimension::Height,
+          static_cast<float>(roundedNodeBottom - roundedNodeTop));
+    }
   }
 
   if constexpr (withSubtree) {
@@ -170,7 +182,12 @@ void roundLayoutResults(
       if (child->getOwner() != node) {
         continue;
       }
-      roundLayoutResults<true>(child, absoluteNodeLeft, absoluteNodeTop);
+      roundLayoutResults<true>(
+          child,
+          absoluteNodeLeft,
+          absoluteNodeTop,
+          roundedNodeLeft,
+          roundedNodeTop);
     }
   }
 }
@@ -187,14 +204,21 @@ float roundValueToPixelGrid(
 }
 
 void roundNodeToPixelGrid(yoga::Node* const node) {
-  roundLayoutResults<false>(node, 0.0, 0.0);
+  roundLayoutResults<false>(node, 0.0, 0.0, 0.0, 0.0);
 }
 
 void roundLayoutResultsToPixelGrid(
     yoga::Node* const node,
     const double absoluteLeft,
     const double absoluteTop) {
-  roundLayoutResults<true>(node, absoluteLeft, absoluteTop);
+  const auto pointScaleFactor =
+      static_cast<double>(node->getConfig()->getPointScaleFactor());
+  roundLayoutResults<true>(
+      node,
+      absoluteLeft,
+      absoluteTop,
+      roundValueToPixelGridDouble(absoluteLeft, pointScaleFactor, false, false),
+      roundValueToPixelGridDouble(absoluteTop, pointScaleFactor, false, false));
 }
 
 } // namespace facebook::yoga
