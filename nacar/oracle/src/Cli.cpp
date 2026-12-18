@@ -17,6 +17,7 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,7 +30,9 @@
 
 namespace {
 
+using nacar::oracle::Baseline;
 using nacar::oracle::FailureKind;
+using nacar::oracle::Report;
 using nacar::oracle::Scenario;
 
 constexpr std::size_t KEY_SIZE = 192;
@@ -52,6 +55,9 @@ struct Options {
   bool hasDetailSeed = false;
   std::uint64_t traceSeed = 0;
   bool hasTraceSeed = false;
+  std::string scenarioText;
+  bool hasScenario = false;
+  std::string against;
 };
 
 /** Fixed-size record a forked child writes back to the parent. */
@@ -245,6 +251,11 @@ Options parse(int argc, char** argv) {
     } else if (arg == "--trace-seed") {
       options.traceSeed = std::stoull(value());
       options.hasTraceSeed = true;
+    } else if (arg == "--scenario") {
+      options.scenarioText = value();
+      options.hasScenario = true;
+    } else if (arg == "--against") {
+      options.against = value();
     } else if (arg == "--repro-seed") {
       options.reproSeed = std::stoull(value());
       options.hasReproSeed = true;
@@ -290,6 +301,58 @@ int printTrace(const Options& options, std::uint64_t seed) {
   return 0;
 }
 
+std::string verdictOf(const Report& report) {
+  if (report.asserted) {
+    return "asserted";
+  }
+  const auto mismatch = nacar::oracle::firstKey(report, FailureKind::Mismatch);
+  if (!mismatch.empty()) {
+    return "mismatch " + mismatch;
+  }
+  const auto nonFinite =
+      nacar::oracle::firstKey(report, FailureKind::NonFinite);
+  if (!nonFinite.empty()) {
+    return "nonfinite " + nonFinite;
+  }
+  return "clean";
+}
+
+int printScenario(const std::string& text) {
+  try {
+    std::cout << verdictOf(
+                     nacar::oracle::runScenario(
+                         nacar::oracle::deserialize(text)))
+              << "\n";
+  } catch (const std::invalid_argument& error) {
+    std::cerr << error.what() << "\n";
+    return 2;
+  }
+  return 0;
+}
+
+std::string verdictOnBinary(
+    const std::string& binary,
+    const Scenario& scenario) {
+  const auto command = "'" + binary + "' --scenario '" +
+      nacar::oracle::serialize(scenario) + "'";
+  std::FILE* pipe = popen(command.c_str(), "r");
+  if (pipe == nullptr) {
+    throw std::runtime_error{"cannot run " + binary};
+  }
+  std::array<char, KEY_SIZE> chunk{};
+  std::string output;
+  while (std::fgets(chunk.data(), chunk.size(), pipe) != nullptr) {
+    output += chunk.data();
+  }
+  if (pclose(pipe) != 0) {
+    throw std::runtime_error{"baseline run failed: " + command};
+  }
+  while (!output.empty() && output.back() == '\n') {
+    output.pop_back();
+  }
+  return output;
+}
+
 int printRepro(const Options& options, std::uint64_t seed) {
   const auto scenario =
       nacar::oracle::generate(seed, options.grid, options.steps);
@@ -306,7 +369,17 @@ int printRepro(const Options& options, std::uint64_t seed) {
   }
   const auto* failure = kind == FailureKind::Mismatch ? report.firstMismatch()
                                                       : report.firstNonFinite();
-  const auto minimal = nacar::oracle::shrink(scenario, kind, key);
+  Baseline baseline;
+  if (!options.against.empty()) {
+    baseline = [&options](const Scenario& candidate) {
+      return verdictOnBinary(options.against, candidate) == "clean";
+    };
+    if (!baseline(scenario)) {
+      std::cout << "seed " << seed << " also fails on the baseline\n";
+      return 0;
+    }
+  }
+  const auto minimal = nacar::oracle::shrink(scenario, kind, key, baseline);
   std::cout << "// seed " << seed << ", key: " << key << ", steps "
             << minimal.steps.size() << "\n// first failing step "
             << failure->step << ": "
@@ -321,6 +394,9 @@ int printRepro(const Options& options, std::uint64_t seed) {
 
 int main(int argc, char** argv) {
   const auto options = parse(argc, argv);
+  if (options.hasScenario) {
+    return printScenario(options.scenarioText);
+  }
   if (options.hasReproSeed) {
     return printRepro(options, options.reproSeed);
   }

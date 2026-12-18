@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "nacar/oracle/src/Engine.h"
@@ -25,6 +26,7 @@
 namespace {
 
 using nacar::oracle::FailureKind;
+using nacar::oracle::Scenario;
 
 constexpr std::uint64_t FNV_OFFSET_BASIS = 1469598103934665603ULL;
 constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
@@ -323,4 +325,27 @@ TEST(HistoryOracle, ReproChecksEveryLayout) {
   EXPECT_EQ(
       layouts,
       countOccurrences(text, "// Fresh tree built from this step's state"));
+}
+
+TEST(HistoryOracle, ScenarioRoundTripsThroughText) {
+  auto scenario = nacar::oracle::generate(7, true, 9);
+  scenario.dropped = {1, 4};
+  EXPECT_EQ(
+      scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
+  EXPECT_THROW(nacar::oracle::deserialize("9 0 0 0 0"), std::invalid_argument);
+}
+
+TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
+  const auto scenario =
+      nacar::oracle::generate(1, false, nacar::oracle::DEFAULT_STEPS);
+  const auto report = nacar::oracle::runScenario(scenario);
+  const auto* failure = report.firstMismatch();
+  ASSERT_NE(nullptr, failure);
+  const auto minimal = nacar::oracle::shrink(
+      scenario,
+      FailureKind::Mismatch,
+      failure->mismatchKey,
+      [](const Scenario&) { return false; });
+  EXPECT_EQ(failure->step + 1, minimal.steps.size());
+  EXPECT_TRUE(minimal.dropped.empty());
 }
