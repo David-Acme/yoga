@@ -14,6 +14,7 @@
 #include <yoga/style/GridTrackSize.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -33,17 +34,17 @@
 // and the control flow that selects it, never Yoga's own code, so an allocation
 // added to Yoga fails the test on every platform.
 //
-// The `DISABLED_` twins assert the target of the performance plan
-// (nacar/perf-plan.md item 3): a relayout that allocates nothing. Their
-// recorded numbers are libstdc++'s. The grid pass has about thirty vector sites
-// that are not enumerated, so its exact counts are asserted only where the
-// standard library is verified (libstdc++ and libc++) and are skipped
-// elsewhere.
+// The `DISABLED_` twins left assert the targets of the performance plan
+// (nacar/perf-plan.md items 1 and 4 and the grid pass): an unsorted relayout
+// and a grid relayout. Their recorded numbers are libstdc++'s. The grid pass
+// has about thirty vector sites that are not enumerated, so its exact counts
+// are asserted only where the standard library is verified (libstdc++ and
+// libc++) and are skipped elsewhere.
 
 namespace {
 
 using facebook::yoga::Event;
-using facebook::yoga::FlexLine;
+using facebook::yoga::FlexLineItems;
 using facebook::yoga::GridStyle;
 using facebook::yoga::GridTrackList;
 using facebook::yoga::GridTrackSize;
@@ -104,6 +105,90 @@ YGSize measureFixed(
   return YGSize{.width = 10.0f, .height = 10.0f};
 }
 
+constexpr std::size_t kNestedNodes = 2000;
+constexpr std::size_t kNestedFanout = 8;
+constexpr float kCharWidth = 7.0f;
+constexpr float kLineHeight = 18.0f;
+
+// A text leaf whose context holds its length in characters, so the call
+// allocates nothing.
+YGSize measureText(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/) {
+  const float natural = static_cast<float>(reinterpret_cast<std::uintptr_t>(
+                            YGNodeGetContext(node))) *
+      kCharWidth;
+  if (widthMode == YGMeasureModeUndefined) {
+    return YGSize{.width = natural, .height = kLineHeight};
+  }
+  const float available =
+      widthMode == YGMeasureModeExactly ? width : std::min(width, natural);
+  const float lines =
+      std::max(1.0f, std::ceil(natural / std::max(width, kCharWidth)));
+  return YGSize{.width = available, .height = lines * kLineHeight};
+}
+
+void styleNestedLeaf(YGNodeRef node, std::size_t index, bool text) {
+  if (text) {
+    YGNodeSetMeasureFunc(node, measureText);
+    YGNodeSetContext(
+        node,
+        reinterpret_cast<void*>(
+            static_cast<std::uintptr_t>(8 + (index * 37) % 60)));
+    YGNodeStyleSetMargin(node, YGEdgeAll, 2.0f);
+    return;
+  }
+  YGNodeStyleSetWidth(node, 40.0f + static_cast<float>(index % 4) * 10.0f);
+  YGNodeStyleSetHeight(node, 16.0f + static_cast<float>(index % 3) * 4.0f);
+  if (index % 6 == 0) {
+    YGNodeStyleSetFlexGrow(node, 1.0f);
+  }
+}
+
+// The shape of the bench's nested and text trees: built breadth-first, every
+// container takes up to kNestedFanout children, and containers alternate
+// between columns and rows by depth.
+YGNodeRef nestedTree(std::size_t count, bool text) {
+  struct Pending {
+    YGNodeRef node;
+    std::size_t depth;
+  };
+  YGNodeRef root = YGNodeNew();
+  std::vector<Pending> queue{Pending{.node = root, .depth = 0}};
+  std::size_t created = 1;
+  std::size_t next = 0;
+  while (created < count) {
+    const Pending parent = queue[next++];
+    const bool isColumn = parent.depth % 2 == 0;
+    YGNodeStyleSetFlexDirection(
+        parent.node, isColumn ? YGFlexDirectionColumn : YGFlexDirectionRow);
+    YGNodeStyleSetFlexWrap(parent.node, isColumn ? YGWrapNoWrap : YGWrapWrap);
+    YGNodeStyleSetPadding(parent.node, YGEdgeAll, 4.0f);
+    YGNodeStyleSetGap(parent.node, YGGutterAll, 2.0f);
+    for (std::size_t k = 0; k < kNestedFanout && created < count;
+         ++k, ++created) {
+      YGNodeRef child = YGNodeNew();
+      YGNodeInsertChild(parent.node, child, k);
+      queue.push_back(Pending{.node = child, .depth = parent.depth + 1});
+    }
+  }
+  for (std::size_t i = next; i < queue.size(); ++i) {
+    styleNestedLeaf(queue[i].node, i - next, text);
+  }
+  return root;
+}
+
+YGNodeRef firstLeaf(YGNodeRef root) {
+  YGNodeRef node = root;
+  while (YGNodeGetChildCount(node) > 0) {
+    node = YGNodeGetChild(node, 0);
+  }
+  return node;
+}
+
 AllocationCount add(const AllocationCount& left, const AllocationCount& right) {
   return AllocationCount{
       .allocations = left.allocations + right.allocations,
@@ -129,8 +214,9 @@ AllocationCount nodeAllocation() {
 // reports what it cost on the platform under test.
 
 // The optimizer may remove an allocation whose object nothing reads (Clang
-// Release does, for the list of a flex line). Storing the address in a volatile
-// sink makes the object escape, so the probe keeps the calls it measures.
+// Release does, for the buffer of a flex line). Storing the address in a
+// volatile sink makes the object escape, so the probe keeps the calls it
+// measures.
 void keepAlive(const void* object) {
 #if defined(__GNUC__) || defined(__clang__)
   asm volatile("" : : "g"(object) : "memory");
@@ -219,14 +305,16 @@ AllocationCount probeTrackResize(std::size_t count) {
   });
 }
 
-// The list that calculateFlexLine builds for one line: reserved for every
-// child of the container, then moved into the FlexLine it returns.
-AllocationCount probeFlexLineList(std::size_t childCount) {
+// The buffer of the flex-line items of one container, allocated once per flex
+// pass when the children do not fit inline.
+AllocationCount probeFlexLineBuffer(std::size_t childCount) {
   return countAllocations([&] {
-    std::vector<Node*> itemsInFlow;
-    itemsInFlow.reserve(childCount);
-    const FlexLine line{.itemsInFlow = std::move(itemsInFlow)};
-    keepAlive(&line);
+    if (childCount > FlexLineItems::kInlineCapacity) {
+      std::allocator<Node*> allocator;
+      Node** items = allocator.allocate(childCount);
+      keepAlive(items);
+      allocator.deallocate(items, childCount);
+    }
   });
 }
 
@@ -246,14 +334,11 @@ AllocationCount probeSortedChildren(const Node& container) {
   });
 }
 
-// One flex pass of `container` that makes `lines` flex lines.
-AllocationCount probeFlexPass(const Node& container, std::size_t lines) {
-  AllocationCount total = probeSortedChildren(container);
-  const AllocationCount line = probeFlexLineList(container.getChildCount());
-  for (std::size_t i = 0; i < lines; ++i) {
-    total = add(total, line);
-  }
-  return total;
+// One flex pass of `container`: its sorted child list, then the line items.
+AllocationCount probeFlexPass(const Node& container) {
+  return add(
+      probeSortedChildren(container),
+      probeFlexLineBuffer(container.getChildCount()));
 }
 
 class YGAllocationTest : public ::testing::Test {
@@ -481,29 +566,23 @@ TEST_F(YGAllocationTest, grid_rows_after_grid_columns_allocate_one_list) {
 
 // Layout
 
-TEST_F(YGAllocationTest, first_layout_of_one_flex_line_allocates_one_list) {
-  YGNodeRef root = column(10);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  // One flex pass with one line of ten slots, freed when the line is done.
-  expectSame(count, probeFlexPass(*resolveRef(root), 1));
-  YGNodeFreeRecursive(root);
-}
-
-TEST_F(YGAllocationTest, first_layout_of_wrapped_row_allocates_once_per_line) {
-  YGNodeRef root = wrappedRow(12);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  // Twelve items, two per line: six lines of twelve slots each.
-  expectSame(count, probeFlexPass(*resolveRef(root), 6));
-  YGNodeFreeRecursive(root);
-}
-
-TEST_F(YGAllocationTest, DISABLED_first_layout_allocates_nothing) {
-  // Target for Phase B: the list is reserved when the child is inserted
-  // (nacar/perf-plan.md item 3, patch 0002), so the first layout allocates
-  // nothing either.
+TEST_F(YGAllocationTest, first_layout_allocates_nothing) {
+  // Up to kInlineCapacity children, the items of a flex pass stay inline.
   YGNodeRef root = wrappedRow(12);
   const AllocationCount count = countAllocations([&] { layout(root); });
   EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(
+    YGAllocationTest,
+    first_layout_past_inline_capacity_allocates_one_buffer) {
+  YGNodeRef root = column(20);
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  // Twenty items do not fit inline: one buffer for the flex pass, freed with
+  // it.
+  expectSame(count, probeFlexPass(*resolveRef(root)));
   YGNodeFreeRecursive(root);
 }
 
@@ -516,48 +595,27 @@ TEST_F(YGAllocationTest, relayout_without_change_allocates_nothing) {
   YGNodeFreeRecursive(root);
 }
 
-TEST_F(
-    YGAllocationTest,
-    relayout_after_leaf_restyle_allocates_one_list_per_line) {
-  YGNodeRef root = wrappedRow(12);
-  layout(root);
-  YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 11);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  // Issue react/yoga#2232: the flex line list is allocated again for each line.
-  expectSame(count, probeFlexPass(*resolveRef(root), 6));
-  YGNodeFreeRecursive(root);
-}
-
-TEST_F(
-    YGAllocationTest,
-    DISABLED_relayout_after_leaf_restyle_allocates_nothing) {
+TEST_F(YGAllocationTest, relayout_after_leaf_restyle_allocates_nothing) {
+  // Issue react/yoga#2232: the flex line list was allocated again for each
+  // line.
   YGNodeRef root = wrappedRow(12);
   layout(root);
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 11);
   const AllocationCount count = countAllocations([&] { layout(root); });
   EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
   YGNodeFreeRecursive(root);
 }
 
 TEST_F(
     YGAllocationTest,
-    relayout_after_single_line_leaf_restyle_allocates_one_list) {
-  YGNodeRef root = column(3);
-  layout(root);
-  YGNodeStyleSetHeight(YGNodeGetChild(root, 1), 11);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  expectSame(count, probeFlexPass(*resolveRef(root), 1));
-  YGNodeFreeRecursive(root);
-}
-
-TEST_F(
-    YGAllocationTest,
-    DISABLED_relayout_after_single_line_leaf_restyle_allocates_nothing) {
+    relayout_after_single_line_leaf_restyle_allocates_nothing) {
   YGNodeRef root = column(3);
   layout(root);
   YGNodeStyleSetHeight(YGNodeGetChild(root, 1), 11);
   const AllocationCount count = countAllocations([&] { layout(root); });
   EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
   YGNodeFreeRecursive(root);
 }
 
@@ -574,25 +632,8 @@ TEST_F(YGAllocationTest, mark_dirty_allocates_nothing) {
   YGNodeFreeRecursive(root);
 }
 
-TEST_F(
-    YGAllocationTest,
-    relayout_after_leaf_remeasure_allocates_one_list_per_line) {
-  // Four leaves of 40 and one text leaf of 10: the first line holds two leaves
-  // and the second holds two leaves and the text, so two lines of five slots.
-  YGNodeRef root = wrappedRow(4);
-  YGNodeRef text = YGNodeNew();
-  YGNodeSetMeasureFunc(text, measureFixed);
-  YGNodeInsertChild(root, text, 4);
-  layout(root);
-  YGNodeMarkDirty(text);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  expectSame(count, probeFlexPass(*resolveRef(root), 2));
-  YGNodeFreeRecursive(root);
-}
-
-TEST_F(
-    YGAllocationTest,
-    DISABLED_relayout_after_leaf_remeasure_allocates_nothing) {
+TEST_F(YGAllocationTest, relayout_after_leaf_remeasure_allocates_nothing) {
+  // Four leaves of 40 and one text leaf of 10 in a row that wraps at 100.
   YGNodeRef root = wrappedRow(4);
   YGNodeRef text = YGNodeNew();
   YGNodeSetMeasureFunc(text, measureFixed);
@@ -601,6 +642,7 @@ TEST_F(
   YGNodeMarkDirty(text);
   const AllocationCount count = countAllocations([&] { layout(root); });
   EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
   YGNodeFreeRecursive(root);
 }
 
@@ -618,11 +660,11 @@ TEST_F(YGAllocationTest, unsorted_order_copies_the_children_on_every_layout) {
     YGNodeInsertChild(root, child, i);
   }
   const AllocationCount first = countAllocations([&] { layout(root); });
-  expectSame(first, probeFlexPass(*resolveRef(root), 1));
+  expectSame(first, probeFlexPass(*resolveRef(root)));
 
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 21);
   const AllocationCount relayout = countAllocations([&] { layout(root); });
-  expectSame(relayout, probeFlexPass(*resolveRef(root), 1));
+  expectSame(relayout, probeFlexPass(*resolveRef(root)));
   YGNodeFreeRecursive(root);
 }
 
@@ -642,6 +684,61 @@ TEST_F(YGAllocationTest, DISABLED_unsorted_order_relayout_allocates_nothing) {
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 21);
   const AllocationCount count = countAllocations([&] { layout(root); });
   EXPECT_EQ(count.allocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+// Steady state: a relayout of a built tree allocates nothing and frees nothing.
+
+TEST_F(YGAllocationTest, nested_root_resize_relayout_allocates_nothing) {
+  YGNodeRef root = nestedTree(kNestedNodes, false);
+  YGNodeCalculateLayout(root, 800, 600, YGDirectionLTR);
+  const AllocationCount count = countAllocations(
+      [&] { YGNodeCalculateLayout(root, 640, 600, YGDirectionLTR); });
+  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(YGAllocationTest, nested_leaf_restyle_relayout_allocates_nothing) {
+  YGNodeRef root = nestedTree(kNestedNodes, false);
+  layout(root);
+  YGNodeStyleSetHeight(firstLeaf(root), 11);
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(YGAllocationTest, text_root_resize_relayout_allocates_nothing) {
+  YGNodeRef root = nestedTree(kNestedNodes, true);
+  YGNodeCalculateLayout(root, 800, 600, YGDirectionLTR);
+  const AllocationCount count = countAllocations(
+      [&] { YGNodeCalculateLayout(root, 640, 600, YGDirectionLTR); });
+  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(YGAllocationTest, text_leaf_remeasure_relayout_allocates_nothing) {
+  YGNodeRef root = nestedTree(kNestedNodes, true);
+  layout(root);
+  YGNodeMarkDirty(firstLeaf(root));
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(
+    YGAllocationTest,
+    flat_relayout_after_leaf_restyle_allocates_one_buffer) {
+  // Forty children do not fit inline: each flex pass of the root allocates the
+  // buffer once, the same as before the change for a single line.
+  YGNodeRef root = column(40);
+  layout(root);
+  YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 11);
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  expectSame(count, probeFlexPass(*resolveRef(root)));
   YGNodeFreeRecursive(root);
 }
 
