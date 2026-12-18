@@ -3242,13 +3242,22 @@ void calculateLayout(
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
     roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
   } else if (node->getOwner() == nullptr) {
-    // Round only the root when it was answered from its cache: the cache hit
-    // reset its layout size to the measured, unrounded size, and its subtree,
-    // which was not laid out, keeps the rounded layout it has. A node with an
-    // owner that was answered from its cache keeps the position its owner's
-    // layout gave it.
+    // A root answered from its cache keeps its subtree's rounding, which is
+    // taken from the root's position. Only a moved root re-rounds the subtree.
+    // A node with an owner that was answered from its cache keeps the position
+    // its owner's layout gave it.
+    const float previousLeft =
+        node->getLayout().unroundedPosition(PhysicalEdge::Left);
+    const float previousTop =
+        node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundNodeToPixelGrid(node);
+    if (previousLeft !=
+            node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
+        previousTop != node->getLayout().unroundedPosition(PhysicalEdge::Top)) {
+      roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
+    } else {
+      roundNodeToPixelGrid(node);
+    }
   }
 
   Event::publish<Event::LayoutPassEnd>(node, {&markerData});
