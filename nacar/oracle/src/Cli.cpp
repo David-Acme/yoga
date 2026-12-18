@@ -17,6 +17,7 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,7 +30,9 @@
 
 namespace {
 
+using nacar::oracle::Baseline;
 using nacar::oracle::FailureKind;
+using nacar::oracle::Report;
 using nacar::oracle::Scenario;
 
 constexpr std::size_t KEY_SIZE = 192;
@@ -43,6 +46,8 @@ struct Options {
   bool checkModel = false;
   bool finalLayoutOnly = false;
   bool twice = false;
+  bool magnitudes = false;
+  bool perSeed = false;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
   bool hasReproSeed = false;
@@ -50,6 +55,9 @@ struct Options {
   bool hasDetailSeed = false;
   std::uint64_t traceSeed = 0;
   bool hasTraceSeed = false;
+  std::string scenarioText;
+  bool hasScenario = false;
+  std::string against;
 };
 
 /** Fixed-size record a forked child writes back to the parent. */
@@ -64,6 +72,9 @@ struct SeedSummary {
   std::uint32_t assertStep = 0;
   std::uint32_t modelMismatch = 0;
   std::uint32_t nondeterministic = 0;
+  double maxDelta = 0.0;
+  std::uint32_t mismatchVisibleSteps = 0;
+  std::uint32_t nonFiniteVisibleSteps = 0;
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -74,10 +85,17 @@ void copyText(std::array<char, KEY_SIZE>& target, const std::string& text) {
   std::snprintf(target.data(), target.size(), "%s", text.c_str());
 }
 
+std::string formatPoints(double points) {
+  std::array<char, 32> buffer{};
+  std::snprintf(buffer.data(), buffer.size(), "%.9g points", points);
+  return buffer.data();
+}
+
 nacar::oracle::RunOptions runOptions(const Options& options) {
   return {
       .checkModel = options.checkModel,
-      .layoutEveryStep = !options.finalLayoutOnly};
+      .layoutEveryStep = !options.finalLayoutOnly,
+      .magnitudes = options.magnitudes};
 }
 
 SeedSummary summarize(
@@ -91,6 +109,15 @@ SeedSummary summarize(
   summary.stepsRun = static_cast<std::uint32_t>(report.stepsRun);
   summary.mismatchSteps = static_cast<std::uint32_t>(report.mismatchSteps());
   summary.nonFiniteSteps = static_cast<std::uint32_t>(report.nonFiniteSteps());
+  for (const auto& failure : report.failures) {
+    summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
+    if (failure.mismatch && failure.visible) {
+      summary.mismatchVisibleSteps += 1;
+    }
+    if (failure.nonFinite && failure.visible) {
+      summary.nonFiniteVisibleSteps += 1;
+    }
+  }
   summary.asserted = report.asserted ? 1U : 0U;
   summary.assertStep = static_cast<std::uint32_t>(report.assertStep);
   copyText(summary.assertMessage, report.assertMessage);
@@ -166,17 +193,23 @@ bool runIsolated(
 struct Cluster {
   std::uint64_t seeds = 0;
   std::uint64_t firstSeed = 0;
+  std::uint64_t visibleSeeds = 0;
+  double maxDelta = 0.0;
 };
 
 void addCluster(
     std::map<std::string, Cluster>& clusters,
     const std::string& key,
-    std::uint64_t seed) {
+    std::uint64_t seed,
+    bool visible,
+    double maxDelta) {
   auto& cluster = clusters[key];
   if (cluster.seeds == 0) {
     cluster.firstSeed = seed;
   }
   cluster.seeds += 1;
+  cluster.visibleSeeds += visible ? 1U : 0U;
+  cluster.maxDelta = std::max(cluster.maxDelta, maxDelta);
 }
 
 Options parse(int argc, char** argv) {
@@ -206,6 +239,10 @@ Options parse(int argc, char** argv) {
       options.finalLayoutOnly = true;
     } else if (arg == "--twice") {
       options.twice = true;
+    } else if (arg == "--magnitudes") {
+      options.magnitudes = true;
+    } else if (arg == "--per-seed") {
+      options.perSeed = true;
     } else if (arg == "--clusters") {
       options.clusters = std::stoull(value());
     } else if (arg == "--detail-seed") {
@@ -214,6 +251,11 @@ Options parse(int argc, char** argv) {
     } else if (arg == "--trace-seed") {
       options.traceSeed = std::stoull(value());
       options.hasTraceSeed = true;
+    } else if (arg == "--scenario") {
+      options.scenarioText = value();
+      options.hasScenario = true;
+    } else if (arg == "--against") {
+      options.against = value();
     } else if (arg == "--repro-seed") {
       options.reproSeed = std::stoull(value());
       options.hasReproSeed = true;
@@ -238,6 +280,10 @@ int printDetail(const Options& options, std::uint64_t seed) {
     if (failure.nonFinite) {
       std::cout << "  NONFINITE " << failure.nonFiniteDetail;
     }
+    if (options.magnitudes) {
+      std::cout << (failure.visible ? "  VISIBLE" : "  invisible")
+                << " max_delta " << formatPoints(failure.maxDelta);
+    }
     std::cout << "\n";
   }
   return 0;
@@ -253,6 +299,58 @@ int printTrace(const Options& options, std::uint64_t seed) {
     std::cout << line << "\n";
   }
   return 0;
+}
+
+std::string verdictOf(const Report& report) {
+  if (report.asserted) {
+    return "asserted";
+  }
+  const auto mismatch = nacar::oracle::firstKey(report, FailureKind::Mismatch);
+  if (!mismatch.empty()) {
+    return "mismatch " + mismatch;
+  }
+  const auto nonFinite =
+      nacar::oracle::firstKey(report, FailureKind::NonFinite);
+  if (!nonFinite.empty()) {
+    return "nonfinite " + nonFinite;
+  }
+  return "clean";
+}
+
+int printScenario(const std::string& text) {
+  try {
+    std::cout << verdictOf(
+                     nacar::oracle::runScenario(
+                         nacar::oracle::deserialize(text)))
+              << "\n";
+  } catch (const std::invalid_argument& error) {
+    std::cerr << error.what() << "\n";
+    return 2;
+  }
+  return 0;
+}
+
+std::string verdictOnBinary(
+    const std::string& binary,
+    const Scenario& scenario) {
+  const auto command = "'" + binary + "' --scenario '" +
+      nacar::oracle::serialize(scenario) + "'";
+  std::FILE* pipe = popen(command.c_str(), "r");
+  if (pipe == nullptr) {
+    throw std::runtime_error{"cannot run " + binary};
+  }
+  std::array<char, KEY_SIZE> chunk{};
+  std::string output;
+  while (std::fgets(chunk.data(), chunk.size(), pipe) != nullptr) {
+    output += chunk.data();
+  }
+  if (pclose(pipe) != 0) {
+    throw std::runtime_error{"baseline run failed: " + command};
+  }
+  while (!output.empty() && output.back() == '\n') {
+    output.pop_back();
+  }
+  return output;
 }
 
 int printRepro(const Options& options, std::uint64_t seed) {
@@ -271,7 +369,17 @@ int printRepro(const Options& options, std::uint64_t seed) {
   }
   const auto* failure = kind == FailureKind::Mismatch ? report.firstMismatch()
                                                       : report.firstNonFinite();
-  const auto minimal = nacar::oracle::shrink(scenario, kind, key);
+  Baseline baseline;
+  if (!options.against.empty()) {
+    baseline = [&options](const Scenario& candidate) {
+      return verdictOnBinary(options.against, candidate) == "clean";
+    };
+    if (!baseline(scenario)) {
+      std::cout << "seed " << seed << " also fails on the baseline\n";
+      return 0;
+    }
+  }
+  const auto minimal = nacar::oracle::shrink(scenario, kind, key, baseline);
   std::cout << "// seed " << seed << ", key: " << key << ", steps "
             << minimal.steps.size() << "\n// first failing step "
             << failure->step << ": "
@@ -286,6 +394,9 @@ int printRepro(const Options& options, std::uint64_t seed) {
 
 int main(int argc, char** argv) {
   const auto options = parse(argc, argv);
+  if (options.hasScenario) {
+    return printScenario(options.scenarioText);
+  }
   if (options.hasReproSeed) {
     return printRepro(options, options.reproSeed);
   }
@@ -311,6 +422,10 @@ int main(int argc, char** argv) {
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
   std::uint64_t nondeterministicSeeds = 0;
+  std::uint64_t mismatchVisibleSeeds = 0;
+  std::uint64_t mismatchVisibleSteps = 0;
+  std::uint64_t nonFiniteVisibleSeeds = 0;
+  std::uint64_t nonFiniteVisibleSteps = 0;
   std::uint64_t fingerprint = 1469598103934665603ULL;
   std::map<std::string, Cluster> mismatchClusters;
   std::map<std::string, Cluster> nonFiniteClusters;
@@ -329,6 +444,14 @@ int main(int argc, char** argv) {
       summary = summarize(seed, scenario, options);
     }
     seedsRun += 1;
+    if (options.perSeed && ok) {
+      std::cout << "seed " << seed << " mismatch_steps "
+                << summary.mismatchSteps << " nonfinite_steps "
+                << summary.nonFiniteSteps << " visible_mismatch_steps "
+                << summary.mismatchVisibleSteps << " visible_nonfinite_steps "
+                << summary.nonFiniteVisibleSteps << " first_key "
+                << summary.mismatchKey.data() << "\n";
+    }
     if (!ok) {
       crashSeeds += 1;
       notes.push_back(
@@ -341,11 +464,27 @@ int main(int argc, char** argv) {
     nonFiniteSteps += summary.nonFiniteSteps;
     if (summary.mismatchSteps != 0) {
       mismatchSeeds += 1;
-      addCluster(mismatchClusters, summary.mismatchKey.data(), seed);
+      const bool visible = summary.mismatchVisibleSteps != 0;
+      mismatchVisibleSeeds += visible ? 1U : 0U;
+      mismatchVisibleSteps += summary.mismatchVisibleSteps;
+      addCluster(
+          mismatchClusters,
+          summary.mismatchKey.data(),
+          seed,
+          visible,
+          summary.maxDelta);
     }
     if (summary.nonFiniteSteps != 0) {
       nonFiniteSeeds += 1;
-      addCluster(nonFiniteClusters, summary.nonFiniteKey.data(), seed);
+      const bool visible = summary.nonFiniteVisibleSteps != 0;
+      nonFiniteVisibleSeeds += visible ? 1U : 0U;
+      nonFiniteVisibleSteps += summary.nonFiniteVisibleSteps;
+      addCluster(
+          nonFiniteClusters,
+          summary.nonFiniteKey.data(),
+          seed,
+          visible,
+          summary.maxDelta);
     }
     if (summary.asserted != 0) {
       assertSeeds += 1;
@@ -383,6 +522,17 @@ int main(int argc, char** argv) {
             << "model_mismatch_seeds " << modelSeeds << "\n"
             << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
             << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+  if (options.magnitudes) {
+    std::cout << "mismatch_visible_seeds " << mismatchVisibleSeeds
+              << " invisible " << mismatchSeeds - mismatchVisibleSeeds << "\n"
+              << "mismatch_visible_steps " << mismatchVisibleSteps
+              << " invisible " << mismatchSteps - mismatchVisibleSteps << "\n"
+              << "nonfinite_visible_seeds " << nonFiniteVisibleSeeds
+              << " invisible " << nonFiniteSeeds - nonFiniteVisibleSeeds << "\n"
+              << "nonfinite_visible_steps " << nonFiniteVisibleSteps
+              << " invisible " << nonFiniteSteps - nonFiniteVisibleSteps
+              << "\n";
+  }
   std::cerr << "elapsed_seconds " << elapsed << "\n";
 
   const auto printClusters = [&](const char* title,
@@ -399,7 +549,13 @@ int main(int argc, char** argv) {
     std::cout << "\n" << title << " clusters " << ordered.size() << "\n";
     for (const auto& [key, cluster] : ordered) {
       std::cout << "  " << cluster.seeds << " seeds  first_seed "
-                << cluster.firstSeed << "  " << key << "\n";
+                << cluster.firstSeed << "  " << key;
+      if (options.magnitudes) {
+        std::cout << "  visible " << cluster.visibleSeeds << " invisible "
+                  << cluster.seeds - cluster.visibleSeeds << "  max_delta "
+                  << formatPoints(cluster.maxDelta);
+      }
+      std::cout << "\n";
     }
     for (std::size_t index = 0;
          index < ordered.size() && index < options.clusters;

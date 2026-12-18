@@ -14,6 +14,7 @@
 #include <iomanip>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "nacar/oracle/src/Engine.h"
@@ -25,6 +26,7 @@
 namespace {
 
 using nacar::oracle::FailureKind;
+using nacar::oracle::Scenario;
 
 constexpr std::uint64_t FNV_OFFSET_BASIS = 1469598103934665603ULL;
 constexpr std::uint64_t FNV_PRIME = 1099511628211ULL;
@@ -260,4 +262,90 @@ TEST(HistoryOracle, GridPass) {
     GTEST_SKIP() << "this Yoga has no grid API";
   }
   expectBaselinePass(true, NACAR_ORACLE_GRID_BASELINE);
+}
+
+YGSize measureLeafOf14By22(
+    YGNodeConstRef,
+    float,
+    YGMeasureMode,
+    float,
+    YGMeasureMode) {
+  return YGSize{.width = 14.0F, .height = 22.0F};
+}
+
+void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
+  YGNodeStyleSetMaxHeight(root, 37.0F);
+  YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 15.0F);
+  YGNodeSetMeasureFunc(child, measureLeafOf14By22);
+  YGNodeStyleSetFlexBasisPercent(child, 100.0F);
+  YGNodeInsertChild(root, child, 0);
+}
+
+TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 1.0F);
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  buildRetainedBasisShape(root, child);
+  YGNodeCalculateLayout(root, 319.0F, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef freshRoot = YGNodeNewWithConfig(config);
+  YGNodeRef freshChild = YGNodeNewWithConfig(config);
+  buildRetainedBasisShape(freshRoot, freshChild);
+  YGNodeCalculateLayout(freshRoot, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetHeight(freshRoot), YGNodeLayoutGetHeight(root));
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetHeight(freshChild), YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(freshRoot);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+std::size_t countOccurrences(
+    const std::string& text,
+    const std::string& needle) {
+  std::size_t count = 0;
+  for (auto at = text.find(needle); at != std::string::npos;
+       at = text.find(needle, at + needle.size())) {
+    ++count;
+  }
+  return count;
+}
+
+TEST(HistoryOracle, ReproChecksEveryLayout) {
+  const auto scenario = nacar::oracle::generate(1, false, 12);
+  const auto text = nacar::oracle::reproduce(scenario, "Seed1");
+  const auto layouts = countOccurrences(text, "YGNodeCalculateLayout(n0, ");
+  EXPECT_GT(layouts, 1U);
+  EXPECT_EQ(
+      layouts,
+      countOccurrences(text, "// Fresh tree built from this step's state"));
+}
+
+TEST(HistoryOracle, ScenarioRoundTripsThroughText) {
+  auto scenario = nacar::oracle::generate(7, true, 9);
+  scenario.dropped = {1, 4};
+  EXPECT_EQ(
+      scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
+  EXPECT_THROW(nacar::oracle::deserialize("9 0 0 0 0"), std::invalid_argument);
+}
+
+TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
+  const auto scenario =
+      nacar::oracle::generate(1, false, nacar::oracle::DEFAULT_STEPS);
+  const auto report = nacar::oracle::runScenario(scenario);
+  const auto* failure = report.firstMismatch();
+  ASSERT_NE(nullptr, failure);
+  const auto minimal = nacar::oracle::shrink(
+      scenario,
+      FailureKind::Mismatch,
+      failure->mismatchKey,
+      [](const Scenario&) { return false; });
+  EXPECT_EQ(failure->step + 1, minimal.steps.size());
+  EXPECT_TRUE(minimal.dropped.empty());
 }

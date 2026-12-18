@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace nacar::oracle {
@@ -54,5 +55,12 @@ Scenario generate(std::uint64_t seed, bool grid, std::size_t steps);
 
 /** Decodes fuzzer bytes into a scenario. Any byte string is valid input. */
 Scenario decode(const std::uint8_t* data, std::size_t size);
+
+/** Text form of a scenario, so that another build can run it. */
+std::string serialize(const Scenario& scenario);
+
+/** Parses `serialize` output. Throws std::invalid_argument when a
+ * field is missing, out of range or the scale is unknown. */
+Scenario deserialize(const std::string& text);
 
 } // namespace nacar::oracle
