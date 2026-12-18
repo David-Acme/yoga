@@ -77,3 +77,47 @@ TEST(
   YGNodeFreeRecursive(freshRoot);
   YGConfigFree(config);
 }
+
+TEST(YogaTest, rounding_cached_root_rounds_its_child_when_the_root_moves) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 2.625f);
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetPositionPercent(root, YGEdgeVertical, 15.0f);
+  YGNodeStyleSetMargin(root, YGEdgeTop, 2.0f);
+  YGNodeStyleSetPadding(root, YGEdgeAll, 5.0f);
+  YGNodeStyleSetMaxHeight(root, 44.0f);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionRTL);
+  YGNodeRemoveChild(root, child);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, 328.0f, YGDirectionRTL);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  YGNodeRef freshRoot = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMaxHeight(freshRoot, 44.0f);
+  YGNodeStyleSetPositionPercent(freshRoot, YGEdgeVertical, 15.0f);
+  YGNodeStyleSetMargin(freshRoot, YGEdgeTop, 2.0f);
+  YGNodeStyleSetPadding(freshRoot, YGEdgeAll, 5.0f);
+  YGNodeRef freshChild = YGNodeNewWithConfig(config);
+  YGNodeInsertChild(freshRoot, freshChild, 0);
+  YGNodeCalculateLayout(freshRoot, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  const std::pair<YGNodeRef, YGNodeRef> pairs[] = {
+      {root, freshRoot},
+      {child, freshChild},
+  };
+  for (const auto& [live, fresh] : pairs) {
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(live), YGNodeLayoutGetLeft(fresh));
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(live), YGNodeLayoutGetTop(fresh));
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(live), YGNodeLayoutGetWidth(fresh));
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(live), YGNodeLayoutGetHeight(fresh));
+  }
+
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(freshRoot);
+  YGConfigFree(config);
+}
