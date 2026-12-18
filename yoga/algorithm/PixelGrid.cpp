@@ -81,11 +81,14 @@ void roundLayoutResults(
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
 
-  const double nodeLeft = node->getLayout().position(PhysicalEdge::Left);
-  const double nodeTop = node->getLayout().position(PhysicalEdge::Top);
+  const double nodeLeft =
+      node->getLayout().unroundedPosition(PhysicalEdge::Left);
+  const double nodeTop = node->getLayout().unroundedPosition(PhysicalEdge::Top);
 
-  const double nodeWidth = node->getLayout().dimension(Dimension::Width);
-  const double nodeHeight = node->getLayout().dimension(Dimension::Height);
+  const double nodeWidth =
+      node->getLayout().unroundedDimension(Dimension::Width);
+  const double nodeHeight =
+      node->getLayout().unroundedDimension(Dimension::Height);
 
   const double absoluteNodeLeft = absoluteLeft + nodeLeft;
   const double absoluteNodeTop = absoluteTop + nodeTop;
@@ -107,7 +110,7 @@ void roundLayoutResults(
     const double roundedNodeTop = roundValueToPixelGridDouble(
         absoluteNodeTop, pointScaleFactor, false, textRounding);
 
-    node->setLayoutPosition(
+    node->getLayout().setRoundedPosition(
         textRounding
             ? roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true)
             : static_cast<float>(
@@ -116,7 +119,7 @@ void roundLayoutResults(
                       absoluteLeft, pointScaleFactor, false, false)),
         PhysicalEdge::Left);
 
-    node->setLayoutPosition(
+    node->getLayout().setRoundedPosition(
         textRounding
             ? roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true)
             : static_cast<float>(
@@ -137,7 +140,7 @@ void roundLayoutResults(
     const bool hasFractionalHeight =
         !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
 
-    node->getLayout().setDimension(
+    node->getLayout().setRoundedDimension(
         Dimension::Width,
         textRounding && !hasFractionalWidth
             ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
@@ -149,7 +152,7 @@ void roundLayoutResults(
                       false) -
                   roundedNodeLeft));
 
-    node->getLayout().setDimension(
+    node->getLayout().setRoundedDimension(
         Dimension::Height,
         textRounding && !hasFractionalHeight
             ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)

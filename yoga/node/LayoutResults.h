@@ -117,6 +117,15 @@ struct LayoutResults {
 
   void setDimension(Dimension axis, float dimension) {
     dimensions_[yoga::to_underlying(axis)] = dimension;
+    unroundedDimensions_[yoga::to_underlying(axis)] = dimension;
+  }
+
+  float unroundedDimension(Dimension axis) const {
+    return unroundedDimensions_[yoga::to_underlying(axis)];
+  }
+
+  void setRoundedDimension(Dimension axis, float dimension) {
+    dimensions_[yoga::to_underlying(axis)] = dimension;
   }
 
   float measuredDimension(Dimension axis) const {
@@ -140,6 +149,15 @@ struct LayoutResults {
   }
 
   void setPosition(PhysicalEdge physicalEdge, float dimension) {
+    position_[yoga::to_underlying(physicalEdge)] = dimension;
+    unroundedPosition_[yoga::to_underlying(physicalEdge)] = dimension;
+  }
+
+  float unroundedPosition(PhysicalEdge physicalEdge) const {
+    return unroundedPosition_[yoga::to_underlying(physicalEdge)];
+  }
+
+  void setRoundedPosition(float dimension, PhysicalEdge physicalEdge) {
     position_[yoga::to_underlying(physicalEdge)] = dimension;
   }
 
@@ -180,7 +198,9 @@ struct LayoutResults {
   std::array<float, 2> dimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> rawDimensions_ = {{YGUndefined, YGUndefined}};
+  std::array<float, 2> unroundedDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 4> position_ = {};
+  std::array<float, 4> unroundedPosition_ = {};
   std::array<float, 4> margin_ = {};
   std::array<float, 4> border_ = {};
   std::array<float, 4> padding_ = {};
