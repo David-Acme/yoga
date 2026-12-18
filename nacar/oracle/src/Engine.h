@@ -25,6 +25,8 @@ struct StepFailure {
   bool nonFinite = false;
   std::string nonFiniteKey;
   std::string nonFiniteDetail;
+  double maxDelta = 0.0;
+  bool visible = false;
 };
 
 struct Report {
@@ -56,6 +58,7 @@ struct RunOptions {
   bool layoutEveryStep = true;
   /** Records the bits of every compared field in Report::trace. */
   bool trace = false;
+  bool magnitudes = false;
 };
 
 /** Runs one scenario: after each step, lays out the live tree and compares it

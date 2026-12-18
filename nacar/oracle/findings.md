@@ -6,18 +6,18 @@ Method notes: mismatch steps count every failing step; one seed can contribute s
 
 ## Summary per class
 
-| Run | Build | Seeds | Steps | Mismatch steps (seeds) | Non-finite steps (seeds) | Assert | Crash (ASan/UBSan) | Model | Nondeterministic | Fingerprint | Time per 1000 seeds |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| nacar flex | GCC 16 Release | 10000 | 300000 | 14334 (3530) | 64 (33) | 0 | 0 | 0 | 0 | `312a569fe05c2df0` | 0.79 s |
-| nacar flex | Clang 23 Release | 10000 | 300000 | 14334 (3530) | 64 (33) | 0 | 0 | 0 | 0 | `312a569fe05c2df0` | 0.85 s |
-| nacar flex | GCC 16 Debug | 10000 | 300000 | 14334 (3530) | 64 (33) | 0 | 0 | 0 | 0 | `312a569fe05c2df0` | 6.48 s |
-| nacar flex | Clang 23 ASan+UBSan, isolated | 10000 | 300000 | 14334 (3530) | 64 (33) | 0 | 0 | 0 | 0 | `312a569fe05c2df0` | 14.40 s |
-| nacar grid | GCC 16 Release | 10000 | 300000 | 14913 (3748) | 48 (26) | 0 | 0 | 0 | 0 | `716e008103ea6300` | 1.00 s |
-| nacar grid | Clang 23 Release | 10000 | 300000 | 14929 (3744) | 48 (26) | 0 | 0 | 0 | 0 | `b43b89e6a9782b80` | 1.01 s |
-| nacar grid | GCC 16 Debug | 10000 | 300000 | 14913 (3748) | 48 (26) | 0 | 0 | 0 | 0 | `716e008103ea6300` | 8.12 s |
-| nacar grid | Clang 23 ASan+UBSan, isolated | 10000 | 300000 | 14929 (3744) | 48 (26) | 0 | 0 | 0 | 0 | `b43b89e6a9782b80` | 16.13 s |
-| v3.2.2 flex | GCC 16 Release | 10000 | 300000 | 30639 (6512) | 4563 (718) | 0 | 0 | 0 | 0 | `20ec5d7093924328` | 0.78 s |
-| v3.2.2 flex | Clang 23 ASan+UBSan, isolated | 10000 | 300000 | 30639 (6512) | 4563 (718) | 0 | 0 | 0 | 0 | `20ec5d7093924328` | 14.43 s |
+| Run         | Build                         | Seeds |  Steps | Mismatch steps (seeds) | Non-finite steps (seeds) | Assert | Crash (ASan/UBSan) | Model | Nondeterministic | Fingerprint        | Time per 1000 seeds |
+| ----------- | ----------------------------- | ----: | -----: | ---------------------: | -----------------------: | -----: | -----------------: | ----: | ---------------: | ------------------ | ------------------: |
+| nacar flex  | GCC 16 Release                | 10000 | 300000 |           14334 (3530) |                  64 (33) |      0 |                  0 |     0 |                0 | `312a569fe05c2df0` |              0.79 s |
+| nacar flex  | Clang 23 Release              | 10000 | 300000 |           14334 (3530) |                  64 (33) |      0 |                  0 |     0 |                0 | `312a569fe05c2df0` |              0.85 s |
+| nacar flex  | GCC 16 Debug                  | 10000 | 300000 |           14334 (3530) |                  64 (33) |      0 |                  0 |     0 |                0 | `312a569fe05c2df0` |              6.48 s |
+| nacar flex  | Clang 23 ASan+UBSan, isolated | 10000 | 300000 |           14334 (3530) |                  64 (33) |      0 |                  0 |     0 |                0 | `312a569fe05c2df0` |             14.40 s |
+| nacar grid  | GCC 16 Release                | 10000 | 300000 |           14913 (3748) |                  48 (26) |      0 |                  0 |     0 |                0 | `716e008103ea6300` |              1.00 s |
+| nacar grid  | Clang 23 Release              | 10000 | 300000 |           14929 (3744) |                  48 (26) |      0 |                  0 |     0 |                0 | `b43b89e6a9782b80` |              1.01 s |
+| nacar grid  | GCC 16 Debug                  | 10000 | 300000 |           14913 (3748) |                  48 (26) |      0 |                  0 |     0 |                0 | `716e008103ea6300` |              8.12 s |
+| nacar grid  | Clang 23 ASan+UBSan, isolated | 10000 | 300000 |           14929 (3744) |                  48 (26) |      0 |                  0 |     0 |                0 | `b43b89e6a9782b80` |             16.13 s |
+| v3.2.2 flex | GCC 16 Release                | 10000 | 300000 |           30639 (6512) |               4563 (718) |      0 |                  0 |     0 |                0 | `20ec5d7093924328` |              0.78 s |
+| v3.2.2 flex | Clang 23 ASan+UBSan, isolated | 10000 | 300000 |           30639 (6512) |               4563 (718) |      0 |                  0 |     0 |                0 | `20ec5d7093924328` |             14.43 s |
 
 v3.2.2 has no grid API, so its grid pass is not applicable (`--grid` exits with an error). Timings are wall times on a shared 16-core machine under load 30-50, so treat them as upper bounds. The ASan runs fork each seed, which accounts for most of their extra time.
 
@@ -35,31 +35,31 @@ By operation (mismatch seeds): restyle 1173, add 877, none 535, move 438, remeas
 
 Largest mismatch clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 245 | 90 | `mismatch height add` |
-| 191 | 2 | `mismatch top add` |
-| 174 | 126 | `mismatch height none` |
-| 134 | 118 | `mismatch width add` |
-| 122 | 83 | `mismatch height move` |
-| 113 | 69 | `mismatch height remeasure` |
-| 106 | 208 | `mismatch top none` |
-| 104 | 9 | `mismatch width none` |
-| 101 | 1 | `mismatch left add` |
-| 88 | 18 | `mismatch top move` |
+| Seeds | First seed | Cluster                     |
+| ----: | ---------: | --------------------------- |
+|   245 |         90 | `mismatch height add`       |
+|   191 |          2 | `mismatch top add`          |
+|   174 |        126 | `mismatch height none`      |
+|   134 |        118 | `mismatch width add`        |
+|   122 |         83 | `mismatch height move`      |
+|   113 |         69 | `mismatch height remeasure` |
+|   106 |        208 | `mismatch top none`         |
+|   104 |          9 | `mismatch width none`       |
+|   101 |          1 | `mismatch left add`         |
+|    88 |         18 | `mismatch top move`         |
 
 Non-finite clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 21 | 148 | `nonfinite live-only width add` |
-| 4 | 4549 | `nonfinite live-only width move` |
-| 2 | 1432 | `nonfinite both left add` |
-| 2 | 5872 | `nonfinite both left none` |
-| 1 | 8661 | `nonfinite both left move` |
-| 1 | 5243 | `nonfinite both left restyle:MinWidth` |
-| 1 | 5723 | `nonfinite both left restyle:Padding` |
-| 1 | 4353 | `nonfinite both width add` |
+| Seeds | First seed | Cluster                                |
+| ----: | ---------: | -------------------------------------- |
+|    21 |        148 | `nonfinite live-only width add`        |
+|     4 |       4549 | `nonfinite live-only width move`       |
+|     2 |       1432 | `nonfinite both left add`              |
+|     2 |       5872 | `nonfinite both left none`             |
+|     1 |       8661 | `nonfinite both left move`             |
+|     1 |       5243 | `nonfinite both left restyle:MinWidth` |
+|     1 |       5723 | `nonfinite both left restyle:Padding`  |
+|     1 |       4353 | `nonfinite both width add`             |
 
 ### nacar grid pass (this branch)
 
@@ -71,29 +71,29 @@ By operation (mismatch seeds): restyle 1212, add 914, none 617, move 444, remeas
 
 Largest mismatch clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 256 | 90 | `mismatch height add` |
-| 213 | 75 | `mismatch height none` |
-| 175 | 66 | `mismatch top add` |
-| 141 | 45 | `mismatch width add` |
-| 116 | 64 | `mismatch height remeasure` |
-| 115 | 5 | `mismatch width none` |
-| 109 | 1 | `mismatch left add` |
-| 106 | 173 | `mismatch height move` |
-| 98 | 208 | `mismatch top none` |
-| 93 | 18 | `mismatch top move` |
+| Seeds | First seed | Cluster                     |
+| ----: | ---------: | --------------------------- |
+|   256 |         90 | `mismatch height add`       |
+|   213 |         75 | `mismatch height none`      |
+|   175 |         66 | `mismatch top add`          |
+|   141 |         45 | `mismatch width add`        |
+|   116 |         64 | `mismatch height remeasure` |
+|   115 |          5 | `mismatch width none`       |
+|   109 |          1 | `mismatch left add`         |
+|   106 |        173 | `mismatch height move`      |
+|    98 |        208 | `mismatch top none`         |
+|    93 |         18 | `mismatch top move`         |
 
 Non-finite clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 17 | 45 | `nonfinite live-only width add` |
-| 4 | 1829 | `nonfinite live-only width move` |
-| 2 | 3005 | `nonfinite both left move` |
-| 1 | 3092 | `nonfinite both left restyle:BoxSizing` |
-| 1 | 5723 | `nonfinite both left restyle:GridRowStart` |
-| 1 | 1764 | `nonfinite both width restyle:JustifySelf` |
+| Seeds | First seed | Cluster                                    |
+| ----: | ---------: | ------------------------------------------ |
+|    17 |         45 | `nonfinite live-only width add`            |
+|     4 |       1829 | `nonfinite live-only width move`           |
+|     2 |       3005 | `nonfinite both left move`                 |
+|     1 |       3092 | `nonfinite both left restyle:BoxSizing`    |
+|     1 |       5723 | `nonfinite both left restyle:GridRowStart` |
+|     1 |       1764 | `nonfinite both width restyle:JustifySelf` |
 
 ### v3.2.2 flex pass
 
@@ -105,52 +105,56 @@ By operation (mismatch seeds): restyle 2013, none 1317, add 1268, move 807, reme
 
 Largest mismatch clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 391 | 3 | `mismatch width none` |
-| 310 | 33 | `mismatch height none` |
-| 308 | 208 | `mismatch height add` |
-| 270 | 14 | `mismatch left none` |
-| 251 | 132 | `mismatch width add` |
-| 243 | 35 | `mismatch width move` |
-| 224 | 25 | `mismatch left add` |
-| 209 | 91 | `mismatch width remeasure` |
-| 196 | 140 | `mismatch top add` |
-| 186 | 370 | `mismatch top none` |
+| Seeds | First seed | Cluster                    |
+| ----: | ---------: | -------------------------- |
+|   391 |          3 | `mismatch width none`      |
+|   310 |         33 | `mismatch height none`     |
+|   308 |        208 | `mismatch height add`      |
+|   270 |         14 | `mismatch left none`       |
+|   251 |        132 | `mismatch width add`       |
+|   243 |         35 | `mismatch width move`      |
+|   224 |         25 | `mismatch left add`        |
+|   209 |         91 | `mismatch width remeasure` |
+|   196 |        140 | `mismatch top add`         |
+|   186 |        370 | `mismatch top none`        |
 
 Non-finite clusters:
 
-| Seeds | First seed | Cluster |
-| ---: | ---: | --- |
-| 279 | 3 | `nonfinite both left add` |
-| 122 | 24 | `nonfinite both top add` |
-| 72 | 36 | `nonfinite both left move` |
-| 27 | 148 | `nonfinite live-only width add` |
-| 20 | 54 | `nonfinite both left remeasure` |
-| 19 | 926 | `nonfinite both left restyle:Display` |
-| 19 | 5 | `nonfinite both top move` |
-| 14 | 391 | `nonfinite both left none` |
-| 13 | 2142 | `nonfinite both height add` |
-| 12 | 560 | `nonfinite both left restyle:FlexWrap` |
-
+| Seeds | First seed | Cluster                                |
+| ----: | ---------: | -------------------------------------- |
+|   279 |          3 | `nonfinite both left add`              |
+|   122 |         24 | `nonfinite both top add`               |
+|    72 |         36 | `nonfinite both left move`             |
+|    27 |        148 | `nonfinite live-only width add`        |
+|    20 |         54 | `nonfinite both left remeasure`        |
+|    19 |        926 | `nonfinite both left restyle:Display`  |
+|    19 |          5 | `nonfinite both top move`              |
+|    14 |        391 | `nonfinite both left none`             |
+|    13 |       2142 | `nonfinite both height add`            |
+|    12 |        560 | `nonfinite both left restyle:FlexWrap` |
 
 ## Determinism
 
 - Same seed, same result: `--twice` over 10000 seeds reports 0 nondeterministic seeds for GCC Release flex, GCC Release grid and Clang Release flex. Clang Release grid was not run with `--twice`.
 - Flex pass: the fingerprint `312a569fe05c2df0` is identical across GCC Release, Clang Release, GCC Debug and Clang ASan+UBSan (isolated). v3.2.2's flex fingerprint `20ec5d7093924328` is identical across GCC Release and Clang ASan+UBSan.
-- Grid pass: not identical across compilers. GCC (Debug and Release) gives `716e008103ea6300`; Clang (Debug, Release and ASan+UBSan) gives `b43b89e6a9782b80`. Mismatch and non-finite counts differ too (14913/3748 vs 14929/3744 mismatch steps/seeds).
+- Grid pass, before the draw-order fix: not identical across compilers. GCC (Debug and Release) gave `716e008103ea6300`; Clang (Debug, Release and ASan+UBSan) gave `b43b89e6a9782b80`. Mismatch and non-finite counts differed too (14913/3748 vs 14929/3744 mismatch steps/seeds). The grid tables in this file are from before the fix.
+- Grid pass, after the fix (commit `a3039e06`): identical across GCC and Clang, Debug and Release, with fingerprint `b43b89e6a9782b80`. Its counts are the gate's baseline in `grid-baseline.txt`.
 
 Where the grid difference comes from (what was checked):
 
-- Bisection on prefix fingerprints puts the first diverging seed at **5**. `--trace-seed 5` (every compared field at every layout) shows the first differing field at step 3, node 0 (the root) width: `40` under GCC and `57.9047623` under Clang. Within each compiler, live and fresh agree on that field, so this is not a history effect. The two Yoga builds still disagree: the fingerprints differ, and so do the mismatch counts (14913 vs 14929 steps), so Yoga gives different grid results for the same input across compilers.
-- The oracle is not the source: a Clang-compiled oracle linked to GCC-compiled Yoga gives `716e…`, and a GCC-compiled oracle linked to Clang-compiled Yoga gives `b43b…`. The Yoga library decides.
+- Bisection on prefix fingerprints puts the first diverging seed at **5**. `--trace-seed 5` (every compared field at every layout) shows the first differing field at step 3, node 0 (the root) width: `40` under GCC and `57.9047623` under Clang. Within each compiler, live and fresh agree on that field, so this is not a history effect. The two runs still disagree: the fingerprints differ, and so do the mismatch counts (14913 vs 14929 steps). The inputs differ too, which the root cause below explains.
+- The oracle is the source, not Yoga (root cause below). A Clang-compiled oracle linked to GCC-compiled Yoga gives `b43b…`, and a GCC-compiled oracle linked to Clang-compiled Yoga gives `716e…`: the fingerprint follows the oracle's scenario generator, not the Yoga build. This corrects the earlier reading that the Yoga library decides.
 - Not optimization level: Clang `-O0` equals Clang `-O3`, and GCC Debug equals GCC Release.
 - Not uninitialized stack: Clang's Yoga built with `-ftrivial-auto-var-init=zero` and with `=pattern` keeps `b43b…`.
 - Not uninitialized heap: `MALLOC_PERTURB_` set to 85, 170 and 255 leaves both fingerprints unchanged.
 - Not caught by sanitizers on seed 5: the Clang build with ASan, UBSan and `float-cast-overflow`/`float-divide-by-zero` reports nothing.
-- Not localized yet: the grid path inside Yoga that differs. A function-level trace inside `yoga/algorithm/grid` is the next step.
+- Yoga itself is not the source: with the oracle fixed as below, GCC and Clang Yoga give the same grid fingerprint in Debug and Release, and the flex fingerprint is unchanged.
 
-A compiler-dependent result inside Yoga's grid code is a real determinism finding. This oracle does not decide which compiler's result is right.
+Root cause: `gridTrack()` in `src/Properties.cpp` passes two `random.between()` draws as sibling arguments of `Value::ofTrack(4, …)`. The order of evaluation of function arguments is unspecified in C++ (`[expr.call]`). GCC evaluates them right to left and Clang left to right. Both orders consume the same two draws, so the random stream stays in step, but the minmax track's `minimum` and `number` get each other's value. On seed 5 the GCC scenario has `minmax(11, 3)` and the Clang scenario has `minmax(29, 2)`; both Yoga builds then lay out different inputs. A scratch program shows the order: `f(draw(), draw())` prints `minimum` first under GCC and `number` first under Clang, at `-O0` and `-O2`.
+
+Fix: each draw goes into its own `const auto` local, in order, before the `return`. The fixed order is the one Clang uses, so the grid fingerprint is the Clang value, `b43b89e6a9782b80`, for GCC and Clang, Debug and Release. The flex fingerprint is `312a569fe05c2df0`. No other draw site has two draws in one expression: `resizeTracks(…, random.below(n), …, random)` draws once and passes the generator on, and the braced `LeafParams{.width = …, .height = …}` is sequenced by the standard.
+
+A compiler-dependent scenario is still a determinism finding for the oracle: its output must not depend on the compiler.
 
 ## v3.2.2
 
@@ -171,7 +175,7 @@ A note on the first cluster. Seed 90 (flex, `mismatch height add`, 245 seeds) re
 
 - Grid readback: track counts and track values have no readback in the model check (`hasReadback` is false for them). Yoga reads an auto or span grid line as 0, so the readback cannot tell them apart; both are compared as auto.
 - v3.2.2 gap is not read back, and its grid pass is not applicable.
-- Grid cross-compiler divergence: located to the Yoga library, not to a line. Open.
+- Grid cross-compiler divergence: root cause was the oracle's unsequenced draws in `gridTrack()` (see above), fixed in `src/Properties.cpp`.
 - Clusters are keyed by output field and operation, which is what the runner can measure. They do not name a root cause; the repros do. Many clusters are small.
 - Shrinking is greedy and per scenario. It stops at a local minimum, not necessarily the smallest scenario.
 
@@ -182,6 +186,7 @@ A note on the first cluster. Seed 90 (flex, `mismatch height add`, 245 seeds) re
 Ten v3.2.2 non-finite repros pass when compiled alone: `v322-rel-flex-347` (height add, 13 seeds), `-350` (height move), `-354` (height restyle:MinHeight), `-357` (width add), `-370` (height none), `-377` (width move), `-380` (height remeasure), `-381` (height remove), `-382` (height restyle:FlexWrap), `-386` (width none). Their file names are in the generated repros directory, in the order of the cluster list.
 
 What is known, all for the cluster `nonfinite both height add` (first seed 2142):
+
 - The engine's NaN is real: `--detail-seed 2142` on v3.2.2 shows it at step 25 in node 2 height, in both trees. Isolated minimization of seed 2142 (`--seeds 1 --first 2142 --clusters 50`) gives the same minimal body as the saved repro, apart from the seed count and test name.
 - It is not heap content: the NaN is unchanged with `MALLOC_PERTURB_` unset, 0, 85, 170 and 255.
 - It is not optimization: the repro passes at -O0, -O1, -O2 and -O3.
