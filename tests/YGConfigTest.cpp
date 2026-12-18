@@ -330,3 +330,19 @@ TEST(YogaTest, config_errata_bitmask_add_remove_operations) {
 
   YGConfigFree(config);
 }
+
+TEST(YogaTest, errata_complement_is_a_valid_errata) {
+  constexpr YGErrata allButClassic = ~YGErrataClassic;
+
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataAll & allButClassic);
+  ASSERT_EQ(YGConfigGetErrata(config), YGErrataStretchFlexBasis);
+
+  YGConfigSetErrata(
+      config, YGErrataAll & ~YGErrataFlexFactorSumBelowOneIgnored);
+  ASSERT_EQ(
+      YGConfigGetErrata(config) & YGErrataFlexFactorSumBelowOneIgnored,
+      YGErrataNone);
+
+  YGConfigFree(config);
+}

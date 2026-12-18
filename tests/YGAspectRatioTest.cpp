@@ -833,6 +833,7 @@ TEST(YogaTest, aspect_ratio_should_prefer_explicit_height) {
   ASSERT_EQ(100, YGNodeLayoutGetHeight(root_child0_child0));
 
   YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, aspect_ratio_should_prefer_explicit_width) {
@@ -864,6 +865,7 @@ TEST(YogaTest, aspect_ratio_should_prefer_explicit_width) {
   ASSERT_EQ(200, YGNodeLayoutGetHeight(root_child0_child0));
 
   YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, aspect_ratio_should_prefer_flexed_dimension) {
@@ -895,6 +897,7 @@ TEST(YogaTest, aspect_ratio_should_prefer_flexed_dimension) {
   ASSERT_EQ(50, YGNodeLayoutGetHeight(root_child0_child0));
 
   YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, content_box_ratio_follows_item_config) {

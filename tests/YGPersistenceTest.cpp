@@ -295,4 +295,7 @@ TEST(YogaTest, mixed_shared_and_owned_children) {
   ASSERT_EQ(YGNodeGetOwner(secondChild), root1);
   ASSERT_NE(YGNodeGetChild(secondChild, 0), YGNodeGetChild(root0_child0, 0));
   ASSERT_EQ(YGNodeGetOwner(YGNodeGetChild(secondChild, 0)), secondChild);
+
+  YGNodeFreeRecursive(root1);
+  YGNodeFreeRecursive(root0);
 }

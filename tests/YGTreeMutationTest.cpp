@@ -55,6 +55,8 @@ TEST(YogaTest, set_children_to_empty_removes_old_children) {
   ASSERT_EQ(owners, expectedOwners);
 
   YGNodeFreeRecursive(root);
+  YGNodeFree(root_child0);
+  YGNodeFree(root_child1);
 }
 
 TEST(YogaTest, set_children_replaces_non_common_children) {

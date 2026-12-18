@@ -90,7 +90,8 @@ TEST(YogaTest, content_sized_root_resolves_width_and_height_bounds) {
 
       EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root));
       EXPECT_FLOAT_EQ(
-          widthErrata == YGErrataNone ? 50 : 100, YGNodeLayoutGetWidth(capped));
+          widthErrata == YGErrataNone ? 50.0f : 100.0f,
+          YGNodeLayoutGetWidth(capped));
       EXPECT_FLOAT_EQ(heightCase.height, YGNodeLayoutGetHeight(capped));
       EXPECT_FLOAT_EQ(heightCase.height, YGNodeLayoutGetTop(sibling));
     }

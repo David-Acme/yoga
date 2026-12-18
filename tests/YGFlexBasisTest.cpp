@@ -318,7 +318,7 @@ TEST(YogaTest, row_contributions_use_config_after_child_cloning) {
     YGNodeInsertChild(row, item, 0);
 
     YGNodeRef clone = YGNodeClone(row);
-    const float expectedWidth = initiallyEnabled ? 0 : 60;
+    const float expectedWidth = initiallyEnabled ? 0.0f : 60.0f;
     for (int pass = 0; pass < 2; pass++) {
       YGNodeCalculateLayout(clone, YGUndefined, YGUndefined, YGDirectionLTR);
       EXPECT_FLOAT_EQ(expectedWidth, YGNodeLayoutGetWidth(clone));
