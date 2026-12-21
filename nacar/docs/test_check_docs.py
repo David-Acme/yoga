@@ -36,12 +36,14 @@ class CheckDocsTest(unittest.TestCase):
 
             home = "/" + "home/someone/file"
             write(root, "nacar/docs/decisions/0002-b.md", "# 0002\n")
+            write(root, "nacar/docs/decisions/draft-c.md", "# Draft\n")
             write(root, "nacar/notes.md", "[x](gone.md) [y](docs/page.md#no)\n")
             write(root, "nacar/docs/local.md", f"see `{home}`\n")
             self.assertEqual(
                 check_docs.check(root),
                 [
                     "nacar/docs/decisions/0002-b.md: not in the decision index",
+                    "nacar/docs/decisions/draft-c.md: not in the decision index",
                     "nacar/docs/local.md:1: local path or session link",
                     "nacar/notes.md:1: broken link gone.md",
                     "nacar/notes.md:1: missing anchor docs/page.md#no",
