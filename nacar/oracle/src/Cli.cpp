@@ -75,6 +75,7 @@ struct SeedSummary {
   double maxDelta = 0.0;
   std::uint32_t mismatchVisibleSteps = 0;
   std::uint32_t nonFiniteVisibleSteps = 0;
+  std::uint32_t dirtySteps = 0;
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -109,6 +110,7 @@ SeedSummary summarize(
   summary.stepsRun = static_cast<std::uint32_t>(report.stepsRun);
   summary.mismatchSteps = static_cast<std::uint32_t>(report.mismatchSteps());
   summary.nonFiniteSteps = static_cast<std::uint32_t>(report.nonFiniteSteps());
+  summary.dirtySteps = static_cast<std::uint32_t>(report.dirtySteps);
   for (const auto& failure : report.failures) {
     summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
     if (failure.mismatch && failure.visible) {
@@ -417,6 +419,7 @@ int main(int argc, char** argv) {
   std::uint64_t mismatchSteps = 0;
   std::uint64_t mismatchSeeds = 0;
   std::uint64_t nonFiniteSteps = 0;
+  std::uint64_t dirtySteps = 0;
   std::uint64_t nonFiniteSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
@@ -450,7 +453,8 @@ int main(int argc, char** argv) {
                 << summary.nonFiniteSteps << " visible_mismatch_steps "
                 << summary.mismatchVisibleSteps << " visible_nonfinite_steps "
                 << summary.nonFiniteVisibleSteps << " first_key "
-                << summary.mismatchKey.data() << "\n";
+                << summary.mismatchKey.data() << " dirty_steps "
+                << summary.dirtySteps << "\n";
     }
     if (!ok) {
       crashSeeds += 1;
@@ -462,6 +466,7 @@ int main(int argc, char** argv) {
     stepsRun += summary.stepsRun;
     mismatchSteps += summary.mismatchSteps;
     nonFiniteSteps += summary.nonFiniteSteps;
+    dirtySteps += summary.dirtySteps;
     if (summary.mismatchSteps != 0) {
       mismatchSeeds += 1;
       const bool visible = summary.mismatchVisibleSteps != 0;
@@ -517,6 +522,7 @@ int main(int argc, char** argv) {
             << "\n"
             << "nonfinite_steps " << nonFiniteSteps << " seeds "
             << nonFiniteSeeds << "\n"
+            << "dirty_steps " << dirtySteps << "\n"
             << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"
