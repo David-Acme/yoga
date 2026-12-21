@@ -183,3 +183,42 @@ TEST(YogaTest, layout_margin_matches_fresh_after_measure_at_other_owner_width) {
   YGNodeFreeRecursive(root);
   YGNodeFreeRecursive(freshRoot);
 }
+
+static void _stylePaddedMeasuredChild(YGNodeRef child) {
+  YGNodeSetMeasureFunc(child, _measureTextLeaf);
+  YGNodeStyleSetAspectRatio(child, 2);
+  YGNodeStyleSetMinWidth(child, 17);
+  YGNodeStyleSetPaddingPercent(child, YGEdgeBottom, 47);
+}
+
+TEST(YogaTest, layout_padding_matches_fresh_after_measure_at_other_owner_width) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 25);
+  YGNodeStyleSetMinWidth(root, 20);
+  YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 99);
+  YGNodeRef child = YGNodeNew();
+  _stylePaddedMeasuredChild(child);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeInsertChild(root, YGNodeNew(), 0);
+  YGNodeCalculateLayout(root, 69, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef freshRoot = YGNodeNew();
+  YGNodeStyleSetWidth(freshRoot, 25);
+  YGNodeStyleSetMinWidth(freshRoot, 20);
+  YGNodeStyleSetPaddingPercent(freshRoot, YGEdgeAll, 99);
+  YGNodeRef freshChild = YGNodeNew();
+  _stylePaddedMeasuredChild(freshChild);
+  YGNodeInsertChild(freshRoot, YGNodeNew(), 0);
+  YGNodeInsertChild(freshRoot, freshChild, 1);
+  YGNodeCalculateLayout(freshRoot, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  ASSERT_FLOAT_EQ(
+      YGNodeLayoutGetPadding(freshChild, YGEdgeBottom),
+      YGNodeLayoutGetPadding(child, YGEdgeBottom));
+
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(freshRoot);
+}
