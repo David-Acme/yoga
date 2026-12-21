@@ -16,6 +16,36 @@
 
 namespace nacar::oracle {
 
+/** Every class of failure the oracle counts. The first two belong to the
+ * flex and grid passes; the rest to the extended pass. */
+enum class FailureKind : std::uint8_t {
+  Mismatch,
+  NonFinite,
+  Dirty,
+  Grid,
+  CloneMismatch,
+  CloneNonFinite,
+  CloneDirty,
+  CloneGrid,
+  CloneOriginalLayout,
+  CloneOriginalDirty
+};
+
+inline constexpr std::size_t FAILURE_KIND_COUNT = 10;
+
+/** Name of a kind as the runner and the baseline print it. */
+const char* failureKindName(FailureKind kind);
+
+/** One failing step of the extended pass. A step has at most one finding per
+ * kind: the first one in the order the checks run. */
+struct Finding {
+  std::size_t step = 0;
+  FailureKind kind = FailureKind::Mismatch;
+  std::string label;
+  std::string key;
+  std::string detail;
+};
+
 struct StepFailure {
   std::size_t step = 0;
   std::string label;
@@ -49,6 +79,10 @@ struct Report {
   /** First failing step of each class, or nullptr. */
   const StepFailure* firstMismatch() const;
   const StepFailure* firstNonFinite() const;
+  /** Extended pass: failing steps of `kind`, and the first finding of it. */
+  std::size_t findingSteps(FailureKind kind) const;
+  const Finding* firstFinding(FailureKind kind) const;
+  std::vector<Finding> findings;
 };
 
 struct RunOptions {

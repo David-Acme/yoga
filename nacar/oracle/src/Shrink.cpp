@@ -149,6 +149,12 @@ bool simplifyHeader(
 } // namespace
 
 std::string firstKey(const Report& report, FailureKind kind) {
+  if (const auto* finding = report.firstFinding(kind)) {
+    return finding->key;
+  }
+  if (kind != FailureKind::Mismatch && kind != FailureKind::NonFinite) {
+    return {};
+  }
   const auto* failure = kind == FailureKind::Mismatch ? report.firstMismatch()
                                                       : report.firstNonFinite();
   if (failure == nullptr) {
@@ -169,6 +175,8 @@ Scenario shrink(
                                                       : report.firstNonFinite();
   if (failure != nullptr) {
     best.steps.resize(failure->step + 1);
+  } else if (const auto* finding = report.firstFinding(kind)) {
+    best.steps.resize(finding->step + 1);
   }
   bool changed = true;
   while (changed) {

@@ -12,8 +12,10 @@ license is unchanged: MIT, see [LICENSE](LICENSE).
 - `nacar` is the default branch and nacar's line. It starts at upstream
   `b38f9324` (2026-12-10). Upstream `main` is merged into it regularly, with a
   merge commit, after the oracles below pass on the merge result.
+- `integrate` collects finished work before it reaches `nacar`.
 - Releases that nacar consumes are signed tags `nacar-v<upstream base>-<n>` on
-  `nacar`. nacar's Conan recipe pins the tag's source archive by SHA-256.
+  `nacar`. nacar's Conan recipe pins the tag's source archive by SHA-256. No
+  tag has been made yet, so nacar still builds upstream 3.2.0.
 
 ## Goals
 
@@ -42,6 +44,7 @@ license is unchanged: MIT, see [LICENSE](LICENSE).
   upstream suite, the differential fuzzer and the determinism checks green.
 - Performance changes report before and after instruction counts from the
   benchmark captures.
+- A change updates the documentation it makes wrong, in the same commit.
 - Code follows upstream style: `.clang-format`, `.clang-tidy` and the file
   layout. Upstream files keep their copyright headers. New files carry an MIT
   header naming nacar's contributors.
@@ -57,7 +60,9 @@ Upstream requires the Meta CLA and a DCO `Signed-off-by` trailer. Commits here
 do not carry `Signed-off-by`. Sending a change upstream is the repository
 owner's decision, case by case.
 
-## Triage and plans
+## Documentation
 
-The triage of upstream issues and pull requests lives in `nacar/triage.md`.
-Oracle and benchmark tools live under `nacar/`.
+Start at the [documentation index](nacar/docs/README.md): decisions, how things
+work today, guides, dated studies and the work ahead. The
+[changelog](nacar/CHANGELOG.md) says what changes for users of the engine. The
+fork's tools live under `nacar/`.

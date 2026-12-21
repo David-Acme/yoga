@@ -1,9 +1,36 @@
 # Changelog
 
-## Unreleased
+What changes for people who use the engine. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are
+`YYYY-MM-DD`. No release has been tagged yet. The detail of each entry is in
+[changes from upstream](docs/changes-from-upstream.md), which compares with
+upstream `b38f9324`.
 
-- `width`, `height` and `flex-basis` honour `max-content`
+## [Unreleased]
+
+### Added
+
+- Tools to check the engine: a history-independence test, a cross-platform
+  determinism hash, an instruction benchmark and allocation tests. They are off
+  by default and add nothing to the library.
+- `width`, `height` and `flex-basis` honour
+  [`max-content`](docs/reference/max-content.md)
   ([react/yoga#2228](https://github.com/react/yoga/pull/2228)).
+
+### Changed
+
+- In C++, the public C enums have the type `int`. The binary interface is the
+  same.
+- An out-of-range child or grid track index is a fatal error
+  ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
+  [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
+
+### Fixed
+
+- A node changed under a `display: none` parent is laid out again when it is
+  shown, and a child inserted there no longer gets a NaN size.
+- Taking the complement of an errata flag is no longer undefined behaviour in
+  C++.
 - Without the `ContentSizedPercentWidthUnresolved` erratum, percentage flex
   bases follow the current size of the container
   ([react/yoga#2188](https://github.com/react/yoga/pull/2188)).
@@ -13,6 +40,8 @@
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
-- An out-of-range child or grid track index is a fatal error
-  ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
-  [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
+
+### Performance
+
+- A relayout no longer allocates for flex lines of up to 16 items.
+- Flex layout runs fewer instructions. The library is a few kilobytes larger.
