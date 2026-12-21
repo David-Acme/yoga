@@ -711,50 +711,48 @@ deallocations. CI also shows 16-byte extra blocks in two other failures: 352 - 1
 flat relayout test, 14 vs 2). Those figures come from the CI byte and allocation
 counts. The iterator probe was run only on the first test.
 
-Not resolved: `YGLifecycleLeakTest.grid_track_lists_and_areas_are_released`
-reports 6 net live allocations under MSVC Debug. Iterator constructions and
-assignments balance. The grid path has no function-local static containers.
-Grid style containers (`SmallValueBuffer`, `GridStyle`, `GridTemplateAreas`)
-are freed with their nodes. The source of the six blocks needs MSVC-side
-instrumentation, and the grid layout files above are the next place to look.
+### The fix
 
-Commits on `memory` (later ones supersede earlier ones):
+The iterator keeps an explicit stack, so a shared display: contents child
+resumes in the node being laid out. `owner_` cannot be used for that: a clone
+shares its children, and their owner is still the original
+(`tests/YGLayoutableChildrenCloneTest.cpp`). The stack is a singly linked list
+of our own (`LayoutableChildren::Iterator::Backtrack`). It is one pointer, as
+libstdc++'s `forward_list` is, and allocates only when a display: contents
+subtree is entered.
 
-- `28710d85`: iterator backtrack list constructed only when a display: contents
-  subtree is entered. Fixes the Debug allocations; regresses instructions 0.2%
-  to 1.6% through changed inlining in `CalculateLayout`.
-- `02501a3c`: `skipContentsNodes` marked `gnu::noinline`. Flat improves; text
-  still regresses.
-- `7aef628c`: no backtrack list. An exhausted display: contents subtree resumes
-  in its owner, found by a search of the owner's children. The iterator holds the
-  root, the current node and the index: no container, no destructor, no copy
-  operations. Costs O(children of the owner) per display: contents exit.
-- `feb7806e`: `gtest_discover_tests(... DISCOVERY_TIMEOUT 120)` for `yogatests`
-  and `nacar_oracle_test`.
+Two inlining decisions are pinned in `CalculateLayout.cpp`, because GCC's growth
+limits shift with the new type. Failing bench rows of 45 at 0.1% against
+1959db36: `justifyMainAxis` without `always_inline`, 18;
+`hasChildWithPercentageOfWidth` without `noinline`, 9; both pinned, 0. Flat full
+layout -1.6%, the largest rise +0.078%. Cachegrind estimated cycles
+(Ir + 10 L1 misses + 90 LL misses) rise by up to 0.81% in 13 nested and text
+rows and fall by up to 1.17% elsewhere.
 
-Gates on `feb7806e` (merged with 1959db36 through `f91e27c0`):
+`GridStyleStorage::defaults()` holds a function-local `static const GridStyle`.
+Its six containers (four track lists, the areas list, the `area` string) each
+hold a proxy under MSVC Debug until the process exits. That matches the six
+blocks of `grid_track_lists_and_areas_are_released`. `YGLifecycleLeakTest` now
+builds the default before it counts. Branch `diag-msvc-grid` prints the live
+count per step and grid phase. Neither has run under MSVC.
 
-- GCC Debug build: 0 warnings. ctest 1732 of 1732 passed.
-- Clang Release ctest: 1720 of 1720 passed.
-- ASan/UBSan ctest: 1720 of 1720 passed.
-- Determinism: `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`.
-- MinGW under Wine: allocation, lifecycle and layoutable-children tests, 48 of
-  48 passed.
+MSVC STL: `basic_string()` calls `_Alloc_proxy` (`stl/inc/xstring`,
+`_Construct_empty`).
 
-Performance, `7aef628c` against integrate 1959db36 (45 scenarios, 2 repeats,
-0.1% margin, `build/scratch-fix/compare3.txt`): 34 fail, 9 improved, no rise in
-allocations. Flat -2.0% to -2.1%. Nested -1.2% to +0.4%. Text +0.4% to +1.0%.
-The `no-change` scenarios rise 972 to 974 instructions. Storage representation
-does not explain the text cost: the variants tried (a `unique_ptr` list at +0.42%
-text, an intrusive frame list at +0.63%, a frame list with a lighter destructor at
-+0.78%, the owner climb at +0.83% to +0.87%) all regress text. Callgrind attributes
-the cost to inlining decisions in `CalculateLayout` (`justifyMainAxis`,
-`computeMarginForAxis`, `resolveLength` and `isCachedForOwnerSize` move between
-inlined and out-of-line). The perf gate is open.
+Gates on `900620a3` (Linux; no MSVC build):
 
-Limits: libstdc++ allocates nothing for an empty `forward_list`, so the Linux
-suite does not exercise this failure. The red evidence is the MSVC CI logs. This
-branch was not built with MSVC locally.
+- GCC Debug and Clang Release with `-Wextra`: 0 warnings, ctest 1736 of 1736 each.
+- Clang ASan/UBSan: ctest without the oracle label, 1724 of 1724.
+- libc++ (zig) and MinGW under Wine: `yogatests`, 1724 of 1724 each.
+- Determinism, GCC and Clang: `c542720f…`; forced Classic `f7168004…`.
+- Oracle, 10000 seeds, 30 steps, flex and grid, `--per-seed`: output identical to
+  1959db36.
+- Bench, 45 scenarios, 2 repeats, 0.1%: 0 failed, 39 improved, no rise in
+  allocations, same layout hashes.
+- Mutants of the stack (empty copy, reversed copy, dropped push, move assignment
+  or destructor without `clear`, move that shares the list): each fails a test or
+  a sanitizer. The delegating copy constructor (frees a partial copy when `new`
+  throws) has no test.
 
 ## Not verified and limits
 
