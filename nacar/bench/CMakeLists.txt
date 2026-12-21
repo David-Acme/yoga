@@ -17,3 +17,6 @@ target_link_libraries(nacar-bench yogacore)
 target_include_directories(nacar-bench
     PRIVATE
     ${NACAR_BENCH_VALGRIND_INCLUDE_DIR})
+
+add_executable(nacar-footprint ${CMAKE_CURRENT_SOURCE_DIR}/Footprint.cpp)
+target_link_libraries(nacar-footprint yogacore)

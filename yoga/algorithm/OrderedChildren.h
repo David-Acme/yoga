@@ -8,6 +8,7 @@
 #pragma once
 
 #include <algorithm>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -33,19 +34,19 @@ class OrderedChildren {
       : children_(node->getChildren()) {
     if (node->hasContentsChildren()) [[unlikely]] {
       const auto layoutChildren = node->getLayoutChildren();
-      copy_.assign(layoutChildren.begin(), layoutChildren.end());
-      children_ = copy_;
+      copy_.emplace(layoutChildren.begin(), layoutChildren.end());
+      children_ = *copy_;
     }
 
     const auto order = [](const yoga::Node* child) {
       return child->style().order();
     };
     if (!std::ranges::is_sorted(children_, {}, order)) [[unlikely]] {
-      if (copy_.empty()) {
-        copy_.assign(children_.begin(), children_.end());
+      if (!copy_) {
+        copy_.emplace(children_.begin(), children_.end());
       }
-      std::ranges::stable_sort(copy_, {}, order);
-      children_ = copy_;
+      std::ranges::stable_sort(*copy_, {}, order);
+      children_ = *copy_;
     }
   }
 
@@ -63,7 +64,9 @@ class OrderedChildren {
 
  private:
   std::span<yoga::Node* const> children_;
-  std::vector<yoga::Node*> copy_;
+  // Engaged only when the children are copied, so a sorted container
+  // constructs no vector at all.
+  std::optional<std::vector<yoga::Node*>> copy_;
 };
 
 } // namespace facebook::yoga
