@@ -288,7 +288,9 @@ TEST(YogaTest, rounding_keeps_a_hidden_subtree_of_an_unscaled_node_zeroed) {
   expectHiddenSubtreeKeptAcrossClone(0.0f);
 }
 
-TEST(YogaTest, rounding_keeps_a_scaled_hidden_child_of_an_unscaled_node_zeroed) {
+TEST(
+    YogaTest,
+    rounding_keeps_a_scaled_hidden_child_of_an_unscaled_node_zeroed) {
   expectHiddenSubtreeKeptAcrossClone(1.0f);
 }
 
@@ -318,7 +320,8 @@ TEST(YogaTest, rounding_gives_a_contents_node_of_an_unscaled_node_no_position) {
   // The child's box is the parent's: its absolute edge is on its own grid.
   EXPECT_FLOAT_EQ(
       YGNodeLayoutGetLeft(parent) + YGNodeLayoutGetLeft(child), 10.0f);
-  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(parent) + YGNodeLayoutGetTop(child), 21.0f);
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetTop(parent) + YGNodeLayoutGetTop(child), 21.0f);
 
   YGNodeFreeRecursive(root);
   YGConfigFree(scaled);

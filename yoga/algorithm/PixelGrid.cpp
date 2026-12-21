@@ -10,7 +10,9 @@
 #include <yoga/algorithm/PixelGrid.h>
 #include <yoga/numeric/Comparison.h>
 
+#include <bit>
 #include <cmath>
+#include <cstdint>
 
 namespace facebook::yoga {
 
@@ -73,9 +75,25 @@ double roundValueToPixelGridDouble(
       : scaledValue / pointScaleFactor;
 }
 
-template <bool withSubtree>
-void roundLayoutResults(
-    yoga::Node* const node,
+// The public layout a node rounds to, and the edges its children round from.
+struct NodeRounding {
+  // Unrounded absolute leading edges.
+  double absoluteLeft;
+  double absoluteTop;
+  // Public absolute leading edges. Children's public positions are relative to
+  // them, so each is the edge that the node's public position implies: an
+  // unscaled node keeps its unrounded edge, a text node its parent's edge plus
+  // its floored position.
+  double publicLeft;
+  double publicTop;
+  float left;
+  float top;
+  float width;
+  float height;
+};
+
+NodeRounding computeNodeRounding(
+    const yoga::Node* const node,
     const double absoluteLeft,
     const double absoluteTop,
     const double roundedAbsoluteLeft,
@@ -98,12 +116,16 @@ void roundLayoutResults(
   const double absoluteNodeRight = absoluteNodeLeft + nodeWidth;
   const double absoluteNodeBottom = absoluteNodeTop + nodeHeight;
 
-  // The public absolute leading edges of this node. Its children's public
-  // relative positions are measured from them, so each must be the edge that
-  // this node's public position implies: an unscaled node keeps its unrounded
-  // edge, a text node its parent's edge plus its floored position.
-  double publicNodeLeft = roundedAbsoluteLeft + nodeLeft;
-  double publicNodeTop = roundedAbsoluteTop + nodeTop;
+  // An unscaled node keeps the unrounded values that layout wrote.
+  NodeRounding rounding{
+      .absoluteLeft = absoluteNodeLeft,
+      .absoluteTop = absoluteNodeTop,
+      .publicLeft = roundedAbsoluteLeft + nodeLeft,
+      .publicTop = roundedAbsoluteTop + nodeTop,
+      .left = node->getLayout().position(PhysicalEdge::Left),
+      .top = node->getLayout().position(PhysicalEdge::Top),
+      .width = node->getLayout().dimension(Dimension::Width),
+      .height = node->getLayout().dimension(Dimension::Height)};
 
   // A display: contents node has no box to round, so it passes its parent's
   // public edge on to its children.
@@ -117,14 +139,12 @@ void roundLayoutResults(
     if (textRounding) {
       // A text node keeps its floored relative position, which stays put across
       // relayouts.
-      const auto roundedTextLeft = static_cast<float>(
+      rounding.left = static_cast<float>(
           roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true));
-      const auto roundedTextTop = static_cast<float>(
+      rounding.top = static_cast<float>(
           roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true));
-      node->getLayout().setRoundedPosition(roundedTextLeft, PhysicalEdge::Left);
-      node->getLayout().setRoundedPosition(roundedTextTop, PhysicalEdge::Top);
-      publicNodeLeft = roundedAbsoluteLeft + roundedTextLeft;
-      publicNodeTop = roundedAbsoluteTop + roundedTextTop;
+      rounding.publicLeft = roundedAbsoluteLeft + rounding.left;
+      rounding.publicTop = roundedAbsoluteTop + rounding.top;
 
       // We multiply dimension by scale factor and if the result is close to the
       // whole number, we don't have any fraction To verify if the result is
@@ -138,25 +158,21 @@ void roundLayoutResults(
       const bool hasFractionalHeight =
           !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
 
-      node->getLayout().setRoundedDimension(
-          Dimension::Width,
-          !hasFractionalWidth
-              ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
-              : static_cast<float>(
-                    roundValueToPixelGridDouble(
-                        absoluteNodeRight, pointScaleFactor, true, false) -
-                    roundValueToPixelGridDouble(
-                        absoluteNodeLeft, pointScaleFactor, false, true)));
+      rounding.width = !hasFractionalWidth
+          ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
+          : static_cast<float>(
+                roundValueToPixelGridDouble(
+                    absoluteNodeRight, pointScaleFactor, true, false) -
+                roundValueToPixelGridDouble(
+                    absoluteNodeLeft, pointScaleFactor, false, true));
 
-      node->getLayout().setRoundedDimension(
-          Dimension::Height,
-          !hasFractionalHeight
-              ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
-              : static_cast<float>(
-                    roundValueToPixelGridDouble(
-                        absoluteNodeBottom, pointScaleFactor, true, false) -
-                    roundValueToPixelGridDouble(
-                        absoluteNodeTop, pointScaleFactor, false, true)));
+      rounding.height = !hasFractionalHeight
+          ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
+          : static_cast<float>(
+                roundValueToPixelGridDouble(
+                    absoluteNodeBottom, pointScaleFactor, true, false) -
+                roundValueToPixelGridDouble(
+                    absoluteNodeTop, pointScaleFactor, false, true));
     } else {
       // A node's size runs between its rounded absolute edges, and its position
       // is its rounded leading edge relative to its parent's, so a child that
@@ -169,37 +185,97 @@ void roundLayoutResults(
           absoluteNodeRight, pointScaleFactor, false, false);
       const double roundedNodeBottom = roundValueToPixelGridDouble(
           absoluteNodeBottom, pointScaleFactor, false, false);
-      publicNodeLeft = roundedNodeLeft;
-      publicNodeTop = roundedNodeTop;
-
-      node->getLayout().setRoundedPosition(
-          static_cast<float>(roundedNodeLeft - roundedAbsoluteLeft),
-          PhysicalEdge::Left);
-      node->getLayout().setRoundedPosition(
-          static_cast<float>(roundedNodeTop - roundedAbsoluteTop),
-          PhysicalEdge::Top);
-      node->getLayout().setRoundedDimension(
-          Dimension::Width,
-          static_cast<float>(roundedNodeRight - roundedNodeLeft));
-      node->getLayout().setRoundedDimension(
-          Dimension::Height,
-          static_cast<float>(roundedNodeBottom - roundedNodeTop));
+      rounding.publicLeft = roundedNodeLeft;
+      rounding.publicTop = roundedNodeTop;
+      rounding.left = static_cast<float>(roundedNodeLeft - roundedAbsoluteLeft);
+      rounding.top = static_cast<float>(roundedNodeTop - roundedAbsoluteTop);
+      rounding.width = static_cast<float>(roundedNodeRight - roundedNodeLeft);
+      rounding.height = static_cast<float>(roundedNodeBottom - roundedNodeTop);
     }
   }
 
+  return rounding;
+}
+
+bool isSameValue(const float a, const float b) {
+  return std::bit_cast<uint32_t>(a) == std::bit_cast<uint32_t>(b);
+}
+
+// Whether rounding would change a public value of the node or of a node below
+// it.
+bool changesRounding(
+    const yoga::Node* const node,
+    const double absoluteLeft,
+    const double absoluteTop,
+    const double roundedAbsoluteLeft,
+    const double roundedAbsoluteTop) {
+  const auto rounding = computeNodeRounding(
+      node, absoluteLeft, absoluteTop, roundedAbsoluteLeft, roundedAbsoluteTop);
+  const auto& layout = node->getLayout();
+  if (!isSameValue(rounding.left, layout.position(PhysicalEdge::Left)) ||
+      !isSameValue(rounding.top, layout.position(PhysicalEdge::Top)) ||
+      !isSameValue(rounding.width, layout.dimension(Dimension::Width)) ||
+      !isSameValue(rounding.height, layout.dimension(Dimension::Height))) {
+    return true;
+  }
+  for (const yoga::Node* child : node->getChildren()) {
+    if (child->style().display() != Display::None &&
+        changesRounding(
+            child,
+            rounding.absoluteLeft,
+            rounding.absoluteTop,
+            rounding.publicLeft,
+            rounding.publicTop)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <bool withSubtree>
+void roundLayoutResults(
+    yoga::Node* const node,
+    const double absoluteLeft,
+    const double absoluteTop,
+    const double roundedAbsoluteLeft,
+    const double roundedAbsoluteTop) {
+  const auto rounding = computeNodeRounding(
+      node, absoluteLeft, absoluteTop, roundedAbsoluteLeft, roundedAbsoluteTop);
+  auto& layout = node->getLayout();
+  layout.setRoundedPosition(rounding.left, PhysicalEdge::Left);
+  layout.setRoundedPosition(rounding.top, PhysicalEdge::Top);
+  layout.setRoundedDimension(Dimension::Width, rounding.width);
+  layout.setRoundedDimension(Dimension::Height, rounding.height);
+
   if constexpr (withSubtree) {
-    for (yoga::Node* child : node->getChildren()) {
+    for (size_t i = 0; i < node->getChildCount(); i++) {
+      yoga::Node* child = node->getChild(i);
       // A display: none subtree is zeroed out and stays so.
-      if (child->getOwner() != node ||
-          child->style().display() == Display::None) {
+      if (child->style().display() == Display::None) {
         continue;
+      }
+      if (child->getOwner() != node) {
+        // The subtree is shared with another tree, which must not change.
+        // Clone it only if its rounding differs here.
+        if (!changesRounding(
+                child,
+                rounding.absoluteLeft,
+                rounding.absoluteTop,
+                rounding.publicLeft,
+                rounding.publicTop)) {
+          continue;
+        }
+        node->cloneChildIfNeeded(i);
+        child = node->getChild(i);
+        child->setHasNewLayout(true);
+        node->setHasNewLayout(true);
       }
       roundLayoutResults<true>(
           child,
-          absoluteNodeLeft,
-          absoluteNodeTop,
-          publicNodeLeft,
-          publicNodeTop);
+          rounding.absoluteLeft,
+          rounding.absoluteTop,
+          rounding.publicLeft,
+          rounding.publicTop);
     }
   }
 }
