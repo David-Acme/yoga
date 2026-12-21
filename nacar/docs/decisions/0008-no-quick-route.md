@@ -1,7 +1,7 @@
 # 0008. The recommended solution, never the quick route
 
 Status: Accepted, 2026-12-16 (owner, as
-[nacar ADR 0031](https://github.com/David-Acme/nacar/blob/main/docs/decisions/0031-recommended-solution-not-the-quick-route.md)).
+[nacar ADR 0031](https://github.com/David-Acme/nacar/blob/wave3/docs/decisions/0031-recommended-solution-not-the-quick-route.md)).
 
 ## Context
 

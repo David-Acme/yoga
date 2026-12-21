@@ -62,4 +62,4 @@ true: review does.
 - [Microsoft: architecture decision record](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record)
 - [MADR](https://adr.github.io/madr/)
 - [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
-- nacar's [decision records](https://github.com/David-Acme/nacar/tree/main/docs/decisions)
+- nacar's [decision records](https://github.com/David-Acme/nacar/tree/wave3/docs/decisions)
