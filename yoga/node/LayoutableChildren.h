@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <forward_list>
+#include <optional>
 #include <utility>
 
 #include <yoga/enums/Display.h>
@@ -60,16 +61,16 @@ class LayoutableChildren {
       if (childIndex_ + 1 >= node_->getChildCount()) {
         // if the current node has no more children, try to backtrack and
         // visit its successor
-        if (backtrack_.empty()) [[likely]] {
+        if (!backtrack_ || backtrack_->empty()) [[likely]] {
           // if there are no nodes to backtrack to, the last node has been
           // visited
           *this = Iterator{};
         } else {
           // pop and restore the latest backtrack entry
-          const auto& back = backtrack_.front();
+          const auto& back = backtrack_->front();
           node_ = back.first;
           childIndex_ = back.second;
-          backtrack_.pop_front();
+          backtrack_->pop_front();
 
           // go to the next node
           next();
@@ -94,7 +95,10 @@ class LayoutableChildren {
         // if it has display: contents set, it shouldn't be returned but its
         // children should in its place push the current node and child index
         // so that the current state can be restored when backtracking
-        backtrack_.push_front({node_, childIndex_});
+        if (!backtrack_) {
+          backtrack_.emplace();
+        }
+        backtrack_->push_front({node_, childIndex_});
         // traverse the child
         node_ = currentNode;
         childIndex_ = 0;
@@ -112,7 +116,10 @@ class LayoutableChildren {
 
     const T* node_{nullptr};
     size_t childIndex_{0};
-    std::forward_list<std::pair<const T*, size_t>> backtrack_;
+    // Engaged only inside a display: contents subtree. A default-constructed
+    // std::forward_list calls the debug STL's proxy allocation on every
+    // iterator, which MSVC _ITERATOR_DEBUG_LEVEL 2 counts as a heap block.
+    std::optional<std::forward_list<std::pair<const T*, size_t>>> backtrack_;
 
     friend LayoutableChildren;
   };
