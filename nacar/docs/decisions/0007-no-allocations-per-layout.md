@@ -26,7 +26,7 @@ not to the node, unless measurements show the node is cheaper.
 
 - **A list kept in each node.** It adds 24 bytes per node and keeps capacity per
   container. Lost to a per-pass buffer
-  ([Phase B plan](../spikes/2026-12-17-memory-baseline.md#phase-b-plan-ranked-item-0-done-the-rest-not-started)).
+  ([Phase B plan](../spikes/2026-12-17-memory-baseline.md)).
 - **One buffer kept per tree.** It would keep 80 KB resident between layouts in
   the flat case. Lost.
 - **Keep one allocation per line.** Lost against the budget.
