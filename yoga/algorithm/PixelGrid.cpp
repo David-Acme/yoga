@@ -268,7 +268,6 @@ void roundLayoutResults(
         node->cloneChildIfNeeded(i);
         child = node->getChild(i);
         child->setHasNewLayout(true);
-        node->setHasNewLayout(true);
       }
       roundLayoutResults<true>(
           child,

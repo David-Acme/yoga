@@ -346,8 +346,8 @@ TEST(YogaTest, rounding_still_rounds_a_contents_root) {
 
 namespace {
 
-// root -> parent (absolute, at parentLeft) -> child -> grandchild, offset 0.4
-// from its place.
+// root -> parent (absolute, at parentLeft) -> child -> middle -> leaf, with the
+// leaf offset 0.4 from its place.
 YGNodeRef buildOffsetChain(YGConfigRef config, float parentLeft) {
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
@@ -359,83 +359,112 @@ YGNodeRef buildOffsetChain(YGConfigRef config, float parentLeft) {
   YGNodeRef child = YGNodeNewWithConfig(config);
   YGNodeStyleSetWidth(child, 20.0f);
   YGNodeStyleSetHeight(child, 20.0f);
-  YGNodeRef grandchild = YGNodeNewWithConfig(config);
-  YGNodeStyleSetPosition(grandchild, YGEdgeLeft, 0.4f);
-  YGNodeStyleSetWidth(grandchild, 10.0f);
-  YGNodeStyleSetHeight(grandchild, 10.0f);
+  YGNodeRef middle = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(middle, 15.0f);
+  YGNodeStyleSetHeight(middle, 15.0f);
+  YGNodeRef leaf = YGNodeNewWithConfig(config);
+  YGNodeStyleSetPosition(leaf, YGEdgeLeft, 0.4f);
+  YGNodeStyleSetWidth(leaf, 10.0f);
+  YGNodeStyleSetHeight(leaf, 10.0f);
   YGNodeInsertChild(root, parent, 0);
   YGNodeInsertChild(parent, child, 0);
-  YGNodeInsertChild(child, grandchild, 0);
+  YGNodeInsertChild(child, middle, 0);
+  YGNodeInsertChild(middle, leaf, 0);
   YGNodeCalculateLayout(root, 200.0f, 200.0f, YGDirectionLTR);
   return root;
 }
 
-struct MovedClone {
-  YGConfigRef config = YGConfigNew();
-  YGNodeRef root;
-  YGNodeRef parent;
-  YGNodeRef child;
-  YGNodeRef grandchild;
-  YGNodeRef nextRoot;
-  YGNodeRef nextParent;
-
-  explicit MovedClone(float nextLeft) {
-    YGConfigSetCloneNodeFunc(config, recordClone);
-    root = buildOffsetChain(config, 10.0f);
-    parent = YGNodeGetChild(root, 0);
-    child = YGNodeGetChild(parent, 0);
-    grandchild = YGNodeGetChild(child, 0);
-    nextRoot = YGNodeClone(root);
-    nextParent = YGNodeClone(parent);
-    YGNodeSwapChild(nextRoot, nextParent, 0);
-    YGNodeStyleSetPosition(nextParent, YGEdgeLeft, nextLeft);
-    clonedNodes.clear();
-    YGNodeCalculateLayout(nextRoot, 200.0f, 200.0f, YGDirectionLTR);
+YGNodeRef descendant(YGNodeRef node, int depth) {
+  for (int i = 0; i < depth; i++) {
+    node = YGNodeGetChild(node, 0);
   }
+  return node;
+}
 
-  ~MovedClone() {
-    YGNodeRef nextChild = YGNodeGetChild(nextParent, 0);
-    YGNodeRef nextGrandchild = YGNodeGetChild(nextChild, 0);
-    if (nextGrandchild != grandchild) {
-      YGNodeFree(nextGrandchild);
-    }
-    YGNodeFree(nextChild);
-    YGNodeFree(nextParent);
-    YGNodeFree(nextRoot);
-    YGNodeFree(grandchild);
-    YGNodeFree(child);
-    YGNodeFree(parent);
-    YGNodeFree(root);
-    YGConfigFree(config);
+// Clones the root and its absolute child and lays the clone out with that child
+// at nextLeft. The nodes below stay shared unless a pass clones them.
+YGNodeRef moveParentInClone(YGNodeRef root, float nextLeft) {
+  YGNodeRef nextRoot = YGNodeClone(root);
+  YGNodeRef nextParent = YGNodeClone(YGNodeGetChild(root, 0));
+  YGNodeSwapChild(nextRoot, nextParent, 0);
+  YGNodeStyleSetPosition(nextParent, YGEdgeLeft, nextLeft);
+  clonedNodes.clear();
+  YGNodeCalculateLayout(nextRoot, 200.0f, 200.0f, YGDirectionLTR);
+  return nextRoot;
+}
+
+// Frees the nodes of the clone that are not shared with the original.
+void freeClone(YGNodeRef clone, YGNodeRef original) {
+  if (clone == original) {
+    return;
   }
-};
+  for (size_t i = 0; i < YGNodeGetChildCount(clone); i++) {
+    freeClone(YGNodeGetChild(clone, i), YGNodeGetChild(original, i));
+  }
+  YGNodeFree(clone);
+}
 
 } // namespace
 
 TEST(YogaTest, rounding_clones_a_shared_node_that_a_moved_ancestor_shifts) {
-  MovedClone moved(10.3f);
-  YGNodeRef nextChild = YGNodeGetChild(moved.nextParent, 0);
-  YGNodeRef nextGrandchild = YGNodeGetChild(nextChild, 0);
-  YGNodeRef fresh = buildOffsetChain(moved.config, 10.3f);
-  YGNodeRef freshGrandchild =
-      YGNodeGetChild(YGNodeGetChild(YGNodeGetChild(fresh, 0), 0), 0);
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetCloneNodeFunc(config, recordClone);
+  YGNodeRef root = buildOffsetChain(config, 10.0f);
+  YGNodeRef leaf = descendant(root, 4);
+  YGNodeSetHasNewLayout(leaf, false);
+  YGNodeRef nextRoot = moveParentInClone(root, 10.3f);
+  YGNodeRef fresh = buildOffsetChain(config, 10.3f);
 
+  YGNodeRef nextLeaf = descendant(nextRoot, 4);
   EXPECT_EQ(
-      YGNodeLayoutGetLeft(nextGrandchild),
-      YGNodeLayoutGetLeft(freshGrandchild));
-  EXPECT_NE(nextGrandchild, moved.grandchild);
-  EXPECT_TRUE(YGNodeGetHasNewLayout(nextGrandchild));
-  EXPECT_EQ(YGNodeLayoutGetLeft(moved.grandchild), 0.0f);
+      YGNodeLayoutGetLeft(nextLeaf), YGNodeLayoutGetLeft(descendant(fresh, 4)));
+  EXPECT_NE(nextLeaf, leaf);
+  EXPECT_TRUE(YGNodeGetHasNewLayout(nextLeaf));
+  EXPECT_EQ(YGNodeLayoutGetLeft(leaf), 0.0f);
 
+  freeClone(nextRoot, root);
+  YGNodeFreeRecursive(root);
   YGNodeFreeRecursive(fresh);
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, rounding_keeps_a_shared_node_that_moves_by_whole_pixels) {
-  MovedClone moved(12.0f);
-  YGNodeRef nextChild = YGNodeGetChild(moved.nextParent, 0);
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetCloneNodeFunc(config, recordClone);
+  YGNodeRef root = buildOffsetChain(config, 10.0f);
+  YGNodeRef nextRoot = moveParentInClone(root, 12.0f);
 
-  EXPECT_EQ(YGNodeGetChild(nextChild, 0), moved.grandchild);
-  EXPECT_EQ(clonedNodes, std::vector<YGNodeConstRef>{moved.child});
+  EXPECT_EQ(descendant(nextRoot, 3), descendant(root, 3));
+  EXPECT_EQ(clonedNodes, std::vector<YGNodeConstRef>{descendant(root, 2)});
+
+  freeClone(nextRoot, root);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, rounding_keeps_a_shared_subtree_with_a_hidden_node) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigRef unscaled = YGConfigNew();
+  YGConfigSetPointScaleFactor(unscaled, 0.0f);
+  YGConfigSetCloneNodeFunc(config, recordClone);
+  YGConfigSetCloneNodeFunc(unscaled, recordClone);
+  YGNodeRef root = buildOffsetChain(config, 10.0f);
+  // An unscaled node at a fraction, holding a hidden scaled node.
+  YGNodeRef wrapper = YGNodeNewWithConfig(unscaled);
+  YGNodeStyleSetMargin(wrapper, YGEdgeLeft, 0.3f);
+  YGNodeRef hidden = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(hidden, YGDisplayNone);
+  YGNodeInsertChild(wrapper, hidden, 0);
+  YGNodeInsertChild(descendant(root, 2), wrapper, 1);
+  YGNodeCalculateLayout(root, 200.0f, 200.0f, YGDirectionLTR);
+  YGNodeRef nextRoot = moveParentInClone(root, 12.0f);
+
+  EXPECT_EQ(YGNodeGetChild(descendant(nextRoot, 2), 1), wrapper);
+
+  freeClone(nextRoot, root);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+  YGConfigFree(unscaled);
 }
 
 TEST(YogaTest, rounding_follows_a_node_type_change) {
