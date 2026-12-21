@@ -99,11 +99,14 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
-The grid baseline records the counts after the draw-order fix in
-`nacar/oracle/src/Properties.cpp` (commit `a3039e06`). Under GCC and Clang, in
-Debug and Release, the grid fingerprint is the same, `b43b89e6a9782b80`. The
-mismatch counts are not zero: the grid pass still has history-dependent
-mismatches, and the baseline holds them until a fix lowers them.
+The flex and grid baselines record the counts at `1959db36`, after the
+draw-order fix in `nacar/oracle/src/Properties.cpp` (commit `a3039e06`) and the
+dirty-flag fix under `display: none` (commit `5d9aa7db`). Flex is 14281
+mismatch steps in 3513 seeds, fingerprint `4c0e58ca4ec2560b`; grid is 14887 in
+3729, fingerprint `17ded34ad966fa7a`. Under GCC and Clang, in Debug and Release,
+the fingerprints are the same. The mismatch counts are not zero: both passes
+still have history-dependent mismatches, and the baselines hold them until a
+fix lowers them.
 
 For a longer soak, use the runner, which is not part of the gate:
 
@@ -149,11 +152,25 @@ After every layout the oracle checks, and counts each class separately:
 | `clone-mismatch`, `clone-nonfinite`, `clone-dirty`, `clone-grid` | The same four checks on the clone session's tree.                |
 | `clone-original-layout`, `clone-original-dirty` | The original tree's layout or dirty flags change during a session.              |
 
-The public-position rule (`src/Invariants.h`, `gridCheck`): for a node whose
-own point scale is not 0 and which is not a Text node, the sum of
-`YGNodeLayoutGetLeft` (and of `Top`) along its ancestor chain, times the node's
-own scale, must lie within 1e-3 of an integer. Its failures are reported as
-written; the rule is not relaxed to hide them.
+The public-position rule (`src/Invariants.h`, `gridCheck`) checks each node
+against its own config's point scale `s`. Let `P` be the node's public absolute
+edge, the sum of its public relative positions (`YGNodeLayoutGetLeft` or `Top`)
+from the root, and `A` its unrounded absolute edge. `A` comes from an unrounded
+reference tree: a fresh tree of the same final state with every config at point
+scale 0. The rule is, by the node's own kind:
+
+- Scale 0: `P` equals the parent's `P` plus the unrounded relative position.
+- Text, `s` not 0: `P` equals the parent's `P` plus the unrounded relative
+  position floored to the grid of `s`.
+- Any other node, `s` not 0: `P` equals `A` rounded to the grid of `s`, and the
+  public right (bottom) edge `P` plus the public size equals the unrounded right
+  (bottom) edge rounded to that grid.
+
+Rounding is `floor(x * s + 0.5) / s`, half up as Yoga rounds. Tolerance is
+1e-3 points. Failures are reported as written; the rule is not relaxed to hide
+them. This is the semantics that rounding-final implements (commit `2e28bee5`,
+branch `rounding`). That fix is not merged, so on `1959db36` the grid class
+stays high, and it is a ratchet until the fix merges.
 
 A node removed from the tree but not freed is neither compared nor required to
 be clean. Yoga lays out only the root's subtree.
@@ -164,45 +181,40 @@ the class; the failure prints the first seed of that class with a shrunk
 reproduction. The fingerprint is recorded but not gated, since any fix changes
 it.
 
-Base `1d467184`, 10000 seeds, 30 steps, `--no-isolate`:
+Base `1959db36` (integrate with the grid rule above), 10000 seeds, 30 steps,
+`--no-isolate`. These are the `extended-baseline.txt` values:
 
 | Class                    | Steps  | Seeds |
 | ------------------------ | ------ | ----- |
-| `mismatch`               | 7263   | 2154  |
-| `nonfinite`              | 16     | 7     |
-| `dirty`                  | 6947   | 1026  |
-| `grid`                   | 35626  | 4392  |
-| `clone-mismatch`         | 910    | 580   |
-| `clone-nonfinite`        | 4      | 3     |
-| `clone-dirty`            | 843    | 388   |
-| `clone-grid`             | 4490   | 2023  |
+| `mismatch`               | 7256   | 2150  |
+| `nonfinite`              | 14     | 5     |
+| `dirty`                  | 0      | 0     |
+| `grid`                   | 48916  | 6008  |
+| `clone-mismatch`         | 909    | 579   |
+| `clone-nonfinite`        | 3      | 2     |
+| `clone-dirty`            | 0      | 0     |
+| `clone-grid`             | 6181   | 2849  |
 | `clone-original-layout`  | 0      | 0     |
 | `clone-original-dirty`   | 0      | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `a591cf2949adfe95`.
+Fingerprint `b5cfc598d6b6ec4d`.
 
-Two classes need a reading before anyone lowers their baselines:
-
-- `dirty`. Yoga does not lay out a `display: none` subtree.
-  `zeroOutLayoutRecursively` (`yoga/algorithm/CalculateLayout.cpp`) zeroes its
-  layout but leaves the dirty flags alone, so a flex node under such a node stays
-  dirty. The output is unaffected; the subtree is re-visited on later layouts.
-  Checked by hand on one repro (seed 2): the dirty node is a child of a
-  `display: none` node. The other dirty clusters were not traced one by one.
-  Whether such subtrees should be exempt from the rule is open.
-- `grid`. Of 710 listed grid cluster rows, 16 have a node whose scale equals its
-  parent's, 148 have an unrounded (scale 0) parent, and 546 have a non-zero
-  parent with a different scale. A matching parent does not rule out a
-  failure through an ancestor: seed 729 (`grid own=1 parent=1`) reproduces
-  standalone, with a Text node and a scale change on its chain. Whether Yoga's
-  pixel grid is meant to satisfy the rule across mixed-scale ancestors is an
-  open question for the rule's author.
+- `dirty` is 0. After any layout no node in the tree is dirty, including the
+  subtree of a `display: none` node: `1959db36` clears the flags there (commit
+  `5d9aa7db`). The baseline is 0, so any dirty node fails the gate.
+- `grid` was 35626 steps in 4392 seeds before the rule above. The rise to 48916
+  comes from the rule change, not from a change in Yoga's output: the new check
+  compares each node with its own scale and with the unrounded reference, and it
+  also checks scale-0 and Text nodes. The baseline is raised to these counts. It
+  falls only when rounding-final merges.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a
 root with a flex-basis child, then again with a height constraint: the live
-child's height is 0 and the fresh one's is 26. It reproduces in a clean process.
+child's height is 0 and the fresh one's is 26. On `1d467184` it reproduced in a
+clean process; the cluster (142 seeds, first seed 166) is unchanged on
+`1959db36`.
 
 ## Runner
 
