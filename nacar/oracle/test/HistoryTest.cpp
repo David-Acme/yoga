@@ -49,6 +49,7 @@ struct Totals {
   std::uint64_t mismatchSeeds = 0;
   std::uint64_t nonFiniteSteps = 0;
   std::uint64_t nonFiniteSeeds = 0;
+  std::uint64_t dirtySteps = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t firstMismatchSeed = 0;
   std::uint64_t firstNonFiniteSeed = 0;
@@ -66,6 +67,7 @@ Totals sweep(bool grid, std::uint64_t seeds, std::uint64_t steps) {
     }
     totals.mismatchSteps += report.mismatchSteps();
     totals.nonFiniteSteps += report.nonFiniteSteps();
+    totals.dirtySteps += report.dirtySteps;
     if (report.mismatchSteps() != 0) {
       if (totals.mismatchSeeds == 0) {
         totals.firstMismatchSeed = seed;
@@ -188,6 +190,7 @@ void expectBaselinePass(bool grid, const char* path) {
       hexOf(totals.fingerprint),
       baselineText(baseline, "fingerprint"));
   EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
+  EXPECT_EQ(totals.dirtySteps, 0U) << "layout steps left a dirty node";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
         grid,
