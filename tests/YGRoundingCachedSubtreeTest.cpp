@@ -437,3 +437,29 @@ TEST(YogaTest, rounding_keeps_a_shared_node_that_moves_by_whole_pixels) {
   EXPECT_EQ(YGNodeGetChild(nextChild, 0), moved.grandchild);
   EXPECT_EQ(clonedNodes, std::vector<YGNodeConstRef>{moved.child});
 }
+
+TEST(YogaTest, rounding_follows_a_node_type_change) {
+  YGConfigRef config = YGConfigNew();
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 100.0f);
+  YGNodeStyleSetHeight(root, 100.0f);
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMargin(child, YGEdgeLeft, 0.6f);
+  YGNodeStyleSetWidth(child, 10.0f);
+  YGNodeStyleSetHeight(child, 10.0f);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(child), 1.0f);
+
+  // A text node floors its position.
+  YGNodeSetNodeType(child, YGNodeTypeText);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(child), 0.0f);
+
+  YGNodeSetNodeType(child, YGNodeTypeText);
+  EXPECT_FALSE(YGNodeIsDirty(root));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
