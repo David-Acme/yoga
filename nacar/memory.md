@@ -663,6 +663,99 @@ memory. They stay in that plan and are not repeated here.
 Phase B starts after the auditor reviews this report and the upstream-PR branch
 lands.
 
+## MSVC Debug failures (CI logs `audit-shared/ci-logs/ci-156932633380.log`, `ci-156932633415.log`, `ci-dirty-156990778589.log`)
+
+Symptom: on windows-x64 and windows-arm64 Debug, the same 12 tests fail:
+eleven `YGAllocationTest` tests (the first layout, the flat and nested relayouts,
+the text relayouts, and `unsorted_order_copies_the_children_on_every_layout`)
+and `YGLifecycleLeakTest.grid_track_lists_and_areas_are_released`. Release is not
+among the failing tests in these logs.
+
+MSVC STL source (microsoft/STL, `stl/inc/xmemory`, `vector`, `forward_list`):
+
+- `xmemory`: at `_ITERATOR_DEBUG_LEVEL 0`, `_Container_base0::_Alloc_proxy` is
+  empty. At levels 1 and 2, `_Container_base12::_Alloc_proxy` and
+  `_Reload_proxy` allocate a `_Container_proxy` with `allocate(1)`.
+- `vector`: `vector()` and `vector(const _Alloc&)` call `_Alloc_proxy` with no
+  `#if` guard. `vector(count)` builds a `_Container_proxy_ptr` before it checks
+  the count, so it allocates even for zero elements.
+- `forward_list`: `forward_list()` and the copy constructor call `_Alloc_proxy`
+  with no guard. Assignment calls `_Reload_proxy`, which allocates a new proxy
+  and frees the old one. The destructor frees the proxy only under
+  `#if _ITERATOR_DEBUG_LEVEL != 0`.
+
+So at debug level every default-constructed `std::vector` or `std::forward_list`
+costs one heap block, even when empty. Release and libstdc++ charge nothing.
+
+On the non-grid layout path, the only container constructed per call was
+`LayoutableChildren::Iterator`'s `std::forward_list` (display: contents
+backtrack stack), one per iterator. Each `for (auto child :
+node->getLayoutChildren())` loop constructs two iterators and can assign them.
+`OrderedChildren` holds a `std::optional<std::vector>` (`yoga/algorithm/OrderedChildren.h:88`)
+that is engaged only for nodes with display: contents children (line 40) or
+when the children must be reordered (line 62), so an ordinary node constructs
+none. `FlexLine` uses `std::allocator` directly. `Node::children_` is
+constructed with the node, outside the layout-time counts.
+
+The grid files are not covered by that statement. `TrackSizing`,
+`GridLanesLayout`, `AutoPlacement`, `GridLayout` and `AutoRepeat` have about 46
+container-related lines on the grid layout path. Whether any of them construct a
+container on every grid layout call has not been checked. It is the first place
+to look for the grid lifecycle residual below.
+
+Model check (GCC Debug, `first_layout_allocates_nothing`, gdb breakpoints on
+`LayoutableChildren<Node>::Iterator` constructors and `operator=`): 12
+constructions plus 4 assignments = 16. CI reported 16 allocations, balanced by 16
+deallocations. CI also shows 16-byte extra blocks in two other failures: 352 - 176
+= 11 x 16 (the past-inline test, 13 vs 2 allocations) and 240 - 48 = 12 x 16 (the
+flat relayout test, 14 vs 2). Those figures come from the CI byte and allocation
+counts. The iterator probe was run only on the first test.
+
+Not resolved: `YGLifecycleLeakTest.grid_track_lists_and_areas_are_released`
+reports 6 net live allocations under MSVC Debug. Iterator constructions and
+assignments balance. The grid path has no function-local static containers.
+Grid style containers (`SmallValueBuffer`, `GridStyle`, `GridTemplateAreas`)
+are freed with their nodes. The source of the six blocks needs MSVC-side
+instrumentation, and the grid layout files above are the next place to look.
+
+Commits on `memory` (later ones supersede earlier ones):
+
+- `28710d85`: iterator backtrack list constructed only when a display: contents
+  subtree is entered. Fixes the Debug allocations; regresses instructions 0.2%
+  to 1.6% through changed inlining in `CalculateLayout`.
+- `02501a3c`: `skipContentsNodes` marked `gnu::noinline`. Flat improves; text
+  still regresses.
+- `7aef628c`: no backtrack list. An exhausted display: contents subtree resumes
+  in its owner, found by a search of the owner's children. The iterator holds the
+  root, the current node and the index: no container, no destructor, no copy
+  operations. Costs O(children of the owner) per display: contents exit.
+- `feb7806e`: `gtest_discover_tests(... DISCOVERY_TIMEOUT 120)` for `yogatests`
+  and `nacar_oracle_test`.
+
+Gates on `feb7806e` (merged with 1959db36 through `f91e27c0`):
+
+- GCC Debug build: 0 warnings. ctest 1732 of 1732 passed.
+- Clang Release ctest: 1720 of 1720 passed.
+- ASan/UBSan ctest: 1720 of 1720 passed.
+- Determinism: `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`.
+- MinGW under Wine: allocation, lifecycle and layoutable-children tests, 48 of
+  48 passed.
+
+Performance, `7aef628c` against integrate 1959db36 (45 scenarios, 2 repeats,
+0.1% margin, `build/scratch-fix/compare3.txt`): 34 fail, 9 improved, no rise in
+allocations. Flat -2.0% to -2.1%. Nested -1.2% to +0.4%. Text +0.4% to +1.0%.
+The `no-change` scenarios rise 972 to 974 instructions. Storage representation
+does not explain the text cost: the variants tried (a `unique_ptr` list at +0.42%
+text, an intrusive frame list at +0.63%, a frame list with a lighter destructor at
++0.78%, the owner climb at +0.83% to +0.87%) all regress text. Callgrind attributes
+the cost to inlining decisions in `CalculateLayout` (`justifyMainAxis`,
+`computeMarginForAxis`, `resolveLength` and `isCachedForOwnerSize` move between
+inlined and out-of-line). The perf gate is open.
+
+Limits: libstdc++ allocates nothing for an empty `forward_list`, so the Linux
+suite does not exercise this failure. The red evidence is the MSVC CI logs. This
+branch was not built with MSVC locally.
+
 ## Not verified and limits
 
 - MSVC STL was not built or run. The probes are written to hold under MSVC Debug, whose
