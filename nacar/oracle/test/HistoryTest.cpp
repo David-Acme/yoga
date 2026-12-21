@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -209,6 +210,100 @@ void expectBaselinePass(bool grid, const char* path) {
   }
 }
 
+/** Per-class counts of the extended pass, as `nacar_oracle_run --pass extended`
+ * prints them: a seed counts for a class when it has a finding of that class.
+ */
+struct ExtendedTotals {
+  std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> steps{};
+  std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> seeds{};
+  std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> firstSeed{};
+  std::uint64_t assertSeeds = 0;
+};
+
+ExtendedTotals sweepExtended(std::uint64_t seeds, std::uint64_t steps) {
+  ExtendedTotals totals;
+  for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
+    const auto report = nacar::oracle::runScenario(
+        nacar::oracle::generateExtended(seed, steps));
+    if (report.asserted) {
+      totals.assertSeeds += 1;
+    }
+    for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+         ++index) {
+      const auto count = report.findingSteps(static_cast<FailureKind>(index));
+      if (count == 0) {
+        continue;
+      }
+      if (totals.seeds[index] == 0) {
+        totals.firstSeed[index] = seed;
+      }
+      totals.steps[index] += count;
+      totals.seeds[index] += 1;
+    }
+  }
+  return totals;
+}
+
+/** The first finding of `kind` in one extended seed, minimized. */
+std::string extendedReproductionOf(
+    std::uint64_t seed,
+    std::uint64_t steps,
+    FailureKind kind,
+    const std::string& name) {
+  const auto scenario = nacar::oracle::generateExtended(seed, steps);
+  const auto key =
+      nacar::oracle::firstKey(nacar::oracle::runScenario(scenario), kind);
+  return "seed " + std::to_string(seed) + " first " + key + "\n" +
+      nacar::oracle::reproduce(
+             nacar::oracle::shrink(scenario, kind, key), name);
+}
+
+/** Returns whether `actual` stayed at or below the baseline. Only a rise
+ * fails; a fall passes, and the baseline is lowered in the fixing commit. */
+template <typename T>
+bool expectNoRise(
+    const char* path,
+    const std::string& name,
+    T actual,
+    T allowed) {
+  EXPECT_LE(actual, allowed)
+      << name << " rose from " << allowed << " to " << actual
+      << ". A higher count is a regression (baseline: " << path << ").";
+  return actual <= allowed;
+}
+
+/** Gates the extended pass: each class's steps and seeds may only fall. The
+ * fingerprint is recorded for reference but not gated, since any fix changes
+ * it. */
+void expectExtendedBaselinePass(const char* path) {
+  const auto baseline = readBaseline(path);
+  const auto steps = baselineNumber(baseline, "steps");
+  const auto totals = sweepExtended(baselineNumber(baseline, "seeds"), steps);
+  EXPECT_EQ(totals.assertSeeds, 0U) << "extended seeds that threw";
+  for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+       ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    const std::string name = nacar::oracle::failureKindName(kind);
+    bool rose = !expectNoRise<std::uint64_t>(
+        path,
+        name + "_steps",
+        totals.steps[index],
+        baselineNumber(baseline, name + "_steps"));
+    rose |= !expectNoRise<std::uint64_t>(
+        path,
+        name + "_seeds",
+        totals.seeds[index],
+        baselineNumber(baseline, name + "_seeds"));
+    if (rose && totals.seeds[index] != 0) {
+      ADD_FAILURE() << extendedReproductionOf(
+          totals.firstSeed[index],
+          steps,
+          kind,
+          "FirstExtended" + std::to_string(index));
+    }
+  }
+}
+
 } // namespace
 
 TEST(HistoryOracle, DefaultsMatchYoga) {
@@ -266,6 +361,16 @@ TEST(HistoryOracle, GridPass) {
     GTEST_SKIP() << "this Yoga has no grid API";
   }
   expectBaselinePass(true, NACAR_ORACLE_GRID_BASELINE);
+}
+
+/** The CI gate for the extended pass: a ratchet on extended-baseline.txt that
+ * fails only when a class's counts rise. */
+TEST(HistoryOracle, ExtendedPass) {
+  if (!nacar::oracle::HAS_EXTENDED) {
+    GTEST_SKIP() << "this Yoga lacks YGNodeClone, YGNodeSetNodeType or "
+                    "YGConfigSetErrata";
+  }
+  expectExtendedBaselinePass(NACAR_ORACLE_EXTENDED_BASELINE);
 }
 
 YGSize measureLeafOf14By22(
@@ -337,6 +442,13 @@ TEST(HistoryOracle, ScenarioRoundTripsThroughText) {
   EXPECT_EQ(
       scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
   EXPECT_THROW(nacar::oracle::deserialize("9 0 0 0 0"), std::invalid_argument);
+}
+
+TEST(HistoryOracle, ExtendedScenarioRoundTripsThroughText) {
+  const auto scenario = nacar::oracle::generateExtended(3, 12);
+  EXPECT_TRUE(scenario.extended);
+  EXPECT_EQ(
+      scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
 }
 
 TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {

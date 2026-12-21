@@ -1,0 +1,45 @@
+# Errata registry
+
+An erratum is a configuration bit that keeps an old behaviour. The source is the
+`Errata` list in [`enums.py`](../../../enums.py), which generates the enums of
+every language. The policy for new bits is
+[decision 0003](../decisions/0003-errata-policy.md). To add one, follow the
+[guide](../guides/add-an-errata-bit.md).
+
+## Bits on `integrate`
+
+All come from upstream. "Default" means a new configuration has the bit on
+(`yoga/config/Config.h`).
+
+| Bit | Name                                           | Default | With the bit on                                                                            |
+| --- | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| 0   | `StretchFlexBasis`                             | no      | The main-axis flex basis stretches without `flexGrow`                                      |
+| 1   | `AbsolutePositionWithoutInsetsExcludesPadding` | no      | An absolute child without insets starts at the parent's padding edge, not its content edge |
+| 2   | `AbsolutePercentAgainstInnerSize`              | no      | An absolute child resolves percentages against the inner size                              |
+| 3   | `MinSizeUndefinedInsteadOfAuto`                | yes     | No automatic minimum size                                                                  |
+| 4   | `FlexFirstPassUsesRunningTotals`               | yes     | The first flex pass uses totals that shrink as items freeze                                |
+| 5   | `FitContentRowKeepsMaxContentWidth`            | yes     | A content-sized row keeps its max-content width and overflows                              |
+| 6   | `PercentHeightAgainstIndefiniteOwner`          | yes     | A percentage height resolves against an indefinite owner height                            |
+| 7   | `FlexItemPercentMinMaxAgainstContainerOwner`   | yes     | An item's percentage min and max resolve against the container's owner                     |
+| 8   | `FlexFromClampedFlexBasis`                     | yes     | Items flex from the basis clamped by min and max                                           |
+| 9   | `ContentSizedPercentWidthUnresolved`           | yes     | Percentages in a content-sized box stay unresolved                                         |
+| 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                             |
+| 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                        |
+| 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                   |
+
+The exact wording of each bit is the comment in `enums.py`.
+
+## Presets
+
+| Preset    | Value        | Meaning                                |
+| --------- | ------------ | -------------------------------------- |
+| `None`    | 0            | Every bit off                          |
+| `Classic` | `0x7FFFFFFE` | Every bit on except `StretchFlexBasis` |
+| `All`     | `0x7FFFFFFF` | Every bit on                           |
+
+A new bit below 31 is part of `Classic` and `All` without any edit.
+
+## Effect on the cache
+
+Changing a configuration's errata raises its version, which drops the cache of
+its nodes. Moving a node to a configuration with other errata marks it dirty.

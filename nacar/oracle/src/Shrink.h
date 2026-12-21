@@ -15,8 +15,6 @@
 
 namespace nacar::oracle {
 
-enum class FailureKind { Mismatch, NonFinite };
-
 /** Key of the first failing step of `kind`, or empty when none. */
 std::string firstKey(const Report& report, FailureKind kind);
 

@@ -1,5 +1,13 @@
 # History-independence oracle: findings
 
+> **Dated study.** Date: 2026-12-17. Base: the history-independence oracle before its merge (`d217d7e1`), with the draw-order fix (`a3039e06`) noted where it applies. The text is kept as written. Machine details were removed on 2026-12-21.
+>
+> **Still valid:** the method, the root cause of the grid divergence between compilers, the comparison with v3.2.2, and the ten v3.2.2 reproductions that do not reproduce alone.
+>
+> **Overtaken:** the counts. The `display: none` fix (`5d9aa7db`) lowered them. The current counts live in the baseline files in `nacar/oracle/`; see the [oracle README](../../oracle/README.md).
+>
+> `src/...` paths are relative to `nacar/oracle/`.
+
 Scope: Yoga C API only. Each run compares, after every layout of a seeded scenario, the live tree with a fresh tree built from the same final state (bit patterns of left, top, width, height, padding, border, margin). 10000 seeds x 30 steps per pass. Scale factors 1, 1.5, 2, 2.625, 3; RTL and LTR; absolute positioning; gap; aspect ratio; min/max; points, percent and auto; pure measure functions; display none and contents; insert, remove and move.
 
 Method notes: mismatch steps count every failing step; one seed can contribute several failing steps because a stale value can persist. Seeds are counted once, by their first failing key. Cluster seed counts therefore sum to the failing-seed totals.
@@ -19,7 +27,7 @@ Method notes: mismatch steps count every failing step; one seed can contribute s
 | v3.2.2 flex | GCC 16 Release                | 10000 | 300000 |           30639 (6512) |               4563 (718) |      0 |                  0 |     0 |                0 | `20ec5d7093924328` |              0.78 s |
 | v3.2.2 flex | Clang 23 ASan+UBSan, isolated | 10000 | 300000 |           30639 (6512) |               4563 (718) |      0 |                  0 |     0 |                0 | `20ec5d7093924328` |             14.43 s |
 
-v3.2.2 has no grid API, so its grid pass is not applicable (`--grid` exits with an error). Timings are wall times on a shared 16-core machine under load 30-50, so treat them as upper bounds. The ASan runs fork each seed, which accounts for most of their extra time.
+v3.2.2 has no grid API, so its grid pass is not applicable (`--grid` exits with an error). Timings are wall times on a shared, loaded machine, so treat them as upper bounds. The ASan runs fork each seed, which accounts for most of their extra time.
 
 ## Clusters by property and operation
 

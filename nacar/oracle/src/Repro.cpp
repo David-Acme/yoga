@@ -10,9 +10,11 @@
 #include <cmath>
 #include <cstddef>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "nacar/oracle/src/Extended.h"
 #include "nacar/oracle/src/Model.h"
 #include "nacar/oracle/src/Properties.h"
 #include "nacar/oracle/src/Scenario.h"
@@ -85,6 +87,9 @@ std::string freshCheck(const Model& model, const Edit& layout) {
 } // namespace
 
 std::string reproduce(const Scenario& scenario, const std::string& testName) {
+  if (scenario.extended) {
+    return reproduceExtended(scenario, testName);
+  }
   Model model{scenario.scale, scenario.grid, scenario.dropped};
   std::vector<Edit> edits;
   planRoot(model, scenario.rootEntropy, edits);
@@ -155,6 +160,9 @@ std::string reproduce(const Scenario& scenario, const std::string& testName) {
             << (edit.rtl ? "YGDirectionRTL" : "YGDirectionLTR") << ");\n";
         out << checks[index];
         break;
+      default:
+        throw std::logic_error{
+            "an extended-pass edit reached the flex or grid repro"};
     }
   }
 
