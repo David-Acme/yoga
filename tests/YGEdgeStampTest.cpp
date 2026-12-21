@@ -12,6 +12,7 @@
 #include <bit>
 #include <cstdint>
 #include <deque>
+#include <vector>
 
 namespace {
 
@@ -444,5 +445,68 @@ TEST(YogaTest, edge_stamp_logical_edge_direction_flip_matches_fresh) {
   expectSameLayout(live.sibling, fresh.sibling);
   YGNodeFreeRecursive(live.root);
   YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_baseline_callback_reads_padding_in_measure_pass) {
+  const auto root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 200.0F);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  const auto row = YGNodeNew();
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeStyleSetAlignItems(row, YGAlignBaseline);
+  const auto text = YGNodeNew();
+  YGNodeStyleSetPadding(text, YGEdgeTop, 20.0F);
+  YGNodeStyleSetHeight(text, 30.0F);
+  YGNodeStyleSetWidth(text, 10.0F);
+  YGNodeSetBaselineFunc(text, [](YGNodeConstRef node, float, float) {
+    return YGNodeLayoutGetPadding(node, YGEdgeTop) + 5.0F;
+  });
+  const auto box = YGNodeNew();
+  YGNodeStyleSetHeight(box, 30.0F);
+  YGNodeStyleSetWidth(box, 10.0F);
+  YGNodeInsertChild(row, text, 0);
+  YGNodeInsertChild(row, box, 1);
+  YGNodeInsertChild(root, row, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(row), 35.0F);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, edge_stamp_measure_callback_reads_padding_in_every_call) {
+  static std::vector<float> seen;
+  static bool probedMinContent = false;
+  seen.clear();
+  probedMinContent = false;
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 120.0F);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  for (std::size_t i = 0; i < 2; ++i) {
+    const auto text = YGNodeNewWithConfig(config);
+    YGNodeStyleSetPadding(text, YGEdgeTop, 20.0F);
+    YGNodeStyleSetFlexShrink(text, 1.0F);
+    YGNodeSetMeasureFunc(
+        text,
+        [](YGNodeConstRef node,
+           float width,
+           YGMeasureMode widthMode,
+           float,
+           YGMeasureMode) {
+          seen.push_back(YGNodeLayoutGetPadding(node, YGEdgeTop));
+          const bool minContent =
+              widthMode == YGMeasureModeAtMost && width == 0.0F;
+          probedMinContent = probedMinContent || minContent;
+          return YGSize{minContent ? 40.0F : 100.0F, 10.0F};
+        });
+    YGNodeInsertChild(root, text, i);
+  }
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_TRUE(probedMinContent);
+  for (const float padding : seen) {
+    EXPECT_FLOAT_EQ(padding, 20.0F);
+  }
+  YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
