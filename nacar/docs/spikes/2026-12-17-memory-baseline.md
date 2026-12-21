@@ -37,7 +37,7 @@ The tests and tools are:
   costs 3 more allocations.
 - Correction to the perf-plan: its "751 KB transient" is cumulative requested
   bytes over one layout. The peak above the built tree is 320 bytes for nested
-  and text 10 000. See [Corrections](#corrections-to-perf-plannmd).
+  and text 10 000. See [Corrections](#corrections-to-perf-planmd).
 - Leaks and undefined behaviour: the whole suite passes under Clang 23.1 ASan+UBSan
   (libstdc++, `-fno-sanitize-recover=all`, LeakSanitizer on), 1 711 of 1 711 tests and 0
   sanitizer reports. Valgrind memcheck with `--leak-check=full --errors-for-leak-kinds=definite,indirect`
