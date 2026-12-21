@@ -235,5 +235,10 @@ TEST(YogaTest, layoutable_children_iterator_copies_walk_independently) {
   EXPECT_EQ(rest(std::move(copy)), fromC);
   EXPECT_EQ(rest(assigned), fromC);
 
+  // Replacing an iterator that is still inside a subtree releases its way back
+  // up, which the sanitizer job checks
+  assigned = children.end();
+  EXPECT_TRUE(assigned == children.end());
+
   YGNodeFreeRecursive(root);
 }
