@@ -87,6 +87,9 @@ class LayoutableChildren {
       }
     }
 
+#if __has_cpp_attribute(gnu::noinline)
+    [[gnu::noinline]]
+#endif
     void skipContentsNodes() {
       // get the node that would be returned from the iterator
       auto currentNode = node_->getChild(childIndex_);
