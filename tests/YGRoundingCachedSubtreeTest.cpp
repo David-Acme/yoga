@@ -324,3 +324,19 @@ TEST(YogaTest, rounding_gives_a_contents_node_of_an_unscaled_node_no_position) {
   YGConfigFree(scaled);
   YGConfigFree(unscaled);
 }
+
+TEST(YogaTest, rounding_still_rounds_a_contents_root) {
+  YGConfigRef config = YGConfigNew();
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(root, YGDisplayContents);
+  YGNodeStyleSetWidth(root, 10.3f);
+  YGNodeStyleSetHeight(root, 10.3f);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(root), 10.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetHeight(root), 10.0f);
+
+  YGNodeFree(root);
+  YGConfigFree(config);
+}
