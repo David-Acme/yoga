@@ -340,10 +340,12 @@ AllocationCount probeSortedChildren(const Node& container) {
   return countAllocations([&] {
     const auto order = [](const Node* child) { return child->style().order(); };
     const auto& children = container.getChildren();
-    std::vector<Node*> copy;
+    // optional, as in OrderedChildren: a vector object that is never built
+    // costs nothing, even where each vector object allocates a debug proxy.
+    std::optional<std::vector<Node*>> copy;
     if (!std::ranges::is_sorted(children, {}, order) && children.size() > 16) {
-      copy.assign(children.begin(), children.end());
-      std::ranges::stable_sort(copy, {}, order);
+      copy.emplace(children.begin(), children.end());
+      std::ranges::stable_sort(*copy, {}, order);
     }
     keepAlive(&copy);
   });
