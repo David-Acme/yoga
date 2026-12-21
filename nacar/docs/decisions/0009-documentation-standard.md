@@ -1,7 +1,6 @@
 # 0009. Documentation standard
 
-Status: Proposed, 2026-12-21. The owner asked for recommended practice. This
-record waits for the owner or the auditor.
+Status: Accepted, 2026-12-21 (auditor, at the owner's request).
 
 ## Context
 

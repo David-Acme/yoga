@@ -1,7 +1,6 @@
 # 0003. Errata policy
 
-Status: Proposed, 2026-12-21. The history half is in a merged commit. The rest
-waits for the owner or the auditor.
+Status: Accepted, 2026-12-21 (auditor).
 
 ## Context
 
@@ -28,9 +27,13 @@ the default configuration
 ## Options considered
 
 - **Fixes off by default, behind a new default erratum**, as upstream keeps old
-  geometry. Why it lost is not recorded. Reopen: not recorded.
-- **A bit for history fixes too.** Why it lost is not recorded. Reopen: not
-  recorded.
+  geometry. Lost: nacar runs the default configuration and sets no errata, so a
+  fix would never reach it. The default result has to be the correct one. Reopen
+  if the fork must be a drop-in replacement for an application that cannot set
+  `Classic`.
+- **A bit for history fixes too.** Lost: the old result depends on the order of
+  earlier edits, so no application can rely on it, and each bit adds a test on a
+  hot path. Reopen if an application shows that it depends on one such result.
 
 ## Confirmation
 
@@ -38,10 +41,6 @@ the default configuration
 - Each bit has a test of both sides
   ([guide](../guides/add-an-errata-bit.md#5-test-both-sides)). No merged change of
   the fork has added a bit yet.
-
-## Confidence
-
-Low for the spec-fix half: it is not yet stated in any merged commit.
 
 ## Sources
 
