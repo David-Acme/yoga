@@ -57,8 +57,8 @@ cmake --build build/oracle
 ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
 ```
 
-The `oracle` label covers every test in the file. Measured on the development
-machine (load average 30 to 45) with `-j 2`: GCC 16.2 Debug took 142 s wall
+The `oracle` label covers every test in the file. Measured on a loaded
+machine with `-j 2`: GCC 16.2 Debug took 142 s wall
 (FlexPass 119.6 s, GridPass 142.2 s), and Clang 23.1 Debug took 152 s wall
 (FlexPass 121.9 s, GridPass 151.0 s). Each test's timeout is 600 s, almost four
 times the slowest Clang Debug time.
@@ -294,7 +294,8 @@ verified to fail with the same key.
 
 The printed test is a separate artifact. The engine verifies the scenario, not the
 text printed from it. Ten v3.2.2 non-finite repros do not fail when compiled alone;
-see `findings.md`.
+see
+[the findings](../docs/spikes/2026-12-17-oracle-findings.md#repros-that-do-not-reproduce-standalone).
 
 The printed reproduction (`src/Repro.cpp`) is one GoogleTest `TEST`. It holds
 the live edits as Yoga calls, then the fresh tree built from the final model,

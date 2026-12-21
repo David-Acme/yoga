@@ -163,8 +163,8 @@ The cause in the engine was not traced. This is not fixed here. The engine
 decision belongs to a later task. CI pins contraction off so that the decision
 stays visible in one place.
 
-The Clang builds above used libstdc++, because libc++ is not installed on the
-development machine. CI builds Clang on Linux with libc++, as upstream does,
+The Clang builds above used libstdc++, because libc++ was not installed for
+these runs. CI builds Clang on Linux with libc++, as upstream does,
 except the sanitizer job, which links libstdc++ (see `nacar-ci.yml`).
 
 ## Not in the corpus
