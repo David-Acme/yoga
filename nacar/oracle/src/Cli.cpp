@@ -48,6 +48,7 @@ struct Options {
   bool twice = false;
   bool magnitudes = false;
   bool perSeed = false;
+  bool extended = false;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
   bool hasReproSeed = false;
@@ -79,6 +80,9 @@ struct SeedSummary {
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
   std::array<char, KEY_SIZE> modelMessage{};
+  std::array<std::uint32_t, nacar::oracle::FAILURE_KIND_COUNT> kindSteps{};
+  std::array<std::array<char, KEY_SIZE>, nacar::oracle::FAILURE_KIND_COUNT>
+      kindKeys{};
 };
 
 void copyText(std::array<char, KEY_SIZE>& target, const std::string& text) {
@@ -96,6 +100,13 @@ nacar::oracle::RunOptions runOptions(const Options& options) {
       .checkModel = options.checkModel,
       .layoutEveryStep = !options.finalLayoutOnly,
       .magnitudes = options.magnitudes};
+}
+
+nacar::oracle::Scenario scenarioOf(std::uint64_t seed, const Options& options) {
+  if (options.extended) {
+    return nacar::oracle::generateExtended(seed, options.steps);
+  }
+  return nacar::oracle::generate(seed, options.grid, options.steps);
 }
 
 SeedSummary summarize(
@@ -129,6 +140,13 @@ SeedSummary summarize(
   copyText(
       summary.nonFiniteKey,
       nacar::oracle::firstKey(report, FailureKind::NonFinite));
+  for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+       ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    summary.kindSteps[index] =
+        static_cast<std::uint32_t>(report.findingSteps(kind));
+    copyText(summary.kindKeys[index], nacar::oracle::firstKey(report, kind));
+  }
   if (options.twice) {
     const auto again =
         nacar::oracle::runScenario(scenario, runOptions(options));
@@ -154,9 +172,7 @@ bool runIsolated(
   const auto pid = fork();
   if (pid == 0) {
     close(descriptors[0]);
-    const auto scenario =
-        nacar::oracle::generate(seed, options.grid, options.steps);
-    const auto result = summarize(seed, scenario, options);
+    const auto result = summarize(seed, scenarioOf(seed, options), options);
     const auto* bytes = reinterpret_cast<const char*>(&result);
     std::size_t written = 0;
     while (written < sizeof(result)) {
@@ -256,6 +272,12 @@ Options parse(int argc, char** argv) {
       options.hasScenario = true;
     } else if (arg == "--against") {
       options.against = value();
+    } else if (arg == "--pass") {
+      if (value() != "extended") {
+        std::cerr << "only --pass extended exists\n";
+        std::exit(2);
+      }
+      options.extended = true;
     } else if (arg == "--repro-seed") {
       options.reproSeed = std::stoull(value());
       options.hasReproSeed = true;
@@ -305,14 +327,13 @@ std::string verdictOf(const Report& report) {
   if (report.asserted) {
     return "asserted";
   }
-  const auto mismatch = nacar::oracle::firstKey(report, FailureKind::Mismatch);
-  if (!mismatch.empty()) {
-    return "mismatch " + mismatch;
-  }
-  const auto nonFinite =
-      nacar::oracle::firstKey(report, FailureKind::NonFinite);
-  if (!nonFinite.empty()) {
-    return "nonfinite " + nonFinite;
+  for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+       ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    const auto key = nacar::oracle::firstKey(report, kind);
+    if (!key.empty()) {
+      return std::string{nacar::oracle::failureKindName(kind)} + " " + key;
+    }
   }
   return "clean";
 }
@@ -390,6 +411,171 @@ int printRepro(const Options& options, std::uint64_t seed) {
   return 0;
 }
 
+std::string identifierOf(const char* name) {
+  std::string text = name;
+  std::replace(text.begin(), text.end(), '-', '_');
+  return text;
+}
+
+int printExtendedRepro(const Options& options, std::uint64_t seed) {
+  const auto scenario = nacar::oracle::generateExtended(seed, options.steps);
+  const auto report = nacar::oracle::runScenario(scenario);
+  bool any = false;
+  for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+       ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    const auto* finding = report.firstFinding(kind);
+    if (finding == nullptr) {
+      continue;
+    }
+    any = true;
+    const auto minimal = nacar::oracle::shrink(scenario, kind, finding->key);
+    std::cout << "// seed " << seed << ", class "
+              << nacar::oracle::failureKindName(kind)
+              << ", key: " << finding->key << ", steps " << minimal.steps.size()
+              << "\n// first failing step " << finding->step << ": "
+              << finding->detail << "\n"
+              << nacar::oracle::reproduce(
+                     minimal,
+                     "Seed" + std::to_string(seed) + "_" +
+                         identifierOf(nacar::oracle::failureKindName(kind)));
+  }
+  if (!any) {
+    std::cout << "seed " << seed << " does not fail\n";
+  }
+  return 0;
+}
+
+int runExtendedPass(const Options& options) {
+  if (!nacar::oracle::HAS_EXTENDED) {
+    std::cerr << "--pass extended needs YGNodeClone, YGNodeSetNodeType and "
+                 "YGConfigSetErrata\n";
+    return 2;
+  }
+  constexpr std::size_t CLASS_COUNT = nacar::oracle::FAILURE_KIND_COUNT;
+  const auto started = std::chrono::steady_clock::now();
+  std::uint64_t seedsRun = 0;
+  std::uint64_t stepsRun = 0;
+  std::uint64_t assertSeeds = 0;
+  std::uint64_t crashSeeds = 0;
+  std::uint64_t modelSeeds = 0;
+  std::uint64_t nondeterministicSeeds = 0;
+  std::uint64_t fingerprint = 1469598103934665603ULL;
+  std::array<std::uint64_t, CLASS_COUNT> classSteps{};
+  std::array<std::uint64_t, CLASS_COUNT> classSeeds{};
+  std::array<std::map<std::string, Cluster>, CLASS_COUNT> clusters;
+  std::vector<std::string> notes;
+
+  for (std::uint64_t seed = options.first; seed < options.first + options.seeds;
+       ++seed) {
+    SeedSummary summary;
+    int signal = 0;
+    bool ok = true;
+    if (options.isolate) {
+      ok = runIsolated(seed, options, summary, signal);
+    } else {
+      summary = summarize(seed, scenarioOf(seed, options), options);
+    }
+    seedsRun += 1;
+    if (!ok) {
+      crashSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " died with signal " +
+          std::to_string(signal) + " (" + strsignal(signal) + ")");
+      continue;
+    }
+    stepsRun += summary.stepsRun;
+    for (std::size_t index = 0; index < CLASS_COUNT; ++index) {
+      if (summary.kindSteps[index] == 0) {
+        continue;
+      }
+      classSteps[index] += summary.kindSteps[index];
+      classSeeds[index] += 1;
+      addCluster(
+          clusters[index], summary.kindKeys[index].data(), seed, false, 0.0);
+    }
+    if (summary.asserted != 0) {
+      assertSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " step " +
+          std::to_string(summary.assertStep) +
+          " threw: " + summary.assertMessage.data());
+    }
+    if (summary.modelMismatch != 0) {
+      modelSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) +
+          " model: " + summary.modelMessage.data());
+    }
+    if (summary.nondeterministic != 0) {
+      nondeterministicSeeds += 1;
+      notes.push_back("seed " + std::to_string(seed) + " is not deterministic");
+    }
+    fingerprint = (fingerprint ^ summary.fingerprint) * 1099511628211ULL;
+  }
+
+  const auto elapsed =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
+          .count();
+  std::cout << "mode extended first " << options.first << " seeds " << seedsRun
+            << " steps/seed " << options.steps << "\n"
+            << "steps_run " << stepsRun << "\n";
+  for (std::size_t index = 0; index < CLASS_COUNT; ++index) {
+    std::cout << nacar::oracle::failureKindName(static_cast<FailureKind>(index))
+              << "_steps " << classSteps[index] << " seeds "
+              << classSeeds[index] << "\n";
+  }
+  std::cout << "assert_seeds " << assertSeeds << "\n"
+            << "crash_seeds " << crashSeeds << "\n"
+            << "model_mismatch_seeds " << modelSeeds << "\n"
+            << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
+            << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+  std::cerr << "elapsed_seconds " << elapsed << "\n";
+
+  for (std::size_t index = 0; index < CLASS_COUNT; ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    const auto name = nacar::oracle::failureKindName(kind);
+    std::vector<std::pair<std::string, Cluster>> ordered(
+        clusters[index].begin(), clusters[index].end());
+    if (ordered.empty()) {
+      continue;
+    }
+    std::stable_sort(
+        ordered.begin(),
+        ordered.end(),
+        [](const auto& left, const auto& right) {
+          return left.second.seeds > right.second.seeds;
+        });
+    std::cout << "\n" << name << " clusters " << ordered.size() << "\n";
+    for (const auto& [key, cluster] : ordered) {
+      std::cout << "  " << cluster.seeds << " seeds  first_seed "
+                << cluster.firstSeed << "  " << key << "\n";
+    }
+    for (std::size_t rank = 0; rank < ordered.size() && rank < options.clusters;
+         ++rank) {
+      const auto& [key, cluster] = ordered[rank];
+      const auto scenario =
+          nacar::oracle::generateExtended(cluster.firstSeed, options.steps);
+      const auto minimal = nacar::oracle::shrink(scenario, kind, key);
+      std::cout << "\n// cluster " << key << " (" << cluster.seeds
+                << " seeds), minimal steps " << minimal.steps.size() << "\n"
+                << nacar::oracle::reproduce(
+                       minimal,
+                       "Extended" + identifierOf(name) + "Cluster" +
+                           std::to_string(rank));
+    }
+  }
+
+  if (!notes.empty()) {
+    std::cout << "\nnotes\n";
+    for (std::size_t index = 0; index < notes.size() && index < 50; ++index) {
+      std::cout << "  " << notes[index] << "\n";
+    }
+  }
+  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds == 0 ? 0
+                                                                            : 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -397,8 +583,16 @@ int main(int argc, char** argv) {
   if (options.hasScenario) {
     return printScenario(options.scenarioText);
   }
+  if (options.extended &&
+      (options.grid || options.hasDetailSeed || options.hasTraceSeed ||
+       !options.against.empty())) {
+    std::cerr << "--pass extended takes neither --grid, --detail-seed, "
+                 "--trace-seed nor --against\n";
+    return 2;
+  }
   if (options.hasReproSeed) {
-    return printRepro(options, options.reproSeed);
+    return options.extended ? printExtendedRepro(options, options.reproSeed)
+                            : printRepro(options, options.reproSeed);
   }
   if (options.hasDetailSeed) {
     return printDetail(options, options.detailSeed);
@@ -409,6 +603,9 @@ int main(int argc, char** argv) {
   if (options.grid && !nacar::oracle::HAS_GRID) {
     std::cerr << "--grid needs a Yoga with the grid API\n";
     return 2;
+  }
+  if (options.extended) {
+    return runExtendedPass(options);
   }
 
   const auto started = std::chrono::steady_clock::now();
@@ -439,9 +636,7 @@ int main(int argc, char** argv) {
     if (options.isolate) {
       ok = runIsolated(seed, options, summary, signal);
     } else {
-      const auto scenario =
-          nacar::oracle::generate(seed, options.grid, options.steps);
-      summary = summarize(seed, scenario, options);
+      summary = summarize(seed, scenarioOf(seed, options), options);
     }
     seedsRun += 1;
     if (options.perSeed && ok) {
