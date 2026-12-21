@@ -91,13 +91,10 @@ std::vector<YGNodeRef> buildTree(
   for (std::size_t i = 0; i < spec.size(); ++i) {
     const TreeNodeSpec& entry = spec[i];
     YGConfigRef config = configs[unscaled ? 0 : entry.scaleIndex];
-    YGNodeRef node = i == 0 ? YGNodeNewWithConfig(config)
-                            : newAbsoluteNode(
-                                  config,
-                                  entry.left,
-                                  entry.top,
-                                  entry.width,
-                                  entry.height);
+    YGNodeRef node = i == 0
+        ? YGNodeNewWithConfig(config)
+        : newAbsoluteNode(
+              config, entry.left, entry.top, entry.width, entry.height);
     if (i == 0) {
       YGNodeStyleSetWidth(node, entry.width);
       YGNodeStyleSetHeight(node, entry.height);
@@ -188,15 +185,9 @@ void expectPublicEdges(
       expectNearestPixelEdge(publicLeft[i], unroundedLeft[i], scale, i);
       expectNearestPixelEdge(publicTop[i], unroundedTop[i], scale, i);
       expectNearestPixelEdge(
-          publicLeft[i] + liveWidth,
-          unroundedLeft[i] + twinWidth,
-          scale,
-          i);
+          publicLeft[i] + liveWidth, unroundedLeft[i] + twinWidth, scale, i);
       expectNearestPixelEdge(
-          publicTop[i] + liveHeight,
-          unroundedTop[i] + twinHeight,
-          scale,
-          i);
+          publicTop[i] + liveHeight, unroundedTop[i] + twinHeight, scale, i);
     }
   }
 }
@@ -204,8 +195,9 @@ void expectPublicEdges(
 } // namespace
 
 // A child of a scale-0 parent is positioned from the parent's public absolute
-// edge (10.3), so the child's rounded absolute edge 15 gives 4.7 relative to it.
-TEST(YogaTest, rounding_public_edge_child_of_unscaled_parent_is_relative_to_it) {
+// edge (10.3), so the child's rounded absolute edge 15 gives 4.7 relative to
+// it.
+TEST(YogaTest, rounding_public_edge_child_of_unscaled_parent) {
   YGConfigRef unscaled = newConfig(0.0F);
   YGConfigRef scaled = newConfig(1.0F);
 
