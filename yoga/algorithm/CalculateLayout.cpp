@@ -1869,6 +1869,7 @@ static float contentSizedRowWidth(
   }
   const OrderedChildren children{node};
   auto first = children.begin();
+  FlexLineItems lineItems{node->getLayoutChildCount()};
   const auto flexLine = calculateFlexLine(
       node,
       ownerDirection,
@@ -1878,7 +1879,8 @@ static float contentSizedRowWidth(
       availableInnerMainDim,
       first,
       children.end(),
-      0);
+      0,
+      lineItems);
   const float contentMainDim = yoga::isDefined(contentMainDimOfWrappingRow)
       ? contentMainDimOfWrappingRow
       : flexLine.sizeConsumed;
@@ -2347,6 +2349,7 @@ std::optional<float> calculateLayoutImpl(
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
+  FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
     auto flexLine = calculateFlexLine(
         node,
@@ -2357,7 +2360,8 @@ std::optional<float> calculateLayoutImpl(
         availableInnerMainDim,
         startOfLineIterator,
         orderedChildren.end(),
-        lineCount);
+        lineCount,
+        lineItems);
 
     // If we don't need to measure the cross axis, we can skip the entire flex
     // step.

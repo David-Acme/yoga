@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 #include <yoga/Yoga.h>
@@ -30,9 +31,10 @@ FlexLine calculateFlexLine(
     const float availableInnerMainDim,
     OrderedChildren::Iterator& iterator,
     const OrderedChildren::Iterator childrenEnd,
-    const size_t lineCount) {
-  std::vector<yoga::Node*> itemsInFlow;
-  itemsInFlow.reserve(node->getChildCount());
+    const size_t lineCount,
+    FlexLineItems& items) {
+  yoga::Node** const itemsInFlow = items.data();
+  size_t itemCount = 0;
 
   float sizeConsumed = 0.0f;
   float totalFlexGrowFactors = 0.0f;
@@ -102,7 +104,7 @@ FlexLine calculateFlexLine(
     // container sized for one line with its items laid out on two.
     if (requiredMainDim > availableInnerMainDim &&
         !yoga::inexactEquals(requiredMainDim, availableInnerMainDim) &&
-        isNodeFlexWrap && !itemsInFlow.empty()) {
+        isNodeFlexWrap && itemCount != 0) {
       break;
     }
 
@@ -120,7 +122,8 @@ FlexLine calculateFlexLine(
           child->getLayout().computedFlexBasis.unwrap();
     }
 
-    itemsInFlow.push_back(child);
+    assert(itemCount < items.capacity());
+    itemsInFlow[itemCount++] = child;
   }
 
   // The total flex factor needs to be floored to 1.
@@ -134,7 +137,7 @@ FlexLine calculateFlexLine(
   }
 
   return FlexLine{
-      .itemsInFlow = std::move(itemsInFlow),
+      .itemsInFlow = std::span<yoga::Node* const>{itemsInFlow, itemCount},
       .sizeConsumed = sizeConsumed,
       .numberOfAutoMargins = numberOfAutoMargins,
       .layout = FlexLineRunningLayout{

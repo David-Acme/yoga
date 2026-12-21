@@ -7,7 +7,9 @@
 
 #pragma once
 
-#include <vector>
+#include <array>
+#include <memory>
+#include <span>
 
 #include <yoga/Yoga.h>
 #include <yoga/algorithm/OrderedChildren.h>
@@ -46,11 +48,48 @@ struct FlexLineRunningLayout {
   float crossDim{0.0f};
 };
 
+// Storage for the items of the flex lines of one container. Lines are laid out
+// one after another, and each line is dead before the next one is collected,
+// so one buffer serves every line of a flex pass. A container with up to
+// kInlineCapacity children keeps them inline and allocates nothing.
+class FlexLineItems {
+ public:
+  static constexpr size_t kInlineCapacity = 16;
+
+  explicit FlexLineItems(size_t capacity) : capacity_{capacity} {
+    if (capacity > kInlineCapacity) {
+      heap_ = std::allocator<yoga::Node*>{}.allocate(capacity);
+    }
+  }
+
+  FlexLineItems(const FlexLineItems&) = delete;
+  FlexLineItems& operator=(const FlexLineItems&) = delete;
+
+  ~FlexLineItems() {
+    if (heap_ != nullptr) {
+      std::allocator<yoga::Node*>{}.deallocate(heap_, capacity_);
+    }
+  }
+
+  yoga::Node** data() {
+    return heap_ != nullptr ? heap_ : inline_.data();
+  }
+
+  size_t capacity() const {
+    return capacity_;
+  }
+
+ private:
+  yoga::Node** heap_ = nullptr;
+  size_t capacity_;
+  std::array<yoga::Node*, kInlineCapacity> inline_;
+};
+
 struct FlexLine {
   // List of children which are part of the line flow. This means they are not
   // positioned absolutely, or with `display: "none"`, and do not overflow the
   // available dimensions.
-  const std::vector<yoga::Node*> itemsInFlow{};
+  const std::span<yoga::Node* const> itemsInFlow{};
 
   // Accumulation of the dimensions and margin of all the children on the
   // current line. This will be used in order to either set the dimensions of
@@ -81,7 +120,8 @@ FlexLine calculateFlexLine(
     float availableInnerMainDim,
     OrderedChildren::Iterator& iterator,
     OrderedChildren::Iterator childrenEnd,
-    size_t lineCount);
+    size_t lineCount,
+    FlexLineItems& items);
 
 void alignFlexLines(
     yoga::Node* node,
