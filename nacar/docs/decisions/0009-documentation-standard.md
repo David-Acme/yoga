@@ -44,7 +44,7 @@ of the current pages, because the owner wants past mistakes to stay visible.
 ## Options considered
 
 - **Keep the long documents where they were.** Lost: a reader cannot tell current
-  facts from old ones. Reopen: no.
+  facts from old ones. Reopen: not expected.
 - **Delete the studies once their content is in current pages.** Lost: see above.
   Reopen if the owner no longer needs the history.
 

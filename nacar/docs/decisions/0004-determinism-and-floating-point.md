@@ -31,12 +31,13 @@ apply or not.
 - **Leave contraction on.** With `-ffp-contract=fast` and FMA, part of the
   corpus differs
   ([figures](../../determinism/README.md#floating-point-findings)). Rejected.
+  Reopen: not recorded.
 - **Make the engine independent of contraction.** Left to a later task
-  ([determinism](../../determinism/README.md#floating-point-findings)). Reopen
-  when a consumer cannot pass the flag.
-- **Integer (fixed-point) layout units.** Studied, not built. It needs the
-  owner's decision, because results change
-  ([plans](../plans/2026-12-21-roadmap.md)).
+  ([determinism](../../determinism/README.md#floating-point-findings)). Reopen:
+  not recorded.
+- **Integer (fixed-point) layout units.** Studied, not built. Results would
+  change ([plans](../plans/2026-12-21-roadmap.md)). Reopen: when the owner
+  accepts changed results.
 
 ## Confirmation
 

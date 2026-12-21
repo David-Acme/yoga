@@ -30,11 +30,12 @@ The baseline files are in `nacar/oracle/`.
 
 ## Options considered
 
-- **Assert zero failures.** Lost: see Context.
+- **Assert zero failures.** Lost: see Context. Reopen: when a pass counts zero.
 - **A ceiling for the flex and grid passes too.** Why they are exact is not
   recorded beyond "a fix updates the baseline in the same commit" (`2ec6934d`).
+  Reopen: not recorded.
 - **An exact ratchet for the extended pass.** Why it is a ceiling is not
-  recorded. Condition to reopen: not recorded.
+  recorded. Reopen: not recorded.
 
 ## Confirmation
 

@@ -9,7 +9,7 @@ prototype commits and its scripts are not in this repository. The method is the
 [45-scenario matrix](../reference/benchmark.md#scenarios) under cachegrind,
 against the base named, with the oracle's flex and grid passes and the
 determinism hash as checks. "Sum" is the instructions of all 45 rows. Release
-means `-O2`.
+means `-O2`. The sum for the base `6a022db7` is 983,603,493 instructions.
 
 ```sh
 python3 nacar/bench/run_scenarios.py scenarios --bench <nacar-bench> --repeat 2 --out <dir>
@@ -44,7 +44,9 @@ python3 nacar/bench/run_scenarios.py compare --base <base dir> --head <head dir>
 
 - Question: does snapping the four input sizes to 1/64 px make live equal fresh?
 - Base: `6a022db7`. Method: snap the available and owner sizes on entry to
-  `calculateLayoutInternal`; oracle, 10000 seeds; then the matrix.
+  `calculateLayoutInternal`; oracle, 10000 seeds
+  (`nacar_oracle_run --seeds 10000 --per-seed`, and with `--grid`); then the
+  matrix.
 - Before and after (default errata): flex mismatch steps and seeds 14,334 / 3,530
   to 13,480 / 3,318; grid 14,929 / 3,744 to 13,945 / 3,491. 20 flex and 30 grid
   seeds that passed now fail, with differences up to 19.4 px. Sum +5.418%. The
@@ -82,7 +84,9 @@ python3 nacar/bench/run_scenarios.py compare --base <base dir> --head <head dir>
 ## Link-time optimisation and `-O3`
 
 - Question: do LTO and `-O3` lower instructions together?
-- Base: `6a022db7`. Method: `RelWithDebInfo` with explicit flags, four builds.
+- Base: `6a022db7`. Method: four `RelWithDebInfo` builds that set
+  `CMAKE_CXX_FLAGS_RELWITHDEBINFO="-O<n> -DNDEBUG"`, with and without
+  `-flto`; then the matrix.
 
 | Build      | Sum against `-O2` | Linked text |
 | ---------- | ----------------- | ----------- |

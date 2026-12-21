@@ -29,13 +29,14 @@ depending on the edits that led to it.
 - **Compare with `==` on floats.** An earlier differential test did, and counted
   NaN against NaN as a difference
   ([triage](../spikes/2026-12-17-upstream-triage.md#method)). The oracle compares
-  bit patterns.
+  bit patterns. Reopen: not recorded.
 - **Make cache keys or inputs coarser so that both trees agree.** Measured and
   rejected, see [experiments](../spikes/experiments.md#exact-input-snapping).
-  Reopen with an exact integer layout unit.
+  Reopen: with an exact integer layout unit.
 - **Compare only the last layout.** The runner keeps it as
   `--final-layout-only`. A reproduction that checked only the last step could
   pass while a middle step failed (`cbf87dbc`), so every layout is checked.
+  Reopen: not recorded.
 
 ## Confirmation
 

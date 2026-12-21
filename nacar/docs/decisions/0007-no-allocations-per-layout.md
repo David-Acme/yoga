@@ -31,7 +31,8 @@ not to the node, unless measurements show the node is cheaper.
   the flat case. Lost.
 - **Keep one allocation per line.** Lost against the budget.
 
-Condition to reopen: a measurement that shows the per-node list faster.
+Reopen: the per-node list, if a measurement shows it faster. The other two: not
+recorded.
 
 ## Confirmation
 

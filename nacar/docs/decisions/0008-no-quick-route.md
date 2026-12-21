@@ -25,7 +25,7 @@ pass. The exact definition is in nacar's record.
 ## Options considered
 
 nacar's record rejects a debt marker in the code, and deciding case by case. See
-it for the reasons.
+it for the reasons. Reopen: by the owner, with a new record.
 
 ## Confirmation
 

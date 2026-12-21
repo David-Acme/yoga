@@ -29,10 +29,10 @@ still passed (`8c041fb0`).
 ## Options considered
 
 - **Wall-clock or cycle time.** Why it was not chosen is not recorded for the
-  fork.
+  fork. Reopen: not recorded.
 - **A committed baseline of absolute counts.** The gate compares with the built
-  base instead. Why is not recorded.
-- **Another margin.** Why 0.1% is not recorded.
+  base instead. Why is not recorded. Reopen: not recorded.
+- **Another margin.** Why 0.1% is not recorded. Reopen: not recorded.
 
 ## Confirmation
 

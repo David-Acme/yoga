@@ -28,9 +28,9 @@ the default configuration
 ## Options considered
 
 - **Fixes off by default, behind a new default erratum**, as upstream keeps old
-  geometry. Why it lost is not recorded. Condition to reopen: not recorded.
-- **A bit for history fixes too.** Why it lost is not recorded. Condition to
-  reopen: not recorded.
+  geometry. Why it lost is not recorded. Reopen: not recorded.
+- **A bit for history fixes too.** Why it lost is not recorded. Reopen: not
+  recorded.
 
 ## Confirmation
 

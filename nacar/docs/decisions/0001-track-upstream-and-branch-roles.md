@@ -38,9 +38,9 @@ keep taking upstream's changes.
 - **Base the fork on a release tag, such as v3.2.2.** Why it lost is not
   recorded. A later measurement found v3.2.2 much more history-dependent than the
   base chosen ([findings](../spikes/2026-12-17-oracle-findings.md#v322)).
-  Condition to reopen: not recorded.
+  Reopen: not recorded.
 - **Keep patches on a release inside nacar's build.** This is what nacar does
-  today. Why the fork replaces it is not recorded.
+  today. Why the fork replaces it is not recorded. Reopen: not recorded.
 
 ## Confirmation
 
