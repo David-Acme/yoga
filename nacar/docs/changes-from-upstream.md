@@ -78,6 +78,21 @@ None of them adds an [erratum](reference/errata.md).
 - **Effect:** no layout change. A constant expression with the complement now
   compiles with Clang.
 
+### Width and height resolved when the style changes
+
+- **Slow:** layout worked out the processed width and height of every node, from
+  the size and its limits, each time it visited the node.
+- **Changed:** `Style` keeps both values, and its three setters for size, minimum
+  and maximum update them ([style](reference/style.md)).
+- **Commits:** `0371283b`, `4751f9a9`.
+- **Upstream:** none recorded.
+- **Effect:** 45 scenarios against `edf72b66`, GCC: 0.9% to 8.4% fewer
+  instructions, none slower. Cycles on hardware: 2.4% fewer on average and up to
+  8.9% on nested trees; flat relayouts and first layouts of text are unchanged
+  within the noise. Results are identical. `Style` grows from 160 to 176 bytes
+  and `Node` stays at 688.
+- **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
+
 ## Other upstream files the fork edits
 
 These can conflict on an upstream merge.

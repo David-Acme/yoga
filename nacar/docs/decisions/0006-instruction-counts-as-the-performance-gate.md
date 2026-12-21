@@ -24,7 +24,7 @@ still passed (`8c041fb0`).
   ([guide](../guides/measure-a-performance-change.md#3-look-for-hidden-costs)).
 - A change that trades one row against others fails if that row rises above the
   margin, even when the sum falls
-  ([experiments](../spikes/experiments.md#style-value-memo-four-groups-v0)).
+  ([experiments](../spikes/experiments.md#style-value-memo)).
 
 ## Options considered
 
