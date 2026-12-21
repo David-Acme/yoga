@@ -1,0 +1,32 @@
+# Changelog
+
+What changes for people who use the engine. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are
+`YYYY-MM-DD`. No release has been tagged yet. The detail of each entry is in
+[changes from upstream](docs/changes-from-upstream.md), which compares with
+upstream `b38f9324`.
+
+## [Unreleased]
+
+### Added
+
+- Tools to check the engine: a history-independence test, a cross-platform
+  determinism hash, an instruction benchmark and allocation tests. They are off
+  by default and add nothing to the library.
+
+### Changed
+
+- In C++, the public C enums have the type `int`. The binary interface is the
+  same.
+
+### Fixed
+
+- A node changed under a `display: none` parent is laid out again when it is
+  shown, and a child inserted there no longer gets a NaN size.
+- Taking the complement of an errata flag is no longer undefined behaviour in
+  C++.
+
+### Performance
+
+- A relayout no longer allocates for flex lines of up to 16 items.
+- Flex layout runs fewer instructions. The library is a few kilobytes larger.
