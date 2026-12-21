@@ -245,6 +245,18 @@ void checkModel(
   }
 }
 
+bool hasDirtyNode(YGNodeRef node) {
+  if (YGNodeIsDirty(node)) {
+    return true;
+  }
+  for (std::size_t index = 0; index < YGNodeGetChildCount(node); ++index) {
+    if (hasDirtyNode(YGNodeGetChild(node, index))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void verify(
     Model& model,
     const LiveTree& live,
@@ -255,6 +267,9 @@ void verify(
     const RunOptions& options) {
   const auto direction = layout.rtl ? YGDirectionRTL : YGDirectionLTR;
   YGNodeCalculateLayout(live.ref(0), layout.width, layout.height, direction);
+  if (hasDirtyNode(live.ref(0))) {
+    report.dirtySteps += 1;
+  }
   FreshTree fresh{model};
   YGNodeCalculateLayout(fresh.root(), layout.width, layout.height, direction);
 

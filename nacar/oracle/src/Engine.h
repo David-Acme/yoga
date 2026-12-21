@@ -67,6 +67,8 @@ struct Report {
   std::string assertMessage;
   std::string modelMismatch;
   std::uint64_t fingerprint = 0;
+  /** Layout steps after which the live tree still has a dirty node. */
+  std::size_t dirtySteps = 0;
   /** Droppable style settings numbered by the planner in this run. */
   std::size_t settingCount = 0;
   /** One line per compared field when RunOptions::trace is set. */
