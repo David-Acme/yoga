@@ -179,6 +179,8 @@ struct LayoutResults {
     std::array<float, 4> margin;
     std::array<float, 4> border;
     std::array<float, 4> padding;
+
+    bool operator==(const Edges&) const = default;
   };
 
   Edges edges() const {

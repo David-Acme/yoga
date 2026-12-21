@@ -111,6 +111,15 @@ static void refreshLayoutEdges(
       node->style().hasOwnerDependentEdges());
 }
 
+// Keeps every layout above `node` from being answered from its cache, so that
+// the node is visited again.
+static void invalidateOwnerLayouts(const yoga::Node* const node) {
+  for (auto owner = node->getOwner(); owner != nullptr;
+       owner = owner->getOwner()) {
+    owner->getLayout().cachedLayout = {};
+  }
+}
+
 static void measureNodeWithMeasureFunc(
     yoga::Node* const node,
     const Direction direction,
@@ -2990,7 +2999,8 @@ bool calculateLayoutInternal(
     // A measure pass leaves the edges of the last layout, which a layout
     // answered from an ancestor's cache keeps. Its callbacks still read the
     // edges of this pass. A baseline callback runs after the visit, so a node
-    // that has one keeps the edges of the measure pass.
+    // that has one keeps the edges of the measure pass, and is visited again if
+    // they depend on the owner and changed.
     const bool restoresEdges = !performLayout && !node->hasBaselineFunc();
     const LayoutResults::Edges laidOutEdges = layout->edges();
     while (const auto exactWidth = calculateLayoutImpl(
@@ -3015,6 +3025,10 @@ bool calculateLayoutInternal(
       layout->setEdges(laidOutEdges);
     } else if (performLayout) {
       layout->setEdgesOwnerDependent(node->style().hasOwnerDependentEdges());
+    } else if (
+        node->style().hasOwnerDependentEdges() &&
+        layout->edges() != laidOutEdges) {
+      invalidateOwnerLayouts(node);
     }
     layout->lastOwnerDirection = ownerDirection;
     layout->configVersion = node->getConfig()->getVersion();
