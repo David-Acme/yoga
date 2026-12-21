@@ -361,7 +361,12 @@ bool YGNodeIsReferenceBaseline(YGNodeConstRef node) {
 }
 
 void YGNodeSetNodeType(YGNodeRef node, YGNodeType nodeType) {
-  return resolveRef(node)->setNodeType(scopedEnum(nodeType));
+  auto* const resolved = resolveRef(node);
+  if (resolved->getNodeType() != scopedEnum(nodeType)) {
+    resolved->setNodeType(scopedEnum(nodeType));
+    // Pixel rounding depends on the type, so the next layout must round again.
+    resolved->markDirtyAndPropagate();
+  }
 }
 
 YGNodeType YGNodeGetNodeType(YGNodeConstRef node) {
