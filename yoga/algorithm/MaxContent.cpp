@@ -150,7 +150,9 @@ bool tryComputeMaxContentFlexBasis(
   if (hasMaxContentHeight) {
     child->setProcessedDimension(Dimension::Height, StyleSizeLength::ofAuto());
   }
-  computeMaxContentItemFlexBasis(
+  // Row contributions change the result only where `takesRowContributions`
+  // is set, so one instantiation serves both kinds of children loop
+  computeFlexBasisForChild<true>(
       node,
       child,
       hasMaxContentWidth ? YGUndefined : width,
@@ -199,41 +201,6 @@ bool tryComputeMaxContentFlexBasis(
             ownerHeight)));
   }
   return true;
-}
-
-bool computeMaxContentItemFlexBasis(
-    const yoga::Node* const node,
-    yoga::Node* const child,
-    const float width,
-    const SizingMode widthMode,
-    const float height,
-    const float ownerWidth,
-    const float ownerHeight,
-    const SizingMode heightMode,
-    const Direction direction,
-    LayoutData& layoutMarkerData,
-    const uint32_t depth,
-    const uint32_t generationCount,
-    const Style::SizeLength styleFlexBasis,
-    const bool takesRowContributions) {
-  // Row contributions change the result only where `takesRowContributions`
-  // is set, so one instantiation serves both kinds of children loop
-  return computeFlexBasisForChild<true, true>(
-      node,
-      child,
-      width,
-      widthMode,
-      height,
-      ownerWidth,
-      ownerHeight,
-      heightMode,
-      direction,
-      layoutMarkerData,
-      depth,
-      generationCount,
-      styleFlexBasis,
-      takesRowContributions,
-      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved));
 }
 
 // Clones the children of `node` that another tree shares, and the children of

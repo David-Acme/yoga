@@ -383,31 +383,10 @@ bool tryComputeMaxContentFlexBasis(
     Style::SizeLength styleFlexBasis,
     bool percentWidthIsIndefinite);
 
-// Computes the flex base size of `child`, whose style has a `max-content`
-// size, as computeFlexBasisForChild does. Defined out of line so that the
-// ordinary items' path has no `max-content` branch.
-bool computeMaxContentItemFlexBasis(
-    const yoga::Node* node,
-    yoga::Node* child,
-    float width,
-    SizingMode widthMode,
-    float height,
-    float ownerWidth,
-    float ownerHeight,
-    SizingMode heightMode,
-    Direction direction,
-    LayoutData& layoutMarkerData,
-    uint32_t depth,
-    uint32_t generationCount,
-    Style::SizeLength styleFlexBasis,
-    bool takesRowContributions);
-
 // Returns whether the flex base size it sets is the item's contribution to the
 // width of a row sized by its content and differs from the item's flex basis,
-// which the item flexes from once the row has that width. Only the
-// `readsMaxContent` instantiation reads `max-content` sizes; the others lay
-// them out as `auto`.
-template <bool useRowContributions, bool readsMaxContent = false>
+// which the item flexes from once the row has that width.
+template <bool useRowContributions>
 #if defined(__clang__)
 [[clang::always_inline]]
 #endif
@@ -425,8 +404,7 @@ inline bool computeFlexBasisForChild(
     const uint32_t depth,
     const uint32_t generationCount,
     const Style::SizeLength styleFlexBasis,
-    const bool takesRowContributions,
-    const bool resolvesPercentAgainstContainer) {
+    const bool takesRowContributions) {
   const auto mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
   const bool isMainAxisRow = isRow(mainAxis);
@@ -450,7 +428,7 @@ inline bool computeFlexBasisForChild(
   // (css-flexbox-1 §9.9.3)
   const bool webFlexBasis = hasLengthBasis &&
       (child->getConfig()->useWebFlexBasis() ||
-       (node->style().hasMaxContentSize() && yoga::isUndefined(mainAxisSize)));
+       (yoga::isUndefined(mainAxisSize) && node->style().hasMaxContentSize()));
   const bool hasExactMainSize =
       (isMainAxisRow ? widthMode : heightMode) == SizingMode::StretchFit;
 
@@ -516,8 +494,8 @@ inline bool computeFlexBasisForChild(
     // stored, in a later layout or when a root is laid out at the width its
     // measurement found. For these items this replaces the rules above.
     const bool resolvesAgainstContainer =
-        resolvesPercentAgainstContainer &&
-        (styleFlexBasis.isPercent() || child->style().hasPercentPadding());
+        (styleFlexBasis.isPercent() || child->style().hasPercentPadding()) &&
+        !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved);
     if (child->getLayout().computedFlexBasis.isUndefined() ||
         resolvesAgainstContainer ||
         (webFlexBasis &&
@@ -537,7 +515,7 @@ inline bool computeFlexBasisForChild(
             FloatOptional(paddingAndBorderForAxis(
                 child, mainAxis, direction, ownerWidth))));
   } else if (
-      readsMaxContent &&
+      child->style().hasMaxContentSize() &&
       tryComputeMaxContentFlexBasis(
           node,
           child,
@@ -903,8 +881,6 @@ template <bool useRowContributions>
   // passes would not agree. Look for such an item only once an item could
   // contribute.
   std::optional<bool> hasConflictingItem;
-  const bool resolvesPercentAgainstContainer =
-      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved);
   for (auto child : children) {
     child->processDimensions();
     if (child->style().display() == Display::None) {
@@ -957,41 +933,22 @@ template <bool useRowContributions>
           takesRowContributions = !*hasConflictingItem;
         }
       }
-      bool tookContribution;
-      if (child->style().hasMaxContentSize()) [[unlikely]] {
-        tookContribution = computeMaxContentItemFlexBasis(
-            node,
-            child,
-            availableInnerWidth,
-            widthSizingMode,
-            availableInnerHeight,
-            ownerWidth,
-            ownerHeight,
-            heightSizingMode,
-            direction,
-            layoutMarkerData,
-            depth,
-            generationCount,
-            flexBasis,
-            takesRowContributions);
-      } else {
-        tookContribution = computeFlexBasisForChild<useRowContributions>(
-            node,
-            child,
-            availableInnerWidth,
-            widthSizingMode,
-            availableInnerHeight,
-            ownerWidth,
-            ownerHeight,
-            heightSizingMode,
-            direction,
-            layoutMarkerData,
-            depth,
-            generationCount,
-            flexBasis,
-            takesRowContributions,
-            resolvesPercentAgainstContainer);
-      }
+      const bool tookContribution =
+          computeFlexBasisForChild<useRowContributions>(
+              node,
+              child,
+              availableInnerWidth,
+              widthSizingMode,
+              availableInnerHeight,
+              ownerWidth,
+              ownerHeight,
+              heightSizingMode,
+              direction,
+              layoutMarkerData,
+              depth,
+              generationCount,
+              flexBasis,
+              takesRowContributions);
       result.hasRowContribution |= tookContribution;
     }
 
