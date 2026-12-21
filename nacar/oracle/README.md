@@ -36,6 +36,7 @@ CMake detects what the Yoga being built provides, by grepping its headers:
 | `NACAR_ORACLE_HAS_ORDER`      | `YGNodeStyleSetOrder`       | `Order` is not generated.                                                                      |
 | `NACAR_ORACLE_HAS_CSS_NORMAL` | `YGJustifyAuto`             | Defaults of `JustifyContent` and `AlignContent` are `FlexStart`, as in v3.2.2.                 |
 | `NACAR_ORACLE_HAS_GAP_VALUE`  | `YGValue YGNodeStyleGetGap` | Gap is set but not read back, because the older getter returns a float.                        |
+| `NACAR_ORACLE_HAS_EXTENDED`   | `YGNodeClone`, `YGNodeSetNodeType`, `YGConfigSetErrata` | `--pass extended` exits 2 and `ExtendedPass` skips. |
 
 The same oracle runs unchanged on the v3.2.2 tag. Copy `nacar/oracle` into a
 checkout of that tag, add the same top-level lines (`option(NACAR_ORACLE ...)`
@@ -71,6 +72,8 @@ times the slowest Clang Debug time.
 | `HistoryOracle.SameSeedSameResult`         | yes         | Running a seed twice gives the same fingerprint.                                    | `NACAR_ORACLE_DETERMINISM_SEEDS` (300) |
 | `HistoryOracle.FlexPass`                   | yes         | The flex counts equal the committed baseline exactly.                               | 10000, from `flex-baseline.txt`        |
 | `HistoryOracle.GridPass`                   | yes         | The grid counts equal the committed baseline exactly. Skipped without the grid API. | 10000, from `grid-baseline.txt`        |
+| `HistoryOracle.ExtendedPass`               | yes         | Each extended class's steps and seeds do not rise above the baseline. Skipped without the extended APIs. | 10000, from `extended-baseline.txt` |
+| `HistoryOracle.ExtendedScenarioRoundTripsThroughText` | yes | An extended scenario survives serialize and deserialize. | none |
 
 ### The ratchets
 
@@ -115,6 +118,92 @@ Every test carries the `oracle` label and a 600 s timeout through
 top-level `cmake_minimum_required` is still 3.13. `enable_testing()` runs only
 when `NACAR_ORACLE=ON`, so the default build is unchanged.
 
+## Extended pass
+
+`--pass extended` runs a second scenario family, `generateExtended`, whose text
+form ends in ` x`. On top of the flex edits it adds:
+
+- Per-node configs. The planner makes a pool of three configs with point scales
+  0, 1, 1.25, 1.5, 2 and 3, and random errata subsets of the 13 single flags.
+  A node's config can change (`setconfig`), and a config's scale or errata can
+  change in place (`configscale`, `configerrata`). The fresh tree mirrors every
+  config of the pool, including unused ones.
+- Node types. `YGNodeSetNodeType` to Default or Text on any node, containers
+  included (`nodetype`).
+- Display. `display: none` and `display: contents` toggles (`display`).
+- Clone sessions. A step may open one (`CloneStart`): `YGNodeClone` of the live
+  root, children shared and copied on write before each write, as in
+  `tests/YGPersistenceTest.cpp`. The session runs 1 to 3 steps on its own model
+  and is then freed (`CloneEnd`). The original's layout and dirty flags are
+  snapshotted when the session opens and compared at each session layout and
+  after the free.
+
+After every layout the oracle checks, and counts each class separately:
+
+| Class                                      | Check                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `mismatch`                                 | Live against fresh, bit for bit, every field of every node under the root.            |
+| `nonfinite`                                | A non-finite field on either tree.                                                    |
+| `dirty`                                    | A node under the root still dirty after the layout.                                   |
+| `grid`                                     | The public-position rule below.                                                       |
+| `clone-mismatch`, `clone-nonfinite`, `clone-dirty`, `clone-grid` | The same four checks on the clone session's tree.                |
+| `clone-original-layout`, `clone-original-dirty` | The original tree's layout or dirty flags change during a session.              |
+
+The public-position rule (`src/Invariants.h`, `gridCheck`): for a node whose
+own point scale is not 0 and which is not a Text node, the sum of
+`YGNodeLayoutGetLeft` (and of `Top`) along its ancestor chain, times the node's
+own scale, must lie within 1e-3 of an integer. Its failures are reported as
+written; the rule is not relaxed to hide them.
+
+A node removed from the tree but not freed is neither compared nor required to
+be clean. Yoga lays out only the root's subtree.
+
+`HistoryOracle.ExtendedPass` is a ceiling, not an exact ratchet. Each class's
+steps and seeds in `extended-baseline.txt` may only fall. A rise fails and names
+the class; the failure prints the first seed of that class with a shrunk
+reproduction. The fingerprint is recorded but not gated, since any fix changes
+it.
+
+Base `1d467184`, 10000 seeds, 30 steps, `--no-isolate`:
+
+| Class                    | Steps  | Seeds |
+| ------------------------ | ------ | ----- |
+| `mismatch`               | 7263   | 2154  |
+| `nonfinite`              | 16     | 7     |
+| `dirty`                  | 6947   | 1026  |
+| `grid`                   | 35626  | 4392  |
+| `clone-mismatch`         | 910    | 580   |
+| `clone-nonfinite`        | 4      | 3     |
+| `clone-dirty`            | 843    | 388   |
+| `clone-grid`             | 4490   | 2023  |
+| `clone-original-layout`  | 0      | 0     |
+| `clone-original-dirty`   | 0      | 0     |
+
+No seed asserted, crashed, disagreed with the model or was nondeterministic.
+Fingerprint `a591cf2949adfe95`.
+
+Two classes need a reading before anyone lowers their baselines:
+
+- `dirty`. Yoga does not lay out a `display: none` subtree.
+  `zeroOutLayoutRecursively` (`yoga/algorithm/CalculateLayout.cpp`) zeroes its
+  layout but leaves the dirty flags alone, so a flex node under such a node stays
+  dirty. The output is unaffected; the subtree is re-visited on later layouts.
+  Checked by hand on one repro (seed 2): the dirty node is a child of a
+  `display: none` node. The other dirty clusters were not traced one by one.
+  Whether such subtrees should be exempt from the rule is open.
+- `grid`. Of 710 listed grid cluster rows, 16 have a node whose scale equals its
+  parent's, 148 have an unrounded (scale 0) parent, and 546 have a non-zero
+  parent with a different scale. A matching parent does not rule out a
+  failure through an ancestor: seed 729 (`grid own=1 parent=1`) reproduces
+  standalone, with a Text node and a scale change on its chain. Whether Yoga's
+  pixel grid is meant to satisfy the rule across mixed-scale ancestors is an
+  open question for the rule's author.
+
+The `mismatch` class is history dependence of the same kind as the flex pass.
+The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a
+root with a flex-basis child, then again with a height constraint: the live
+child's height is 0 and the fresh one's is 26. It reproduces in a clean process.
+
 ## Runner
 
 ```sh
@@ -127,6 +216,7 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --clusters 20
 | `--first S`           | First seed (default 1).                                                                                                                                |
 | `--steps K`           | Steps per seed (default 30).                                                                                                                           |
 | `--grid`              | Grid pass instead of the flex pass.                                                                                                                    |
+| `--pass extended`     | Extended pass (see below). Takes neither `--grid`, `--detail-seed`, `--trace-seed` nor `--against`.                                                    |
 | `--no-isolate`        | Run seeds in this process. By default each seed runs in a forked child, so a sanitizer abort or signal is counted as a crash, not as a runner failure. |
 | `--check-model`       | Compare the model with Yoga's getters after every step.                                                                                                |
 | `--final-layout-only` | Lay out only after the last step. A control that removes intermediate Yoga state from the comparison.                                                  |
@@ -210,6 +300,9 @@ Yoga alone, without the runner.
 - `src/Scenario.*`: scenario generation and decoding.
 - `src/Engine.*`: runs a scenario against a live tree, builds the fresh tree,
   compares them and records the fingerprint.
+- `src/Extended.*`: the extended pass's engine, planner glue, and printer.
+  `src/Invariants.h`: the grid rule and the snapshot comparisons, shared by the
+  engine and the printed reproductions.
 - `src/Shrink.*`, `src/Repro.*`: the shrinker and the reproduction printer.
 - `src/Cli.cpp`: the runner. `test/HistoryTest.cpp`: the GoogleTest suite.
   `fuzz/FuzzOracle.cpp`: the libFuzzer entry point.

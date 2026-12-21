@@ -1,0 +1,28 @@
+# Counts of the extended pass of the history-independence oracle, run by
+# nacar_oracle_test (label oracle, HistoryOracle.ExtendedPass). The test fails
+# when a class's steps or seeds rise above these values; a fall passes. A fix
+# that lowers a count must update this file in the same commit. The
+# fingerprint is recorded for reference and is not gated. See README.md.
+seeds=10000
+steps=30
+mismatch_steps=7263
+mismatch_seeds=2154
+nonfinite_steps=16
+nonfinite_seeds=7
+dirty_steps=6947
+dirty_seeds=1026
+grid_steps=35626
+grid_seeds=4392
+clone-mismatch_steps=910
+clone-mismatch_seeds=580
+clone-nonfinite_steps=4
+clone-nonfinite_seeds=3
+clone-dirty_steps=843
+clone-dirty_seeds=388
+clone-grid_steps=4490
+clone-grid_seeds=2023
+clone-original-layout_steps=0
+clone-original-layout_seeds=0
+clone-original-dirty_steps=0
+clone-original-dirty_seeds=0
+fingerprint=a591cf2949adfe95
