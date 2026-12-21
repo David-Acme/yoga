@@ -193,7 +193,9 @@ TEST_F(YGNodeRareDataTest, a_clone_has_its_own_copy) {
   EXPECT_EQ(liveAllocations(), live);
 }
 
-TEST_F(YGNodeRareDataTest, the_dirtied_callback_gets_the_node_that_was_dirtied) {
+TEST_F(
+    YGNodeRareDataTest,
+    the_dirtied_callback_gets_the_node_that_was_dirtied) {
   YGNodeRef node = YGNodeNew();
   YGNodeSetMeasureFunc(node, measure);
   YGNodeSetDirtiedFunc(node, dirtied);

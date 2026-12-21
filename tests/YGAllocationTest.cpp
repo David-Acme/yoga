@@ -822,10 +822,7 @@ TEST_F(YGAllocationTest, clone_of_a_container_copies_its_child_list) {
   YGNodeFreeRecursive(parent);
 }
 
-float baselineAtBottom(
-    YGNodeConstRef /*node*/,
-    float /*width*/,
-    float height) {
+float baselineAtBottom(YGNodeConstRef /*node*/, float /*width*/, float height) {
   return height;
 }
 
@@ -858,8 +855,8 @@ TEST_F(YGAllocationTest, a_default_value_allocates_no_rare_data) {
 
 TEST_F(YGAllocationTest, the_first_rare_value_allocates_one_block) {
   YGNodeRef node = YGNodeNew();
-  const AllocationCount first = countAllocations(
-      [&] { YGNodeSetBaselineFunc(node, baselineAtBottom); });
+  const AllocationCount first =
+      countAllocations([&] { YGNodeSetBaselineFunc(node, baselineAtBottom); });
   const AllocationCount rest = countAllocations([&] {
     YGNodeSetDirtiedFunc(node, ignoreDirtied);
     YGNodeSetMinContentMeasureFunc(node, measureFixed);
