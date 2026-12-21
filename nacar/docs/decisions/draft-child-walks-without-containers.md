@@ -9,7 +9,7 @@ layout. Two walks of a node's children broke it.
 
 - MSVC's debug standard library allocates a proxy for every container object,
   even an empty one. The layout child iterator held a `std::forward_list` for
-  `display: contents`, so each walk allocated. Twelve tests failed on MSVC Debug
+  `display: contents`, so each walk allocated. Eleven tests failed on MSVC Debug
   (x64 and arm64).
 - Children out of `order` were copied into a `std::vector` on every layout, on
   every compiler. 0007 lists this as not met.
