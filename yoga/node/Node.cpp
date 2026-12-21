@@ -394,18 +394,6 @@ FloatOptional Node::resolveProcessedFlexBasis(
                                              : FloatOptional{0.0});
 }
 
-void Node::processDimensions() {
-  for (auto dim : {Dimension::Width, Dimension::Height}) {
-    if (style_.maxDimension(dim).isDefined() &&
-        yoga::inexactEquals(
-            style_.maxDimension(dim), style_.minDimension(dim))) {
-      processedDimensions_[yoga::to_underlying(dim)] = style_.maxDimension(dim);
-    } else {
-      processedDimensions_[yoga::to_underlying(dim)] = style_.dimension(dim);
-    }
-  }
-}
-
 Direction Node::resolveDirection(const Direction ownerDirection) const {
   if (style_.direction() == Direction::Inherit) {
     return ownerDirection != Direction::Inherit ? ownerDirection
@@ -467,41 +455,6 @@ void Node::markDirtyAndPropagate() {
       owner->markDirtyAndPropagate();
     }
   }
-}
-
-float Node::resolveFlexGrow() const {
-  // Root nodes flexGrow should always be 0
-  if (getOwner() == nullptr) {
-    return 0.0;
-  }
-  if (style_.flexGrow().isDefined()) {
-    return style_.flexGrow().unwrap();
-  }
-  if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-    return style_.flex().unwrap();
-  }
-  return Style::DefaultFlexGrow;
-}
-
-float Node::resolveFlexShrink() const {
-  if (getOwner() == nullptr) {
-    return 0.0;
-  }
-  if (style_.flexShrink().isDefined()) {
-    return style_.flexShrink().unwrap();
-  }
-  if (!config_->useWebDefaults() && style_.flex().isDefined() &&
-      style_.flex().unwrap() < 0.0f) {
-    return -style_.flex().unwrap();
-  }
-  return config_->useWebDefaults() ? Style::WebDefaultFlexShrink
-                                   : Style::DefaultFlexShrink;
-}
-
-bool Node::isNodeFlexible() {
-  return (
-      (style_.positionType() != PositionType::Absolute) &&
-      (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
 }
 
 void Node::reset() {
