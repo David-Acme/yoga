@@ -30,3 +30,4 @@ The format is [decision 0009](0009-documentation-standard.md).
 | [0007](0007-no-allocations-per-layout.md)                  | No allocation in a layout                                   | Accepted, 2026-12-17 | performance plan; merge `1d467184`        |
 | [0008](0008-no-quick-route.md)                             | The recommended solution, never the quick route             | Accepted, 2026-12-16 | nacar ADR 0031 (owner)                    |
 | [0009](0009-documentation-standard.md)                     | Documentation standard                                      | Accepted, 2026-12-21 | owner request                             |
+| [draft](draft-classic-exceptions.md)                       | Changes that Classic does not undo                          | Proposed             | merge of react/yoga#2136 and #2228        |

@@ -12,6 +12,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-17 | [Memory baseline](2026-12-17-memory-baseline.md)       | What does a tree cost in bytes and allocations?       |
 | 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)            | Where do the instructions go?                         |
 | 2026-12-21 | [Experiments](experiments.md)                          | What was tried and rejected, and when to try again?   |
+| 2026-12-21 | [`max-content` hot path](max-content-hot-path.md)      | Can layouts without the new features keep their cost? |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in

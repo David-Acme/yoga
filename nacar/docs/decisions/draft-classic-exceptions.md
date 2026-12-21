@@ -4,8 +4,8 @@ Status: Proposed
 
 ## Context
 
-A fix that changes fresh output normally gets an erratum bit, so that
-`YGErrataClassic` keeps the old geometry. Two applied changes alter layouts
+[Decision 0003](0003-errata-policy.md) gives a fix that changes fresh output an
+erratum bit, so that `YGErrataClassic` keeps the old geometry. Two applied changes alter layouts
 under Classic:
 
 - react/yoga#2136 aligns grid lanes items in the stacking axis. Grid lanes is

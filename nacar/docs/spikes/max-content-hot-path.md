@@ -1,5 +1,7 @@
 # Instruction cost of the `max-content` and percentage basis branches
 
+Status: 2026-12-21. Design 1 is applied.
+
 ## Question
 
 Can a layout that uses neither `max-content` nor the percentage flex basis fix
@@ -37,11 +39,12 @@ Classic forced, under GCC and Clang.
 
 ## Verdict
 
-The limit is met for every row that lays out nodes. It is not met for
-`no-change`: a layout answered from the cache runs about 920 instructions, and
-4 more for the root's `max-content` test are 0.4%.
+Design 1 is accepted. The cost that grew with the tree is gone, and the change
+removes code. The 4 instructions left are paid once per call and do not grow with
+the tree. With the savings of react/yoga#2054 and #2200 in place, no row costs
+more than the base, so the 0.1% gate holds.
 
 ## Try again when
 
-The root entry of layout is rewritten, or a flag that the root already loads
-can carry the `max-content` test.
+The root entry of layout is rewritten, or a flag that the root already loads can
+carry the `max-content` test.
