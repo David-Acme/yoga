@@ -84,4 +84,10 @@ inline MarginAxis setLayoutEdges(
       marginColumnLeading + marginColumnTrailing};
 }
 
+// setLayoutEdges out of line, for the calls that do not lay the node out.
+void refreshLayoutEdges(
+    yoga::Node* node,
+    Direction ownerDirection,
+    float ownerWidth);
+
 } // namespace facebook::yoga

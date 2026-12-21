@@ -189,7 +189,7 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     std::optional<LayoutResults::Edges> laidOutEdges;
     if (node->style().hasOwnerDependentEdges()) {
       laidOutEdges = layout.edges();
-      setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
+      refreshLayoutEdges(node, ownerDirection, ownerWidth);
     }
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(

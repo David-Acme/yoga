@@ -113,7 +113,7 @@ static void invalidateOwnerLayouts(const yoga::Node* const node) {
 #if __has_cpp_attribute(gnu::noinline)
 [[gnu::noinline]]
 #endif
-static void refreshLayoutEdges(
+void refreshLayoutEdges(
     yoga::Node* const node,
     const Direction ownerDirection,
     const float ownerWidth) {
