@@ -47,8 +47,7 @@ Node::Node(Node&& node) noexcept
       contentsChildrenCount_(node.contentsChildrenCount_),
       owner_(node.owner_),
       children_(std::move(node.children_)),
-      config_(node.config_),
-      processedDimensions_(node.processedDimensions_) {
+      config_(node.config_) {
   for (auto c : children_) {
     c->setOwner(this);
   }
@@ -392,6 +391,10 @@ FloatOptional Node::resolveProcessedFlexBasis(
   return value +
       (dimensionPaddingAndBorder.isDefined() ? dimensionPaddingAndBorder
                                              : FloatOptional{0.0});
+}
+
+bool Node::processedDimensionsMatchStyle() const {
+  return style_.processedDimensionsMatchStyle();
 }
 
 Direction Node::resolveDirection(const Direction ownerDirection) const {

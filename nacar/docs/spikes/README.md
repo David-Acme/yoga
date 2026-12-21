@@ -13,6 +13,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)            | Where do the instructions go?                                 |
 | 2026-12-21 | [Experiments](experiments.md)                          | What was tried and rejected, and when to try again?           |
 | 2026-12-21 | [Depth axis](2026-12-21-depth-axis.md)                 | What should a 2D layout engine offer for 3D content?          |
+| 2026-12-21 | [Style memo](2026-12-21-style-memo.md)                 | Where should values derived from the style be kept?           |
 | 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)             | Why is a node visited so often, and what do other engines do? |
 
 Tool results that are dated too, kept next to their tools:

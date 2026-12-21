@@ -56,30 +56,11 @@ python3 nacar/bench/run_scenarios.py compare --base <base dir> --head <head dir>
   prototype, the owner's acceptance of changed results, and a trace of where live
   and fresh diverge in the failing seeds.
 
-## Style value memo, four groups (v0)
+## Style value memo
 
-- Question: does keeping resolved dimensions, basis, grow and shrink on the node
-  save instructions?
-- Base: `6a022db7`. Method: a lazy per-group memo, cleared when the node is
-  dirtied; the matrix.
-- Before and after: sum -5.489%, `nested-10000 full` -10.90%. Three flat `full`
-  rows +1.49%. `Node` 688 to 728 bytes.
-- Verdict: rejected by the [0.1% gate](../decisions/0006-instruction-counts-as-the-performance-gate.md).
-- Try again: when the flat-tree cost is found and removed (it was not profiled),
-  and the owner accepts a larger `Node`.
-
-## Style value memo, dimensions only (v1 and v2)
-
-- Question: does keeping only the processed dimensions avoid the flat-tree cost?
-- Base: `6a022db7`. Method: as v0 with one group. v2 sets the flag only on clean
-  nodes.
-- Before and after: v1 sum -3.365%, three flat `full` rows +0.116%, `Node` 688.
-  v2 sum -0.892%, 27 rows above +0.1%.
-- Verdict: both rejected by the gate.
-- Try again: v1 only if the owner accepts the three rows. A third design,
-  computing the dimensions in the style setters, passed the gate on `4e024b50`
-  (sum -3.371%, no row above +0.1%, instruction cache misses +17.4%). It is not
-  merged.
+Three designs that kept derived values in `Node` were rejected. The figures, the
+reasons and when to try again are in the
+[style memo study](2026-12-21-style-memo.md).
 
 ## Link-time optimisation and `-O3`
 
