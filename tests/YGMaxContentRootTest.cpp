@@ -286,3 +286,53 @@ TEST(MaxContentRoot, height_max_content_with_margins) {
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
+
+// A minimum or maximum of `max-content` on its own does not bound the box, so
+// it must not change the layout either
+TEST(MaxContentBound, a_bound_alone_leaves_the_layout_unchanged) {
+  using Setter = void (*)(YGNodeRef);
+  const Setter setters[] = {
+      nullptr,
+      YGNodeStyleSetMinWidthMaxContent,
+      YGNodeStyleSetMaxWidthMaxContent,
+      YGNodeStyleSetMinHeightMaxContent,
+      YGNodeStyleSetMaxHeightMaxContent};
+
+  float unsetWidth = 0;
+  for (const Setter setter : setters) {
+    YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, YGErrataNone);
+
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+    YGNodeStyleSetWidth(root, 500);
+
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    if (setter != nullptr) {
+      setter(row);
+    }
+    YGNodeInsertChild(root, row, 0);
+
+    for (const float basis : {10.0f, 90.0f}) {
+      YGNodeRef item = YGNodeNewWithConfig(config);
+      YGNodeStyleSetFlexBasis(item, basis);
+      YGNodeInsertChild(row, item, YGNodeGetChildCount(row));
+      YGNodeRef content = YGNodeNewWithConfig(config);
+      YGNodeStyleSetWidth(content, 50);
+      YGNodeStyleSetHeight(content, 30);
+      YGNodeInsertChild(item, content, 0);
+    }
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    if (setter == nullptr) {
+      unsetWidth = YGNodeLayoutGetWidth(row);
+    } else {
+      EXPECT_FLOAT_EQ(unsetWidth, YGNodeLayoutGetWidth(row));
+    }
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
