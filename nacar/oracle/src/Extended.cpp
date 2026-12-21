@@ -60,14 +60,15 @@ struct TreeState {
 
 /** The same final state as `model`, built from scratch with its own configs,
  * node types and settings. Every config of the pool is mirrored, including
- * the ones no node uses. */
+ * the ones no node uses. With `unrounded`, every config has point scale 0: the
+ * reference of the grid rule. */
 class FreshTree {
  public:
-  explicit FreshTree(const Model& model) {
+  explicit FreshTree(const Model& model, bool unrounded = false) {
     leaves_.resize(MAX_NODES);
     for (const auto& config : model.configs()) {
       auto* ref = YGConfigNew();
-      YGConfigSetPointScaleFactor(ref, config.scale);
+      YGConfigSetPointScaleFactor(ref, unrounded ? 0.0F : config.scale);
       YGConfigSetErrata(ref, static_cast<YGErrata>(config.errata));
       configs_.push_back(ref);
     }
@@ -124,19 +125,25 @@ class FreshTree {
     return refs_[index];
   }
 
+  const std::array<YGNodeRef, MAX_NODES>& refs() const {
+    return refs_;
+  }
+
  private:
   std::array<YGNodeRef, MAX_NODES> refs_{};
   std::vector<LeafParams> leaves_;
   std::vector<YGConfigRef> configs_;
 };
 
-/** The node and its ancestors, in model order, read from `tree`. */
-std::vector<YGNodeConstRef>
-chainOf(const Model& model, const TreeState& tree, std::size_t node) {
+/** The node and its ancestors, in model order, read from `refs`. */
+std::vector<YGNodeConstRef> chainOf(
+    const Model& model,
+    const std::array<YGNodeRef, MAX_NODES>& refs,
+    std::size_t node) {
   std::vector<YGNodeConstRef> chain;
   for (auto current = node; current != NO_NODE;
        current = model.node(current).parent) {
-    chain.push_back(tree.refs[current]);
+    chain.push_back(refs[current]);
   }
   return chain;
 }
@@ -365,6 +372,8 @@ class Run {
       bool clone) {
     FreshTree fresh{model};
     fresh.layout(layout);
+    FreshTree reference{model, true};
+    reference.layout(layout);
     const auto nodes = model.subtree(0);
     for (const auto node : nodes) {
       const auto actual = readLayout(tree.refs[node]);
@@ -404,7 +413,9 @@ class Run {
       }
     }
     for (const auto node : nodes) {
-      const auto check = gridCheck(chainOf(model, tree, node));
+      const auto check = gridCheck(
+          chainOf(model, tree.refs, node),
+          chainOf(model, reference.refs(), node));
       if (check.violated) {
         record(
             clone ? FailureKind::CloneGrid : FailureKind::Grid,
@@ -718,32 +729,34 @@ class Printer {
     }
   }
 
-  void printFreshCheck(const Model& model, const Edit& layout) {
-    out_ << "  {\n"
-         << "  // Fresh tree built from this step's state, with no edit "
-            "history.\n";
+  void printFresh(
+      const Model& model,
+      const std::string& tree,
+      bool unrounded,
+      const Edit& layout) {
     for (std::size_t config = 0; config < model.configs().size(); ++config) {
       const auto& value = model.configs()[config];
-      const auto name = "fcfg" + std::to_string(config);
+      const auto name = tree + "cfg" + std::to_string(config);
       out_ << "  YGConfigRef " << name << " = YGConfigNew();\n"
            << "  YGConfigSetPointScaleFactor(" << name << ", "
-           << formatFloat(value.scale) << ");\n"
+           << formatFloat(unrounded ? 0.0F : value.scale) << ");\n"
            << "  YGConfigSetErrata(" << name << ", static_cast<YGErrata>("
            << value.errata << "));\n";
     }
     const auto alive = model.alive();
     for (const auto node : alive) {
       const auto& state = model.node(node);
-      const auto fresh = "f" + std::to_string(node);
-      out_ << "  YGNodeRef " << fresh << " = YGNodeNewWithConfig(fcfg"
-           << state.config << ");\n";
+      const auto fresh = tree + std::to_string(node);
+      const auto leaf = tree + "leaf" + std::to_string(node);
+      out_ << "  YGNodeRef " << fresh << " = YGNodeNewWithConfig(" << tree
+           << "cfg" << state.config << ");\n";
       if (state.measured) {
-        out_ << "  nacar::oracle::LeafParams fleaf" << node
+        out_ << "  nacar::oracle::LeafParams " << leaf
              << "{.width = " << formatFloat(state.leaf.width)
              << ", .height = " << formatFloat(state.leaf.height) << "};\n"
              << "  YGNodeSetMeasureFunc(" << fresh
              << ", nacar::oracle::measureLeaf);\n"
-             << "  YGNodeSetContext(" << fresh << ", &fleaf" << node << ");\n";
+             << "  YGNodeSetContext(" << fresh << ", &" << leaf << ");\n";
       }
       out_ << "  YGNodeSetNodeType(" << fresh << ", "
            << (state.text ? "YGNodeTypeText" : "YGNodeTypeDefault") << ");\n";
@@ -761,13 +774,41 @@ class Printer {
     for (const auto parent : alive) {
       const auto& children = model.node(parent).children;
       for (std::size_t position = 0; position < children.size(); ++position) {
-        out_ << "  YGNodeInsertChild(f" << parent << ", f" << children[position]
-             << ", " << position << ");\n";
+        out_ << "  YGNodeInsertChild(" << tree << parent << ", " << tree
+             << children[position] << ", " << position << ");\n";
       }
     }
-    out_ << "  YGNodeCalculateLayout(f0, " << formatLayoutArgument(layout.width)
-         << ", " << formatLayoutArgument(layout.height) << ", "
+    out_ << "  YGNodeCalculateLayout(" << tree << "0, "
+         << formatLayoutArgument(layout.width) << ", "
+         << formatLayoutArgument(layout.height) << ", "
          << (layout.rtl ? "YGDirectionRTL" : "YGDirectionLTR") << ");\n\n";
+  }
+
+  void printFree(const Model& model, const std::string& tree) {
+    out_ << "  YGNodeFreeRecursive(" << tree << "0);\n";
+    for (std::size_t config = 0; config < model.configs().size(); ++config) {
+      out_ << "  YGConfigFree(" << tree << "cfg" << config << ");\n";
+    }
+  }
+
+  static std::string treeNames(
+      const std::vector<std::size_t>& nodes,
+      const std::string& tree) {
+    std::string text;
+    for (const auto node : nodes) {
+      text += (text.empty() ? "" : ", ") + tree + std::to_string(node);
+    }
+    return text;
+  }
+
+  void printFreshCheck(const Model& model, const Edit& layout) {
+    out_ << "  {\n"
+         << "  // Fresh trees built from this step's state, with no edit "
+            "history: f<N> with the model's configs, and u<N> with every "
+            "config at point scale 0, the unrounded reference of the grid "
+            "rule.\n";
+    printFresh(model, "f", false, layout);
+    printFresh(model, "u", true, layout);
     const auto laidOut = model.subtree(0);
     for (const auto node : laidOut) {
       const auto live = inSession_ ? cloneName(node) : origName(node);
@@ -785,13 +826,11 @@ class Printer {
         chain.push_back(current);
       }
       out_ << "  EXPECT_FALSE(nacar::oracle::gridCheck({"
-           << namesOf(chain, inSession_) << "}).violated) << \"grid node "
-           << node << "\";\n";
+           << namesOf(chain, inSession_) << "}, {" << treeNames(chain, "u")
+           << "}).violated) << \"grid node " << node << "\";\n";
     }
-    out_ << "  YGNodeFreeRecursive(f0);\n";
-    for (std::size_t config = 0; config < model.configs().size(); ++config) {
-      out_ << "  YGConfigFree(fcfg" << config << ");\n";
-    }
+    printFree(model, "f");
+    printFree(model, "u");
     out_ << "  }\n";
   }
 
