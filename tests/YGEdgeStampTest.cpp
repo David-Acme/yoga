@@ -485,7 +485,7 @@ TEST(YogaTest, edge_stamp_measure_callback_reads_padding_in_every_call) {
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
   for (std::size_t i = 0; i < 2; ++i) {
     const auto text = YGNodeNewWithConfig(config);
-    YGNodeStyleSetPadding(text, YGEdgeTop, 20.0F);
+    YGNodeStyleSetPaddingPercent(text, YGEdgeTop, 10.0F);
     YGNodeStyleSetFlexShrink(text, 1.0F);
     YGNodeSetMeasureFunc(
         text,
@@ -505,7 +505,7 @@ TEST(YogaTest, edge_stamp_measure_callback_reads_padding_in_every_call) {
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
   EXPECT_TRUE(probedMinContent);
   for (const float padding : seen) {
-    EXPECT_FLOAT_EQ(padding, 20.0F);
+    EXPECT_FLOAT_EQ(padding, 12.0F);
   }
   YGNodeFreeRecursive(root);
   YGConfigFree(config);

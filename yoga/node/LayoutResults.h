@@ -167,14 +167,6 @@ struct LayoutResults {
     padding_[yoga::to_underlying(physicalEdge)] = dimension;
   }
 
-  void setEdgesOwnerDependent(bool ownerDependent) {
-    edgesOwnerDependent_ = ownerDependent;
-  }
-
-  bool edgesOwnerDependent() const {
-    return edgesOwnerDependent_;
-  }
-
   struct Edges {
     std::array<float, 4> margin;
     std::array<float, 4> border;
@@ -197,7 +189,6 @@ struct LayoutResults {
 
  private:
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
-  bool edgesOwnerDependent_ : 1 = true;
   bool hadOverflow_ : 1 = false;
   bool computedAutoMinMainSizeResolved_ : 1 = false;
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;

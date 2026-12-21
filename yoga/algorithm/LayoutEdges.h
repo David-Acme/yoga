@@ -12,9 +12,17 @@
 
 namespace facebook::yoga {
 
-// Writes the margins, borders and paddings of `node` for the direction and
-// owner width of the current pass.
-inline void setLayoutEdges(
+struct MarginAxis {
+  float row;
+  float column;
+};
+
+// Writes the margins, borders and paddings of `node` for a direction and owner
+// width, and returns its margins along each axis.
+#if __has_cpp_attribute(gnu::always_inline)
+[[gnu::always_inline]]
+#endif
+inline MarginAxis setLayoutEdges(
     yoga::Node* const node,
     const Direction direction,
     const float ownerWidth) {
@@ -70,6 +78,10 @@ inline void setLayoutEdges(
       node->style().computeInlineEndPadding(
           flexColumnDirection, direction, ownerWidth),
       PhysicalEdge::Bottom);
+
+  return {
+      marginRowLeading + marginRowTrailing,
+      marginColumnLeading + marginColumnTrailing};
 }
 
 } // namespace facebook::yoga

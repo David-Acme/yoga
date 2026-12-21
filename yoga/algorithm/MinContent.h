@@ -186,13 +186,18 @@ inline MinContentSize measureOrWalkMinContentMainSize(
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
     // This probe is not a visit, so its callback gets the probe's edges and the
     // laid out ones are put back.
-    const LayoutResults::Edges laidOutEdges = layout.edges();
-    setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
+    std::optional<LayoutResults::Edges> laidOutEdges;
+    if (node->style().hasOwnerDependentEdges()) {
+      laidOutEdges = layout.edges();
+      setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
+    }
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
-    layout.setEdges(laidOutEdges);
+    if (laidOutEdges.has_value()) {
+      layout.setEdges(*laidOutEdges);
+    }
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;
     layout.setMinContentResolvesAgainstOwnerWidth(

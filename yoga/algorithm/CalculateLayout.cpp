@@ -101,16 +101,6 @@ void constrainMaxSizeForMode(
   }
 }
 
-// Rewrites the edges of a node whose layout is answered from its cache.
-static void refreshLayoutEdges(
-    yoga::Node* const node,
-    const Direction ownerDirection,
-    const float ownerWidth) {
-  setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
-  node->getLayout().setEdgesOwnerDependent(
-      node->style().hasOwnerDependentEdges());
-}
-
 // Keeps every layout above `node` from being answered from its cache, so that
 // the node is visited again.
 static void invalidateOwnerLayouts(const yoga::Node* const node) {
@@ -118,6 +108,16 @@ static void invalidateOwnerLayouts(const yoga::Node* const node) {
        owner = owner->getOwner()) {
     owner->getLayout().cachedLayout = {};
   }
+}
+
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static void refreshLayoutEdges(
+    yoga::Node* const node,
+    const Direction ownerDirection,
+    const float ownerWidth) {
+  setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
 }
 
 static void measureNodeWithMeasureFunc(
@@ -1994,13 +1994,8 @@ std::optional<float> calculateLayoutImpl(
     node->setLayoutHadOverflow(false);
   }
 
-  setLayoutEdges(node, direction, ownerWidth);
-  const float marginAxisRow =
-      node->getLayout().margin(PhysicalEdge::Left) +
-      node->getLayout().margin(PhysicalEdge::Right);
-  const float marginAxisColumn =
-      node->getLayout().margin(PhysicalEdge::Top) +
-      node->getLayout().margin(PhysicalEdge::Bottom);
+  const auto [marginAxisRow, marginAxisColumn] =
+      setLayoutEdges(node, direction, ownerWidth);
 
   if (node->hasMeasureFunc()) {
     measureNodeWithMeasureFunc(
@@ -2981,7 +2976,7 @@ bool calculateLayoutInternal(
   }
 
   if (cachedResults != nullptr) {
-    if (performLayout && layout->edgesOwnerDependent()) {
+    if (performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
       refreshLayoutEdges(node, ownerDirection, ownerWidth);
     }
     layout->setMeasuredDimension(
@@ -3000,9 +2995,11 @@ bool calculateLayoutInternal(
     // answered from an ancestor's cache keeps. Its callbacks still read the
     // edges of this pass. A baseline callback runs after the visit, so a node
     // that has one keeps the edges of the measure pass, and is visited again if
-    // they depend on the owner and changed.
-    const bool restoresEdges = !performLayout && !node->hasBaselineFunc();
-    const LayoutResults::Edges laidOutEdges = layout->edges();
+    // they changed.
+    std::optional<LayoutResults::Edges> laidOutEdges;
+    if (!performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
+      laidOutEdges = layout->edges();
+    }
     while (const auto exactWidth = calculateLayoutImpl(
                node,
                passWidth,
@@ -3021,14 +3018,12 @@ bool calculateLayoutInternal(
       passWidth = *exactWidth;
       passWidthMode = SizingMode::StretchFit;
     }
-    if (restoresEdges) {
-      layout->setEdges(laidOutEdges);
-    } else if (performLayout) {
-      layout->setEdgesOwnerDependent(node->style().hasOwnerDependentEdges());
-    } else if (
-        node->style().hasOwnerDependentEdges() &&
-        layout->edges() != laidOutEdges) {
-      invalidateOwnerLayouts(node);
+    if (laidOutEdges.has_value()) [[unlikely]] {
+      if (!node->hasBaselineFunc()) {
+        layout->setEdges(*laidOutEdges);
+      } else if (layout->edges() != *laidOutEdges) {
+        invalidateOwnerLayouts(node);
+      }
     }
     layout->lastOwnerDirection = ownerDirection;
     layout->configVersion = node->getConfig()->getVersion();
