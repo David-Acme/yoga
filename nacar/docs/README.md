@@ -2,13 +2,14 @@
 
 Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 
-| Question                               | Read                                              |
-| -------------------------------------- | ------------------------------------------------- |
-| What does a term mean?                 | [Glossary](CONTEXT.md)                            |
-| What differs from upstream?            | [Changes from upstream](changes-from-upstream.md) |
-| What changed for a user of the engine? | [Changelog](../CHANGELOG.md)                      |
-| What went wrong before?                | [Lessons](lessons.md)                             |
-| What is left to do?                    | [Work ahead](plans/2026-12-21-roadmap.md)         |
+| Question                                 | Read                                              |
+| ---------------------------------------- | ------------------------------------------------- |
+| What does a term mean?                   | [Glossary](CONTEXT.md)                            |
+| What differs from upstream?              | [Changes from upstream](changes-from-upstream.md) |
+| What changed for a user of the engine?   | [Changelog](../CHANGELOG.md)                      |
+| What went wrong before?                  | [Lessons](lessons.md)                             |
+| What is left to do?                      | [Work ahead](plans/2026-12-21-roadmap.md)         |
+| How will 3D content take part in layout? | [Depth axis](plans/2026-12-21-depth-axis.md)      |
 
 ## Why: decisions
 
