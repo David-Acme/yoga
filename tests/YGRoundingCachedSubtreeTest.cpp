@@ -8,6 +8,8 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
+#include <vector>
+
 TEST(
     YogaTest,
     rounding_cached_grandchild_matches_fresh_layout_after_ancestor_moves) {
@@ -209,4 +211,116 @@ TEST(YogaTest, rounding_errata_restores_previous_rounding_of_cached_root) {
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
+}
+
+namespace {
+
+std::vector<YGNodeConstRef> clonedNodes;
+
+YGNodeRef recordClone(YGNodeConstRef node, YGNodeConstRef, size_t) {
+  clonedNodes.push_back(node);
+  return YGNodeClone(node);
+}
+
+void expectPublicZero(YGNodeConstRef node) {
+  EXPECT_EQ(YGNodeLayoutGetLeft(node), 0.0f);
+  EXPECT_EQ(YGNodeLayoutGetTop(node), 0.0f);
+  EXPECT_EQ(YGNodeLayoutGetWidth(node), 0.0f);
+  EXPECT_EQ(YGNodeLayoutGetHeight(node), 0.0f);
+}
+
+// A display: none child of an unscaled node at a fractional position, holding a
+// scaled child of its own, is laid out, then laid out again in a cloned tree.
+void expectHiddenSubtreeKeptAcrossClone(float hiddenScale) {
+  YGConfigRef scaled = YGConfigNew();
+  YGConfigRef unscaled = YGConfigNew();
+  YGConfigSetPointScaleFactor(unscaled, 0.0f);
+  YGConfigSetCloneNodeFunc(scaled, recordClone);
+  YGConfigSetCloneNodeFunc(unscaled, recordClone);
+  YGConfigRef hiddenConfig = hiddenScale == 0.0f ? unscaled : scaled;
+
+  YGNodeRef root = YGNodeNewWithConfig(unscaled);
+  YGNodeRef parent = YGNodeNewWithConfig(unscaled);
+  YGNodeStyleSetPositionType(parent, YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(parent, YGEdgeLeft, 10.3f);
+  YGNodeStyleSetPosition(parent, YGEdgeTop, 20.7f);
+  YGNodeStyleSetWidth(parent, 50.0f);
+  YGNodeStyleSetHeight(parent, 50.0f);
+  YGNodeRef hidden = YGNodeNewWithConfig(hiddenConfig);
+  YGNodeStyleSetDisplay(hidden, YGDisplayNone);
+  YGNodeRef inner = YGNodeNewWithConfig(scaled);
+  YGNodeInsertChild(root, parent, 0);
+  YGNodeInsertChild(parent, hidden, 0);
+  YGNodeInsertChild(hidden, inner, 0);
+  YGNodeCalculateLayout(root, 200.0f, 200.0f, YGDirectionLTR);
+  expectPublicZero(hidden);
+  expectPublicZero(inner);
+
+  YGNodeRef nextRoot = YGNodeClone(root);
+  YGNodeRef nextParent = YGNodeClone(parent);
+  YGNodeSwapChild(nextRoot, nextParent, 0);
+  YGNodeStyleSetWidth(nextParent, 51.0f);
+  clonedNodes.clear();
+  YGNodeCalculateLayout(nextRoot, 200.0f, 200.0f, YGDirectionLTR);
+
+  // The hidden child itself is cloned with the other children of its parent,
+  // which was laid out again. Its subtree is already zeroed out.
+  EXPECT_EQ(clonedNodes, std::vector<YGNodeConstRef>{hidden});
+  YGNodeRef nextHidden = YGNodeGetChild(nextParent, 0);
+  EXPECT_EQ(YGNodeGetChild(nextHidden, 0), inner);
+  expectPublicZero(nextHidden);
+  expectPublicZero(inner);
+
+  YGNodeFree(nextHidden);
+  YGNodeFree(nextParent);
+  YGNodeFree(nextRoot);
+  YGNodeFree(inner);
+  YGNodeFree(hidden);
+  YGNodeFree(parent);
+  YGNodeFree(root);
+  YGConfigFree(scaled);
+  YGConfigFree(unscaled);
+}
+
+} // namespace
+
+TEST(YogaTest, rounding_keeps_a_hidden_subtree_of_an_unscaled_node_zeroed) {
+  expectHiddenSubtreeKeptAcrossClone(0.0f);
+}
+
+TEST(YogaTest, rounding_keeps_a_scaled_hidden_child_of_an_unscaled_node_zeroed) {
+  expectHiddenSubtreeKeptAcrossClone(1.0f);
+}
+
+TEST(YogaTest, rounding_gives_a_contents_node_of_an_unscaled_node_no_position) {
+  YGConfigRef scaled = YGConfigNew();
+  YGConfigRef unscaled = YGConfigNew();
+  YGConfigSetPointScaleFactor(unscaled, 0.0f);
+
+  YGNodeRef root = YGNodeNewWithConfig(unscaled);
+  YGNodeRef parent = YGNodeNewWithConfig(unscaled);
+  YGNodeStyleSetPositionType(parent, YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(parent, YGEdgeLeft, 10.3f);
+  YGNodeStyleSetPosition(parent, YGEdgeTop, 20.7f);
+  YGNodeStyleSetWidth(parent, 50.0f);
+  YGNodeStyleSetHeight(parent, 50.0f);
+  YGNodeRef contents = YGNodeNewWithConfig(scaled);
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeRef child = YGNodeNewWithConfig(scaled);
+  YGNodeStyleSetWidth(child, 10.0f);
+  YGNodeStyleSetHeight(child, 10.0f);
+  YGNodeInsertChild(root, parent, 0);
+  YGNodeInsertChild(parent, contents, 0);
+  YGNodeInsertChild(contents, child, 0);
+  YGNodeCalculateLayout(root, 200.0f, 200.0f, YGDirectionLTR);
+
+  expectPublicZero(contents);
+  // The child's box is the parent's: its absolute edge is on its own grid.
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetLeft(parent) + YGNodeLayoutGetLeft(child), 10.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(parent) + YGNodeLayoutGetTop(child), 21.0f);
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(scaled);
+  YGConfigFree(unscaled);
 }
