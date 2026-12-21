@@ -1504,7 +1504,13 @@ static void resolveFlexibleLength(
   flexLine.layout.remainingFreeSpace = originalFreeSpace - distributedFreeSpace;
 }
 
-static void justifyMainAxis(
+// One call site. Without the attribute, GCC's growth limit for
+// calculateLayoutImpl drops this inline when unrelated code in it changes size,
+// at the price of a call per flex line.
+#if __has_cpp_attribute(gnu::always_inline)
+[[gnu::always_inline]]
+#endif
+static inline void justifyMainAxis(
     yoga::Node* const node,
     FlexLine& flexLine,
     const FlexDirection mainAxis,
@@ -3116,6 +3122,12 @@ static uint32_t nextGenerationCount() {
 
 // Whether an in-flow child of `node` has a size, margin, padding or horizontal
 // offset that is a percentage of the node's width.
+// Out of line: inlined into calculateLayout, its walk of the layout children
+// changes the register allocation there and costs instructions even when the
+// layout is answered from the cache.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
 static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
   for (const auto child : node->getLayoutChildren()) {
     const auto& style = child->style();

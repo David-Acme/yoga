@@ -189,3 +189,51 @@ TEST(YogaTest, layoutable_children_contents_root_node) {
 
   YGNodeFreeRecursive(root);
 }
+
+// A copied or assigned iterator inside nested display: contents subtrees keeps
+// its own way back up, so each one finishes the walk on its own.
+TEST(YogaTest, layoutable_children_iterator_copies_walk_independently) {
+  // [A (contents: B (contents: c, d), e), f]
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef a = YGNodeNew();
+  YGNodeRef b = YGNodeNew();
+  YGNodeRef c = YGNodeNew();
+  YGNodeRef d = YGNodeNew();
+  YGNodeRef e = YGNodeNew();
+  YGNodeRef f = YGNodeNew();
+  YGNodeStyleSetDisplay(a, YGDisplayContents);
+  YGNodeStyleSetDisplay(b, YGDisplayContents);
+  YGNodeInsertChild(root, a, 0);
+  YGNodeInsertChild(root, f, 1);
+  YGNodeInsertChild(a, b, 0);
+  YGNodeInsertChild(a, e, 1);
+  YGNodeInsertChild(b, c, 0);
+  YGNodeInsertChild(b, d, 1);
+
+  const auto children = facebook::yoga::resolveRef(root)->getLayoutChildren();
+  const auto rest = [&children](auto iterator) {
+    std::vector<facebook::yoga::Node*> nodes;
+    for (; iterator != children.end(); ++iterator) {
+      nodes.push_back(*iterator);
+    }
+    return nodes;
+  };
+  const std::vector<facebook::yoga::Node*> fromC = {
+      facebook::yoga::resolveRef(c),
+      facebook::yoga::resolveRef(d),
+      facebook::yoga::resolveRef(e),
+      facebook::yoga::resolveRef(f),
+  };
+
+  auto first = children.begin();
+  auto copy = first;
+  EXPECT_EQ(rest(first++), fromC);
+  EXPECT_EQ(rest(copy), fromC);
+
+  auto assigned = children.end();
+  assigned = copy;
+  EXPECT_EQ(rest(std::move(copy)), fromC);
+  EXPECT_EQ(rest(assigned), fromC);
+
+  YGNodeFreeRecursive(root);
+}
