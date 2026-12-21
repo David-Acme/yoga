@@ -18,6 +18,7 @@
 #include <string>
 
 #include "nacar/oracle/src/Engine.h"
+#include "nacar/oracle/src/Expect.h"
 #include "nacar/oracle/src/Properties.h"
 #include "nacar/oracle/src/Repro.h"
 #include "nacar/oracle/src/Scenario.h"
@@ -48,6 +49,7 @@ struct Totals {
   std::uint64_t mismatchSeeds = 0;
   std::uint64_t nonFiniteSteps = 0;
   std::uint64_t nonFiniteSeeds = 0;
+  std::uint64_t dirtySteps = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t firstMismatchSeed = 0;
   std::uint64_t firstNonFiniteSeed = 0;
@@ -65,6 +67,7 @@ Totals sweep(bool grid, std::uint64_t seeds, std::uint64_t steps) {
     }
     totals.mismatchSteps += report.mismatchSteps();
     totals.nonFiniteSteps += report.nonFiniteSteps();
+    totals.dirtySteps += report.dirtySteps;
     if (report.mismatchSteps() != 0) {
       if (totals.mismatchSeeds == 0) {
         totals.firstMismatchSeed = seed;
@@ -187,6 +190,7 @@ void expectBaselinePass(bool grid, const char* path) {
       hexOf(totals.fingerprint),
       baselineText(baseline, "fingerprint"));
   EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
+  EXPECT_EQ(totals.dirtySteps, 0U) << "layout steps left a dirty node";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
         grid,
@@ -348,4 +352,228 @@ TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
       [](const Scenario&) { return false; });
   EXPECT_EQ(failure->step + 1, minimal.steps.size());
   EXPECT_TRUE(minimal.dropped.empty());
+}
+
+namespace {
+
+void expectNoDirtyNodes(YGNodeRef node, const char* label) {
+  EXPECT_FALSE(YGNodeIsDirty(node)) << label;
+  for (uint32_t i = 0; i < YGNodeGetChildCount(node); i++) {
+    expectNoDirtyNodes(YGNodeGetChild(node, i), label);
+  }
+}
+
+int gDirtiedCount = 0;
+
+void countDirtied(YGNodeConstRef) {
+  gDirtiedCount++;
+}
+
+YGNodeRef makeDisplayNoneTree(YGConfigRef config, float dWidth, YGNodeRef* a, YGNodeRef* d) {
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 100.0F);
+  YGNodeStyleSetHeight(root, 100.0F);
+  *a = YGNodeNewWithConfig(config);
+  *d = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(*d, dWidth);
+  YGNodeStyleSetHeight(*d, 10.0F);
+  YGNodeInsertChild(*a, *d, 0);
+  YGNodeRef b = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(b, 10.0F);
+  YGNodeStyleSetHeight(b, 10.0F);
+  YGNodeInsertChild(root, *a, 0);
+  YGNodeInsertChild(root, b, 1);
+  return root;
+}
+
+} // namespace
+
+TEST(HistoryOracle, DisplayNoneSubtreeLeavesNoDirtyDescendant) {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef a = nullptr;
+  YGNodeRef d = nullptr;
+  YGNodeRef root = makeDisplayNoneTree(config, 10.0F, &a, &d);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetDisplay(a, YGDisplayNone);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(d, 20.0F);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  expectNoDirtyNodes(root, "after restyling a display none descendant");
+
+  YGNodeStyleSetDisplay(a, YGDisplayFlex);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  expectNoDirtyNodes(root, "after display flex again");
+
+  YGNodeRef freshA = nullptr;
+  YGNodeRef freshD = nullptr;
+  YGNodeRef fresh = makeDisplayNoneTree(config, 20.0F, &freshA, &freshD);
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  nacar::oracle::expectSameLayout(root, fresh, "root");
+  nacar::oracle::expectSameLayout(a, freshA, "a");
+  nacar::oracle::expectSameLayout(d, freshD, "d");
+  YGNodeFreeRecursive(fresh);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(HistoryOracle, DirtiedCallbackFiresOnCleanToDirtyOnly) {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef a = nullptr;
+  YGNodeRef d = nullptr;
+  YGNodeRef root = makeDisplayNoneTree(config, 10.0F, &a, &d);
+  YGNodeSetDirtiedFunc(d, countDirtied);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetDisplay(a, YGDisplayNone);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  gDirtiedCount = 0;
+
+  YGNodeStyleSetWidth(d, 20.0F);
+  EXPECT_EQ(gDirtiedCount, 1);
+  YGNodeStyleSetWidth(d, 25.0F);
+  EXPECT_EQ(gDirtiedCount, 1);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(d, 30.0F);
+  EXPECT_EQ(gDirtiedCount, 2);
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+namespace {
+
+struct CountedLeaf {
+  int calls = 0;
+};
+
+YGSize measureCountedLeaf(
+    YGNodeConstRef node,
+    float,
+    YGMeasureMode,
+    float,
+    YGMeasureMode) {
+  static_cast<CountedLeaf*>(YGNodeGetContext(node))->calls += 1;
+  return YGSize{10.0F, 10.0F};
+}
+
+void expectLayoutUnchanged(
+    const nacar::oracle::LayoutValues& before,
+    YGNodeConstRef node,
+    const char* label) {
+  const auto after = nacar::oracle::readLayout(node);
+  for (std::size_t field = 0; field < nacar::oracle::LAYOUT_FIELD_COUNT;
+       ++field) {
+    EXPECT_EQ(
+        nacar::oracle::bitsOf(before[field]),
+        nacar::oracle::bitsOf(after[field]))
+        << label << " " << nacar::oracle::LAYOUT_FIELD_NAMES[field];
+  }
+}
+
+} // namespace
+
+TEST(HistoryOracle, DisplayNoneThenFlexMatchesFreshAfterDeepRestyle) {
+  YGConfigRef config = YGConfigNew();
+  CountedLeaf liveLeaf;
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 100.0F);
+  YGNodeStyleSetHeight(root, 100.0F);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeRef a = YGNodeNewWithConfig(config);
+  YGNodeRef b = YGNodeNewWithConfig(config);
+  YGNodeRef c = YGNodeNewWithConfig(config);
+  YGNodeRef d = YGNodeNewWithConfig(config);
+  YGNodeRef e = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexGrow(a, 1.0F);
+  YGNodeStyleSetFlexGrow(b, 1.0F);
+  YGNodeStyleSetFlexGrow(c, 1.0F);
+  YGNodeSetMeasureFunc(d, measureCountedLeaf);
+  YGNodeSetContext(d, &liveLeaf);
+  YGNodeStyleSetWidth(e, 30.0F);
+  YGNodeInsertChild(root, a, 0);
+  YGNodeInsertChild(root, e, 1);
+  YGNodeInsertChild(a, b, 0);
+  YGNodeInsertChild(b, c, 0);
+  YGNodeInsertChild(c, d, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  const int callsBeforeNone = liveLeaf.calls;
+  YGNodeStyleSetDisplay(a, YGDisplayNone);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(liveLeaf.calls, callsBeforeNone) << "measured while display none";
+  YGNodeStyleSetDisplay(a, YGDisplayFlex);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_GT(liveLeaf.calls, callsBeforeNone)
+      << "the zeroed cache answered the measure of a clean leaf";
+  YGNodeStyleSetWidth(d, 20.0F);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef fresh = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(fresh, 100.0F);
+  YGNodeStyleSetHeight(fresh, 100.0F);
+  YGNodeStyleSetFlexDirection(fresh, YGFlexDirectionRow);
+  YGNodeRef fa = YGNodeNewWithConfig(config);
+  YGNodeRef fb = YGNodeNewWithConfig(config);
+  YGNodeRef fc = YGNodeNewWithConfig(config);
+  YGNodeRef fd = YGNodeNewWithConfig(config);
+  YGNodeRef fe = YGNodeNewWithConfig(config);
+  CountedLeaf freshLeaf;
+  YGNodeStyleSetFlexGrow(fa, 1.0F);
+  YGNodeStyleSetFlexGrow(fb, 1.0F);
+  YGNodeStyleSetFlexGrow(fc, 1.0F);
+  YGNodeSetMeasureFunc(fd, measureCountedLeaf);
+  YGNodeSetContext(fd, &freshLeaf);
+  YGNodeStyleSetWidth(fd, 20.0F);
+  YGNodeStyleSetWidth(fe, 30.0F);
+  YGNodeInsertChild(fresh, fa, 0);
+  YGNodeInsertChild(fresh, fe, 1);
+  YGNodeInsertChild(fa, fb, 0);
+  YGNodeInsertChild(fb, fc, 0);
+  YGNodeInsertChild(fc, fd, 0);
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  nacar::oracle::expectSameLayout(root, fresh, "root");
+  nacar::oracle::expectSameLayout(a, fa, "a");
+  nacar::oracle::expectSameLayout(b, fb, "b");
+  nacar::oracle::expectSameLayout(c, fc, "c");
+  nacar::oracle::expectSameLayout(d, fd, "d");
+  nacar::oracle::expectSameLayout(e, fe, "e");
+  YGNodeFreeRecursive(fresh);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(HistoryOracle, DisplayNoneCloneLayoutLeavesSourceDirty) {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef a = nullptr;
+  YGNodeRef d = nullptr;
+  YGNodeRef root = makeDisplayNoneTree(config, 10.0F, &a, &d);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetDisplay(a, YGDisplayNone);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(d, 20.0F);
+
+  const auto sourceRoot = nacar::oracle::readLayout(root);
+  const auto sourceA = nacar::oracle::readLayout(a);
+  const auto sourceD = nacar::oracle::readLayout(d);
+  YGNodeRef clone = YGNodeClone(root);
+  YGNodeCalculateLayout(clone, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectNoDirtyNodes(clone, "clone after layout");
+  EXPECT_TRUE(YGNodeIsDirty(a)) << "source a lost its dirty flag";
+  EXPECT_TRUE(YGNodeIsDirty(d)) << "source d lost its dirty flag";
+  expectLayoutUnchanged(sourceRoot, root, "source root");
+  expectLayoutUnchanged(sourceA, a, "source a");
+  expectLayoutUnchanged(sourceD, d, "source d");
+
+  YGNodeRef freshA = nullptr;
+  YGNodeRef freshD = nullptr;
+  YGNodeRef fresh = makeDisplayNoneTree(config, 20.0F, &freshA, &freshD);
+  YGNodeStyleSetDisplay(freshA, YGDisplayNone);
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  nacar::oracle::expectSameLayout(clone, fresh, "clone root");
+  nacar::oracle::expectSameLayout(YGNodeGetChild(clone, 0), freshA, "clone a");
+  nacar::oracle::expectSameLayout(
+      YGNodeGetChild(YGNodeGetChild(clone, 0), 0), freshD, "clone d");
+  YGNodeFreeRecursive(fresh);
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(clone);
+  YGConfigFree(config);
 }

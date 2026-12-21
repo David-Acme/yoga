@@ -325,7 +325,8 @@ static bool measureNodeWithFixedSize(
 }
 
 static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
-  if (!node->getHasNewLayout()) {
+  // A dirty node must be visited, so that zeroing out clears its dirty flag.
+  if (node->isDirty() || !node->getHasNewLayout()) {
     return false;
   }
   // `configVersion` only validates the layout cache, which is empty after
@@ -346,6 +347,7 @@ static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
 }
 
 void zeroOutLayoutRecursively(yoga::Node* const node) {
+  node->setDirty(false);
   node->getLayout() = {};
   node->setLayoutDimension(0, Dimension::Width);
   node->setLayoutDimension(0, Dimension::Height);
