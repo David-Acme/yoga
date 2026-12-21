@@ -1,0 +1,47 @@
+# Instruction cost of the `max-content` and percentage basis branches
+
+## Question
+
+Can a layout that uses neither `max-content` nor the percentage flex basis fix
+cost at most 0.1% more instructions than before react/yoga#2188 and #2228?
+
+## Setup
+
+- Base of the designs: commit `3ccd760d`. Compared with: `1959db36`.
+- To expose the cost, the call sites of react/yoga#2054 and #2200 are reverted,
+  since their savings are larger than the cost.
+- `nacar/bench/run_scenarios.py scenarios`, 45 rows, GCC Release,
+  `-ffp-contract=off`, instructions counted by Cachegrind.
+
+## Figures
+
+| Build    | Rows above +0.1%    | Largest row | `no-change` rows |
+| -------- | ------------------- | ----------- | ---------------- |
+| Before   | 26                  | +0.439%     | +4 instructions  |
+| Design 1 | 9                   | +0.436%     | +4 instructions  |
+| Design 2 | not run on all rows |             | +12 instructions |
+| Design 3 | not run on all rows |             | +4 instructions  |
+
+- Design 1 removes the second path for `max-content` items from the children
+  loop. The one test of the keyword moves next to the measurement, after the
+  cheap cases, and the erratum is read only for a percentage basis. The nine
+  rows above the limit are the `no-change` rows. No other row rises by more
+  than 0.025%. With the call sites of #2054 and #2200 in place, no row costs
+  more than before design 1.
+- Design 2 adds to design 1 one out-of-line call for the root `max-content`
+  block, with the sizes passed by reference.
+- Design 3 adds to design 1 an earlier read of the generation count.
+
+Design 1 gives the same determinism hashes as `3ccd760d`, unforced and with
+Classic forced, under GCC and Clang.
+
+## Verdict
+
+The limit is met for every row that lays out nodes. It is not met for
+`no-change`: a layout answered from the cache runs about 920 instructions, and
+4 more for the root's `max-content` test are 0.4%.
+
+## Try again when
+
+The root entry of layout is rewritten, or a flag that the root already loads
+can carry the `max-content` test.
