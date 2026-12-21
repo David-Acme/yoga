@@ -105,7 +105,11 @@ void roundLayoutResults(
   double publicNodeLeft = roundedAbsoluteLeft + nodeLeft;
   double publicNodeTop = roundedAbsoluteTop + nodeTop;
 
-  if (pointScaleFactor != 0.0) {
+  // A display: contents node has no box to round, so it passes its parent's
+  // public edge on to its children.
+  if (pointScaleFactor != 0.0 &&
+      (node->style().display() != Display::Contents ||
+       node->getOwner() == nullptr)) {
     // If a node has a custom measure function we never want to round down its
     // size as this could lead to unwanted text truncation.
     const bool textRounding = node->getNodeType() == NodeType::Text;
@@ -185,7 +189,9 @@ void roundLayoutResults(
 
   if constexpr (withSubtree) {
     for (yoga::Node* child : node->getChildren()) {
-      if (child->getOwner() != node) {
+      // A display: none subtree is zeroed out and stays so.
+      if (child->getOwner() != node ||
+          child->style().display() == Display::None) {
         continue;
       }
       roundLayoutResults<true>(
