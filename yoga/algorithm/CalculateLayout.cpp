@@ -6,9 +6,9 @@
  */
 
 #include <algorithm>
-#include <cassert>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
