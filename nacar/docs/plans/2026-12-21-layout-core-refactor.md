@@ -39,32 +39,76 @@ What this says:
 - After one leaf of a flat container changes, all 9,998 siblings run through the
   flex loop again, although their inputs are the same.
 
+## What the study found
+
+The [study of the visits](../spikes/2026-12-21-fewer-visits.md) explains them.
+A container is asked the same question under different keys: each ancestor's
+height reaches it as a new height limit, and "exactly the size you just
+reported" counts as a new question. One container was measured seven times at
+the same width and gave the same size every time. The number of cache entries is
+not the cause. Leaves already reuse an earlier result that answers the question.
+Containers need equal keys.
+
+Two prototypes were measured twice, by the study and by an independent build.
+Cycles against `edf72b66`, medians of interleaved runs, 10,000 nodes:
+
+| Layout                   | A: containers reuse an answer | A and B: lay a stretched child out once |
+| ------------------------ | ----------------------------: | --------------------------------------: |
+| nested, first layout     |                        -55.8% |                                  -56.5% |
+| text, first layout       |                        -52.5% |                                  -53.3% |
+| flat, first layout       |                         -0.3% |                                  -15.3% |
+| nested, one leaf resized |                        -77.9% |                                  -77.4% |
+| text, one leaf resized   |                        -87.5% |                                  -87.9% |
+| nested, root resized     |                        -90.3% |                                  -90.5% |
+| text, root resized       |                        -70.2% |                                  -70.4% |
+| flat, root resized       |                         +4.0% |                                  -16.3% |
+
+Trees of 200 nodes gain less: about 2% to 34%. The prototypes are not safe to
+merge. They ignore results that depend on a definite height, except through a
+slow scratch check.
+
+This changes the order below. Fewer visits come first, because the gain is the
+largest and the change is small. Resolved flex items, which this plan first put
+at the top, become a later step that has to show its gain on what remains.
+
 ## Steps
 
 Each step is its own branch and its own set of decisions. A step that does not
-reach a clear gain is dropped, and its measurements are kept in `spikes/`.
+reach a clear gain for its size is dropped, and its measurements are kept in
+`spikes/`.
 
-1. **Resolved flex items.** Resolve each child once into a compact `FlexItem`
-   that lives in the pass's own storage, not in the node. Every phase reads that
-   array. Split `calculateLayoutImpl`, about 900 lines, into one function per
-   phase of the CSS algorithm that takes the container's constants and the
-   items. Results stay identical bit for bit.
-2. **Incremental relayout.** Skip a clean child whose inputs did not change, and
-   round again only the nodes whose size or absolute position changed. Results
-   stay identical bit for bit.
-3. **Fewer visits.** Redesign the measurement cache so a node is measured once
-   per question that is really different, and so a hit is exact by construction.
-   The research report decides the design.
-4. **Exact layout unit.** Evaluate fixed-point lengths of 1/64 pixel, as Chromium
-   uses, for exact cache keys, equal results on every compiler and no NaN. This
-   changes results, so it needs its own decision with figures.
-5. **Smaller nodes.** Move rarely used fields and most cache entries out of the
-   node. This helps memory first and speed second.
+1. **Fewer visits.** Reuse a container's measurement when it already answers the
+   question, with exact keys and a recorded bit that says whether the result
+   depends on the height. Then lay a stretched child out once when its cross size
+   is known.
+2. **Round only what changed.** After step 1, rounding the whole tree is 80% to
+   87% of a relayout after one leaf changes. Skip a clean subtree that did not
+   move.
+3. **Resolved flex items.** Resolve each child once into a compact `FlexItem`
+   that lives in the pass's own storage, and split `calculateLayoutImpl`, about
+   900 lines, into one function per phase of the CSS algorithm. It is measured
+   again after steps 1 and 2. It also gives one place that resolves margins in
+   the item's own direction, which upstream gets wrong when logical and physical
+   margins are mixed.
+4. **Skip clean children** of a dirty container. Only a no-wrap column first, and
+   only if that prototype gains at least 20%.
+5. **Smaller nodes.** With fewer distinct questions, fewer cache entries may be
+   enough. Measure four entries again after step 1.
 6. **Depth and transforms.** Add an optional depth extent and alignment, and
    helpers for projected bounds, for 3D user interfaces. A tree that does not
    use them pays nothing.
 
-The open correctness branches merge first, because they edit the same functions.
+Not planned now, with what would reopen them:
+
+- **Fixed-point lengths.** An exact cache does not need them, and they change
+  every result. Reopen if a comparison with Chromium after step 1 still shows
+  many mismatches below 1/64 pixel. The unit would have to be 1/64 of a device
+  pixel, or edges drift at scales such as 1.25 and 2.625.
+- **Parallel layout.** Published results range from 3.2 times faster to slower,
+  and the measure callback would need a stricter contract. Reopen if a large
+  first layout is still too slow after step 3.
+
+The open correctness branches keep merging meanwhile.
 
 ## Targets
 
@@ -83,8 +127,8 @@ These are goals to test, not promises.
 
 - The gates every branch passes: tests on two compilers, sanitizers,
   determinism, the history oracle, instruction counts and mutants.
-- Steps 1 and 2 also keep the determinism hash and every oracle fingerprint
-  unchanged.
+- A step that only saves work keeps every result bit for bit: the determinism
+  hashes in both modes, and no oracle seed that passed may fail.
 - Cycles, cache misses and branch misses before and after, with
   `nacar-bench-counters`, together with the instruction counts.
 - The captures of real screens in `benchmark/captures`, not only our synthetic
