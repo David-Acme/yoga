@@ -19,14 +19,15 @@ The format is [decision 0009](0009-documentation-standard.md).
 
 ## Index
 
-| Number                                                     | Title                                                       | Status               | Source                                    |
-| ---------------------------------------------------------- | ----------------------------------------------------------- | -------------------- | ----------------------------------------- |
-| [0001](0001-track-upstream-and-branch-roles.md)            | Track upstream `main`, and what each branch is for          | Accepted, 2026-12-17 | `NACAR.md` (`fbcd93eb`)                   |
-| [0002](0002-history-independence-and-the-oracle.md)        | Layout does not depend on history, and the oracle proves it | Accepted, 2026-12-17 | `NACAR.md` goal 1; merge `d217d7e1`       |
-| [0003](0003-errata-policy.md)                              | Errata policy                                               | Accepted, 2026-12-21 | half shown by `5d9aa7db`                  |
-| [0004](0004-determinism-and-floating-point.md)             | The same bits everywhere, with contraction off              | Accepted, 2026-12-17 | `NACAR.md` goal 2; merge `2b4aea3f`       |
-| [0005](0005-oracle-ratchets.md)                            | Exact and ceiling ratchets for the oracle                   | Accepted, 2026-12-21 | merges `d217d7e1`, `5dceaa77`, `6438ceb1` |
-| [0006](0006-instruction-counts-as-the-performance-gate.md) | Instruction counts are the performance gate, at 0.1%        | Accepted, 2026-12-17 | merge `82b9f9be`                          |
-| [0007](0007-no-allocations-per-layout.md)                  | No allocation in a layout                                   | Accepted, 2026-12-17 | performance plan; merge `1d467184`        |
-| [0008](0008-no-quick-route.md)                             | The recommended solution, never the quick route             | Accepted, 2026-12-16 | nacar ADR 0031 (owner)                    |
-| [0009](0009-documentation-standard.md)                     | Documentation standard                                      | Accepted, 2026-12-21 | owner request                             |
+| Number                                                     | Title                                                                       | Status               | Source                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------- | ----------------------------------------- |
+| [0001](0001-track-upstream-and-branch-roles.md)            | Track upstream `main`, and what each branch is for                          | Accepted, 2026-12-17 | `NACAR.md` (`fbcd93eb`)                   |
+| [0002](0002-history-independence-and-the-oracle.md)        | Layout does not depend on history, and the oracle proves it                 | Accepted, 2026-12-17 | `NACAR.md` goal 1; merge `d217d7e1`       |
+| [0003](0003-errata-policy.md)                              | Errata policy                                                               | Accepted, 2026-12-21 | half shown by `5d9aa7db`                  |
+| [0004](0004-determinism-and-floating-point.md)             | The same bits everywhere, with contraction off                              | Accepted, 2026-12-17 | `NACAR.md` goal 2; merge `2b4aea3f`       |
+| [0005](0005-oracle-ratchets.md)                            | Exact and ceiling ratchets for the oracle                                   | Accepted, 2026-12-21 | merges `d217d7e1`, `5dceaa77`, `6438ceb1` |
+| [0006](0006-instruction-counts-as-the-performance-gate.md) | Instruction counts are the performance gate, at 0.1%                        | Accepted, 2026-12-17 | merge `82b9f9be`                          |
+| [0007](0007-no-allocations-per-layout.md)                  | No allocation in a layout                                                   | Accepted, 2026-12-17 | performance plan; merge `1d467184`        |
+| [0008](0008-no-quick-route.md)                             | The recommended solution, never the quick route                             | Accepted, 2026-12-16 | nacar ADR 0031 (owner)                    |
+| [0009](0009-documentation-standard.md)                     | Documentation standard                                                      | Accepted, 2026-12-21 | owner request                             |
+| draft                                                      | [A child walk builds no container](draft-child-walks-without-containers.md) | Proposed             | branch `memory`                           |

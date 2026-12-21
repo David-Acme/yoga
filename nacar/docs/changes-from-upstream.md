@@ -48,6 +48,24 @@ None of them adds an [erratum](reference/errata.md).
   items still allocates one buffer. Instructions fall by up to 0.7% on nested
   trees. The stack frame of `calculateLayoutImpl` grows by 160 bytes.
 
+### Children walked without containers
+
+- **Slow:** children out of `order` were copied into a list on every layout.
+  MSVC's debug standard library also allocated on every walk of a node's
+  children, because the iterator held a `std::forward_list`.
+- **Changed:** up to 16 children are sorted in an inline array
+  (`OrderedChildren.h`). The iterator keeps its own linked stack
+  (`LayoutableChildren.h`). Two inlining choices are fixed with attributes
+  (`CalculateLayout.cpp`).
+- **Commits:** `7dd7ee63`, `9d415577`, `900620a3`.
+- **Upstream:** none recorded.
+- **Effect:** no layout change: the determinism hash and the oracle output are
+  the same. A layout with up to 16 children out of `order` no longer allocates,
+  and MSVC Debug passes the allocation tests. 45 scenarios against `1959db36`:
+  none above the 0.1% gate, flat full layouts -1.6%. A level of recursion uses
+  128 to 256 more bytes of stack
+  ([layout algorithm](reference/layout-algorithm.md#stack)).
+
 ### A fixed type for the C enums in C++
 
 - **Wrong:** outside Apple, the complement of an erratum flag was not a valid
@@ -64,12 +82,14 @@ None of them adds an [erratum](reference/errata.md).
 
 These can conflict on an upstream merge.
 
-| Files                                                         | Change                                                             | Commits                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- |
-| `CMakeLists.txt`                                              | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d` |
-| `gentest/src/cli.ts`                                          | Scratch HTML goes to the system temporary directory                | `504fa966`                                     |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                     |
-| Several files in `tests/`                                     | Tests free what they allocate                                      | `a3d817ba`                                     |
-| Several files in `tests/`                                     | Float literals in errata conditions                                | `e82b6b6b`                                     |
-| `tests/`                                                      | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`    | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |
+| Files                                                         | Change                                                             | Commits                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `CMakeLists.txt`                                              | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`             |
+| `gentest/src/cli.ts`                                          | Scratch HTML goes to the system temporary directory                | `504fa966`                                                 |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                 |
+| Several files in `tests/`                                     | Tests free what they allocate                                      | `a3d817ba`                                                 |
+| Several files in `tests/`                                     | Float literals in errata conditions                                | `e82b6b6b`                                                 |
+| `tests/`                                                      | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183` |
+| `tests/CMakeLists.txt`                                        | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                 |
+| `tests/YGLayoutableChildrenTest.cpp`                          | A test that copies and replaces child iterators                    | `b00f0ef4`                                                 |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`    | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                     |

@@ -29,4 +29,6 @@ upstream `b38f9324`.
 ### Performance
 
 - A relayout no longer allocates for flex lines of up to 16 items.
+- A layout no longer allocates for up to 16 children out of `order`, and
+  walking children no longer allocates with MSVC's debug standard library.
 - Flex layout runs fewer instructions. The library is a few kilobytes larger.
