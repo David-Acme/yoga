@@ -35,11 +35,11 @@
 // added to Yoga fails the test on every platform.
 //
 // The `DISABLED_` twins left assert the targets of the performance plan
-// (nacar/perf-plan.md items 1 and 4 and the grid pass): an unsorted relayout
-// and a grid relayout. Their recorded numbers are libstdc++'s. The grid pass
-// has about thirty vector sites that are not enumerated, so its exact counts
-// are asserted only where the standard library is verified (libstdc++ and
-// libc++) and are skipped elsewhere.
+// (nacar/docs/spikes/2026-12-17-perf-plan.md items 1 and 4 and the grid
+// pass): an unsorted relayout and a grid relayout. Their recorded numbers are
+// libstdc++'s. The grid pass has about thirty vector sites that are not
+// enumerated, so its exact counts are asserted only where the standard library
+// is verified (libstdc++ and libc++) and are skipped elsewhere.
 
 namespace {
 

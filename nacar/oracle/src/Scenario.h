@@ -45,6 +45,8 @@ struct Scenario {
   std::vector<Step> steps;
   /** Ordinals of droppable style settings the planner leaves out. */
   std::vector<std::size_t> dropped;
+  /** Extended pass: configs, node types, display and clone sessions. */
+  bool extended = false;
 
   bool operator==(const Scenario& other) const = default;
 };
@@ -52,6 +54,10 @@ struct Scenario {
 /** Seeded generator. `op` buckets follow nacar's generator: restyle 0-2, add
  * 3-4, remeasure 5, move 6-7, remove 8, none 9. */
 Scenario generate(std::uint64_t seed, bool grid, std::size_t steps);
+
+/** Seeded generator of the extended pass. Flex only. Its configs come from
+ * rootEntropy, so `scale` is left at zero and unused. */
+Scenario generateExtended(std::uint64_t seed, std::size_t steps);
 
 /** Decodes fuzzer bytes into a scenario. Any byte string is valid input. */
 Scenario decode(const std::uint8_t* data, std::size_t size);

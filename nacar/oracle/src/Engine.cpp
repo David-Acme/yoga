@@ -15,9 +15,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "nacar/oracle/src/Extended.h"
 #include "nacar/oracle/src/Layout.h"
 #include "nacar/oracle/src/Model.h"
 #include "nacar/oracle/src/Properties.h"
@@ -144,6 +146,9 @@ class LiveTree {
         return;
       case EditKind::Layout:
         return;
+      default:
+        throw std::logic_error{
+            "an extended-pass edit reached the flex or grid pass"};
     }
   }
 
@@ -326,6 +331,49 @@ void verify(
 
 } // namespace
 
+const char* failureKindName(FailureKind kind) {
+  switch (kind) {
+    case FailureKind::Mismatch:
+      return "mismatch";
+    case FailureKind::NonFinite:
+      return "nonfinite";
+    case FailureKind::Dirty:
+      return "dirty";
+    case FailureKind::Grid:
+      return "grid";
+    case FailureKind::CloneMismatch:
+      return "clone-mismatch";
+    case FailureKind::CloneNonFinite:
+      return "clone-nonfinite";
+    case FailureKind::CloneDirty:
+      return "clone-dirty";
+    case FailureKind::CloneGrid:
+      return "clone-grid";
+    case FailureKind::CloneOriginalLayout:
+      return "clone-original-layout";
+    case FailureKind::CloneOriginalDirty:
+      return "clone-original-dirty";
+  }
+  return "unknown";
+}
+
+std::size_t Report::findingSteps(FailureKind kind) const {
+  std::size_t count = 0;
+  for (const auto& finding : findings) {
+    count += finding.kind == kind ? 1U : 0U;
+  }
+  return count;
+}
+
+const Finding* Report::firstFinding(FailureKind kind) const {
+  for (const auto& finding : findings) {
+    if (finding.kind == kind) {
+      return &finding;
+    }
+  }
+  return nullptr;
+}
+
 std::size_t Report::mismatchSteps() const {
   std::size_t count = 0;
   for (const auto& failure : failures) {
@@ -361,6 +409,9 @@ const StepFailure* Report::firstNonFinite() const {
 }
 
 Report runScenario(const Scenario& scenario, RunOptions options) {
+  if (scenario.extended) {
+    return runExtendedScenario(scenario, options);
+  }
   Report report;
   report.fingerprint = FNV_OFFSET;
   Model model{scenario.scale, scenario.grid, scenario.dropped};

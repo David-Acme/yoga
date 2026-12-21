@@ -92,6 +92,26 @@ Scenario generate(std::uint64_t seed, bool grid, std::size_t steps) {
   return scenario;
 }
 
+Scenario generateExtended(std::uint64_t seed, std::size_t steps) {
+  Random random{seed};
+  Scenario scenario;
+  scenario.extended = true;
+  scenario.rootEntropy = random.next();
+  scenario.steps.reserve(steps);
+  for (std::size_t index = 0; index < steps; ++index) {
+    Step step;
+    step.op = static_cast<std::uint8_t>(random.below(16));
+    step.target = static_cast<std::uint32_t>(random.next());
+    step.destination = static_cast<std::uint32_t>(random.next());
+    step.entropy = random.next();
+    step.width = static_cast<std::uint16_t>(random.below(65536));
+    step.height = static_cast<std::uint16_t>(random.below(65536));
+    step.direction = static_cast<std::uint8_t>(random.below(2));
+    scenario.steps.push_back(step);
+  }
+  return scenario;
+}
+
 Scenario decode(const std::uint8_t* data, std::size_t size) {
   Scenario scenario;
   scenario.scale = static_cast<std::uint8_t>(
@@ -121,6 +141,9 @@ std::string serialize(const Scenario& scenario) {
         << step.destination << ' ' << step.entropy << ' ' << step.width << ' '
         << step.height << ' ' << static_cast<unsigned>(step.direction);
   }
+  if (scenario.extended) {
+    out << " x";
+  }
   return out.str();
 }
 
@@ -148,6 +171,13 @@ Scenario deserialize(const std::string& text) {
     step.height = readField<std::uint16_t>(in, text);
     step.direction = readField<std::uint8_t>(in, text);
     scenario.steps.push_back(step);
+  }
+  std::string flag;
+  if (in >> flag) {
+    if (flag != "x") {
+      throw std::invalid_argument{"malformed scenario: " + text};
+    }
+    scenario.extended = true;
   }
   return scenario;
 }
