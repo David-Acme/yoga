@@ -7,7 +7,9 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 TEST(YogaTest, computed_layout_margin) {
   YGNodeRef root = YGNodeNew();
@@ -114,4 +116,70 @@ TEST(YogaTest, margin_horizontal_and_vertical_overrides_all) {
       YGNodeFreeRecursive(root);
     }
   }
+}
+
+static YGSize _measureTextLeaf(
+    YGNodeConstRef,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  const float text = 31;
+  float resolvedWidth = text;
+  float lines = 1;
+  if (widthMode != YGMeasureModeUndefined) {
+    const float available = std::max(width, 1.0f);
+    resolvedWidth = std::min(text, available);
+    lines = std::min(8.0f, std::max(1.0f, std::ceil(text / available)));
+    if (widthMode == YGMeasureModeExactly) {
+      resolvedWidth = width;
+    }
+  }
+  float resolvedHeight = 3 * lines;
+  if (heightMode == YGMeasureModeExactly) {
+    resolvedHeight = height;
+  } else if (heightMode == YGMeasureModeAtMost) {
+    resolvedHeight = std::min(resolvedHeight, height);
+  }
+  return YGSize{.width = resolvedWidth, .height = resolvedHeight};
+}
+
+static void _styleMeasuredMarginChild(YGNodeRef child) {
+  YGNodeSetMeasureFunc(child, _measureTextLeaf);
+  YGNodeStyleSetAspectRatio(child, 2);
+  YGNodeStyleSetMinWidth(child, 17);
+  YGNodeStyleSetMarginPercent(child, YGEdgeBottom, 47);
+  YGNodeStyleSetMarginAuto(child, YGEdgeEnd);
+}
+
+TEST(YogaTest, layout_margin_matches_fresh_after_measure_at_other_owner_width) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 25);
+  YGNodeStyleSetMinWidth(root, 20);
+  YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 99);
+  YGNodeRef child = YGNodeNew();
+  _styleMeasuredMarginChild(child);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeInsertChild(root, YGNodeNew(), 0);
+  YGNodeCalculateLayout(root, 69, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef freshRoot = YGNodeNew();
+  YGNodeStyleSetWidth(freshRoot, 25);
+  YGNodeStyleSetMinWidth(freshRoot, 20);
+  YGNodeStyleSetPaddingPercent(freshRoot, YGEdgeAll, 99);
+  YGNodeRef freshChild = YGNodeNew();
+  _styleMeasuredMarginChild(freshChild);
+  YGNodeInsertChild(freshRoot, YGNodeNew(), 0);
+  YGNodeInsertChild(freshRoot, freshChild, 1);
+  YGNodeCalculateLayout(freshRoot, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  ASSERT_FLOAT_EQ(
+      YGNodeLayoutGetMargin(freshChild, YGEdgeBottom),
+      YGNodeLayoutGetMargin(child, YGEdgeBottom));
+
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(freshRoot);
 }
