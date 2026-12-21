@@ -1,5 +1,13 @@
 # Yoga memory and allocation baseline (Phase A)
 
+> **Dated study.** Date: 2026-12-17 and 2026-12-18. Base: `5dceaa77`; item 0 on `6a022db7`. The text is kept as written. Machine details and a local build wrapper were removed on 2026-12-21.
+>
+> **Still valid:** the type sizes, the heap per node, the remaining allocation sources (grid pass, unsorted `order`, a fifth fractional style value) and the Phase B items after item 0, none of which is in `integrate`.
+>
+> **Overtaken:** the Phase A flex-line counts, changed by item 0 (`71bb0cbc`). How to measure today is in [benchmark](../reference/benchmark.md).
+>
+> Where the text says `perf-plan.md`, read the [performance plan](2026-12-17-perf-plan.md). `build/...` paths name scratch files that were never committed.
+
 Phase A of the memory track for nacar's Yoga fork. Measured on branch `memory`
 created from `5dceaa77`. No file under `yoga/` changed. Phase B has not
 started. It waits for the auditor's review of this report and for the
@@ -11,7 +19,7 @@ The tests and tools are:
 - `tests/YGAllocationTest.cpp`: exact allocation counts per operation, with `DISABLED_` twins for Phase B.
 - `tests/YGLifecycleLeakTest.cpp`: create, clone, reset, free and callback flows that must leave the live allocation count unchanged.
 - `nacar/bench/Footprint.cpp` (target `nacar-footprint`): type sizes, heap per tree, layout allocations and transient peak.
-- `nacar/bench/valgrind-ldso.supp`: memcheck suppressions for the stripped `ld.so` of this machine.
+- `nacar/bench/valgrind-ldso.supp`: memcheck suppressions for a stripped `ld.so`.
 
 ## Summary
 
@@ -42,7 +50,7 @@ The tests and tools are:
 
 | Item     | Value                                                                |
 | -------- | -------------------------------------------------------------------- |
-| OS       | Linux 6.18.63-2-lts, glibc 2.44 (stripped `ld.so`, see Valgrind)     |
+| OS       | Linux, glibc 2.44 (stripped `ld.so`, see Valgrind)                   |
 | GCC      | `g++ (GCC) 16.2.1 20260810`                                          |
 | Clang    | `clang version 23.1.5`, libstdc++ (libc++ headers are not installed) |
 | CMake    | `cmake version 3.31.6`, Ninja `1.13.2`                               |
@@ -50,7 +58,7 @@ The tests and tools are:
 | Prettier | 3.9.4, from the npm tarball under `build/scratch-memory/prettier`    |
 
 Flags follow `.github/workflows/nacar-ci.yml`: Ninja, `-ffp-contract=off`,
-`CCACHE_DISABLE=1`, `nacar-capped cmake --build` with no `-j`, and
+`CCACHE_DISABLE=1`, `cmake --build` with no `-j`, and
 `ctest -j 2`. Build directories:
 
 | Directory             | Compiler     | Build type | Options                                                                    |
@@ -152,7 +160,7 @@ with a measure function). Heights and widths are the same as in the bench.
 ### Valgrind
 
 Valgrind 3.25.1 (system) and 3.28.1 (toolchain copy) both fail at startup on
-this machine with `must-be-redirected function memcmp in ld-linux-x86-64.so.2
+this setup with `must-be-redirected function memcmp in ld-linux-x86-64.so.2
 was not found`. The glibc here has a stripped `ld.so`: its dynamic symbols have
 no `memcmp`, and there is no `.symtab`.
 
@@ -165,7 +173,7 @@ build Valgrind from source with `GLIBC_MANDATORY_STRLEN_REDIRECT` undefined in
 cd build/scratch-memory/valgrind-src && tar -xjf valgrind-3.28.1.tar.bz2 && cd valgrind-3.28.1
 ./configure --prefix=<worktree>/build/scratch-memory/valgrind-install
 sed -i 's|^#define GLIBC_MANDATORY_STRLEN_REDIRECT 1$|/* #undef GLIBC_MANDATORY_STRLEN_REDIRECT */|' config.h   # line 87
-nacar-capped make && make install
+make && make install
 ```
 
 The tarball is the one above. `<worktree>` is the worktree root.
@@ -390,11 +398,11 @@ Results (`build/scratch-memory/item0/gates/`, driver `build/scratch-memory/item0
 
 | Gate                                                               | Command                                                                                                                                                                  | Result                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GCC Debug build, all targets                                       | `nacar-capped cmake --build build/gcc-debug`                                                                                                                             | rc 0, 0 compiler warnings (one ninja log line)                                                                                                                                                                                         |
+| GCC Debug build, all targets                                       | `cmake --build build/gcc-debug`                                                                                                                                          | rc 0, 0 compiler warnings (one ninja log line)                                                                                                                                                                                         |
 | GCC Debug ctest                                                    | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                                                             | 100 % passed, 0 failed out of 1 724                                                                                                                                                                                                    |
 | Oracle                                                             | `ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2`                                                                                                       | 100 % passed, 0 failed out of 8                                                                                                                                                                                                        |
 | `-Wextra`, GCC and Clang                                           | `python3 build/scratch-memory/wextra.py <build> yoga/algorithm/FlexLine.cpp yoga/algorithm/CalculateLayout.cpp tests/YGAllocationTest.cpp tests/YGLifecycleLeakTest.cpp` | rc 0, 0 warnings for all four files under both compilers                                                                                                                                                                               |
-| Clang Release build and ctest                                      | `nacar-capped cmake --build build/clang-release`, `ctest --test-dir build/clang-release/tests -j 2 ...`                                                                  | 0 compiler warnings; 100 % passed, 0 failed out of 1 716                                                                                                                                                                               |
+| Clang Release build and ctest                                      | `cmake --build build/clang-release`,              `ctest --test-dir build/clang-release/tests -j 2 ...`                                                                  | 0 compiler warnings; 100 % passed, 0 failed out of 1 716                                                                                                                                                                               |
 | ASan+UBSan, LeakSanitizer                                          | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 ...`                                                                                           | 100 % passed, 0 failed out of 1 716, rc 0                                                                                                                                                                                              |
 | libc++ (zig 0.17.1)                                                | `build/libcxx-zig/tests/yogatests`                                                                                                                                       | 1 716 passed, 3 disabled, rc 0                                                                                                                                                                                                         |
 | Determinism                                                        | `nacar_determinism` in `build/bench-head` (`NACAR_DETERMINISM=ON`, Release, `/usr/bin/c++`, `-ffp-contract=off`)                                                         | `total sha256 c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`                                                                                                                                                        |
@@ -446,17 +454,17 @@ Results:
 
 Commands are relative to the worktree root. Outputs of the blocker run are in
 `build/scratch-memory/blocker/gates/`, driven by `build/scratch-memory/blocker/gates.sh`.
-Every build uses `CCACHE_DISABLE=1`, `nacar-capped cmake --build` without `-j`, and
+Every build uses `CCACHE_DISABLE=1`, `cmake --build` without `-j`, and
 `ctest -j 2`.
 
 | Gate                                                | Command                                                                                                                                                                                                                                         | Result                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GCC Debug build                                     | `nacar-capped cmake --build build/gcc-debug --target yogatests`                                                                                                                                                                                 | rc 0, 0 compiler warnings. The one `warning:` line in the log is ninja's "premature end of file; recovering" message (`gates/gcc-build.log`)                                                                                                                                                                                                                                                                            |
+| GCC Debug build                                     | `cmake --build build/gcc-debug --target yogatests`                                                                                                                                                                                              | rc 0, 0 compiler warnings. The one `warning:` line in the log is ninja's "premature end of file; recovering" message (`gates/gcc-build.log`)                                                                                                                                                                                                                                                                            |
 | GCC Debug tests                                     | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                                                                                                                                    | 100 % passed, 0 failed out of 1 716, including the 5 oracle tests (`gates/gcc-ctest.log`)                                                                                                                                                                                                                                                                                                                               |
 | Oracle                                              | `ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2`                                                                                                                                                                              | 100 % passed, 0 failed out of 5 (`gates/gcc-oracle.log`)                                                                                                                                                                                                                                                                                                                                                                |
-| Clang Release build                                 | `nacar-capped cmake --build build/clang-release --target yogatests`                                                                                                                                                                             | rc 0, 0 compiler warnings (`gates/clang-build.log`)                                                                                                                                                                                                                                                                                                                                                                     |
+| Clang Release build                                 | `cmake --build build/clang-release --target yogatests`                                                                                                                                                                                          | rc 0, 0 compiler warnings (`gates/clang-build.log`)                                                                                                                                                                                                                                                                                                                                                                     |
 | Clang Release tests                                 | `ctest --test-dir build/clang-release/tests -j 2 --output-on-failure --no-tests=error`                                                                                                                                                          | 100 % passed, 0 failed out of 1 711 (`gates/clang-ctest.log`)                                                                                                                                                                                                                                                                                                                                                           |
-| libc++ build                                        | `nacar-capped cmake --build build/libcxx-zig --target yogatests`, compiler `build/scratch-memory/libcxx/bin/zig-c++` (zig 0.17.1, libc++, Debug)                                                                                                | rc 0, 0 compiler warnings (`gates/libcxx-build.log`)                                                                                                                                                                                                                                                                                                                                                                    |
+| libc++ build                                        | `cmake --build build/libcxx-zig --target yogatests`,              compiler `build/scratch-memory/libcxx/bin/zig-c++` (zig 0.17.1, libc++, Debug)                                                                                                | rc 0, 0 compiler warnings (`gates/libcxx-build.log`)                                                                                                                                                                                                                                                                                                                                                                    |
 | libc++ tests                                        | `build/libcxx-zig/tests/yogatests`                                                                                                                                                                                                              | 1 711 passed, 0 failed, 7 disabled, rc 0 (`gates/libcxx-run.log`)                                                                                                                                                                                                                                                                                                                                                       |
 | MinGW tests under Wine                              | `build/scratch-memory/mingw/wine-run.sh build/mingw-yogatests/tests/yogatests.exe` (llvm-mingw 20261202, libc++, UCRT, static, Debug; Wine 11.23)                                                                                               | 1 711 passed, 0 failed, 7 disabled, rc 0, default 1 MB stack (`build/scratch-memory/mingw/wine-full.log`)                                                                                                                                                                                                                                                                                                               |
 | ASan+UBSan, LeakSanitizer                           | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 --output-on-failure --no-tests=error`                                                                                                                                 | 100 % passed, 0 failed out of 1 711, rc 0, 0 sanitizer reports (`gates/asan-ctest.log`)                                                                                                                                                                                                                                                                                                                                 |
@@ -557,7 +565,7 @@ file covers. They do not come from yoga, the tests or the C++ runtime.
    `FlexLine::itemsInFlow` a reference to a per-node vector that
    `calculateFlexLine` clears on each call (`yoga/algorithm/FlexLine.h` in
    `conan/recipes/recipes/yoga/all/patches/0002-flex-line-items-per-node.patch`
-   in the audit-r4 worktree). Both call sites (`CalculateLayout.cpp:1819` and
+   on an unmerged nacar branch). Both call sites (`CalculateLayout.cpp:1819` and
    `:2293`) consume each line before the next call, so it is correct today. A
    future caller that keeps lines would read the wrong items. Phase B must keep
    that rule, or assert it.
@@ -616,17 +624,17 @@ lands.
 ## Reproduce
 
 ```text
-nacar-capped cmake --build build/gcc-debug --target yogatests        # CCACHE_DISABLE=1, no -j
+cmake --build build/gcc-debug --target yogatests        # CCACHE_DISABLE=1, no -j
 ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error
 ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2
 build/gcc-debug/tests/yogatests --gtest_also_run_disabled_tests --gtest_filter='*DISABLED_*:YGAllocation*'
-nacar-capped cmake --build build/gcc-release --target nacar-footprint
+cmake --build build/gcc-release --target nacar-footprint
 build/gcc-release/nacar/bench/nacar-footprint
 build/scratch-memory/valgrind-install/bin/valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect \
   --error-exitcode=1 --suppressions=nacar/bench/valgrind-ldso.supp \
   build/gcc-debug/tests/yogatests --gtest_filter=-YGAllocation*
 ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 --output-on-failure --no-tests=error
-nacar-capped cmake --build build/libcxx-zig --target yogatests      # zig-c++ from build/scratch-memory/libcxx/bin
+cmake --build build/libcxx-zig --target yogatests      # zig-c++ from build/scratch-memory/libcxx/bin
 build/libcxx-zig/tests/yogatests
 build/scratch-memory/mingw/wine-run.sh build/mingw-yogatests/tests/yogatests.exe
 ```

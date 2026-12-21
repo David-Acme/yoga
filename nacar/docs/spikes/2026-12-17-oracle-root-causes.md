@@ -1,5 +1,13 @@
 # History-independence oracle: root causes
 
+> **Dated study.** Date: 2026-12-17. Base: `a0ebde63`, and a scratch merge of nine upstream pull requests that is not in `integrate`. The text is kept as written.
+>
+> **Still valid:** RC-1 (a flex basis kept from an earlier layout) is not fixed on `integrate`, and its reproduction is still disabled in `nacar/oracle/test/HistoryTest.cpp`. RC-3 (the measure cache compares pixel-rounded sizes) is still in `yoga/algorithm/Cache.cpp`.
+>
+> **Overtaken:** the counts, see the baseline files in `nacar/oracle/`. The line numbers refer to `a0ebde63`. RC-2 and RC-4 describe code of the pull requests that are not merged.
+>
+> Names such as `history-apply` and `build/...` paths are local scratch trees that were never published.
+
 Phase A analysis on a0ebde63 (branch `history`) and on a scratch merge of
 `apply` (bee7ed2b, 9 upstream PRs). No core code was changed. Phase B (fixes)
 has not started and waits for the auditor.
@@ -7,7 +15,7 @@ has not started and waits for the auditor.
 ## Method
 
 - Build: Release, `-ffp-contract=off`, `NACAR_ORACLE=ON`, GCC 16.2.1, default
-  errata. nacar never calls `YGConfigSetErrata` (`nacar/triage.md`, configuration
+  errata. nacar never calls `YGConfigSetErrata` ([triage](2026-12-17-upstream-triage.md), configuration
   rule), so every number here uses the default errata set from
   `yoga/config/Config.h:108-115`.
 - Runs: `nacar_oracle_run --seeds 10000 --magnitudes --per-seed` (flex) and

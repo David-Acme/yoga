@@ -5,8 +5,9 @@
 
 # Memcheck with a glibc whose ld.so is stripped (glibc 2.44 here). Valgrind
 # cannot redirect memcmp, strcmp and strlen inside ld.so, so it is built with
-# GLIBC_MANDATORY_STRLEN_REDIRECT undefined (see nacar/memory.md). The ld.so
-# string functions then run unredirected, and their word-sized reads report
+# GLIBC_MANDATORY_STRLEN_REDIRECT undefined (see
+# nacar/docs/spikes/2026-12-17-memory-baseline.md). The ld.so string functions
+# then run unredirected, and their word-sized reads report
 # uninitialised values inside ld.so. These suppressions match only errors whose
 # innermost frame is in ld.so; nothing in yoga, the tests or the C++ runtime is
 # matched.
