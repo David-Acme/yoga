@@ -1,0 +1,86 @@
+# Layout algorithm
+
+How one call to `YGNodeCalculateLayout` computes a tree today. The code is in
+`yoga/algorithm/`. Names are explained in the [glossary](../CONTEXT.md).
+
+## The pass
+
+`calculateLayout` in `CalculateLayout.cpp` does this for the root:
+
+1. It takes a new generation count.
+2. It chooses the root's width and height constraints. A definite style size
+   gives `StretchFit`. Otherwise a maximum size gives `FitContent`. Otherwise
+   the owner size is used, as `StretchFit`, or as `MaxContent` when it is
+   undefined.
+3. It may measure the root at its max-content width first. This happens only
+   when the root has no width to fill, a child uses a percentage of that width,
+   and the `ContentSizedPercentWidthUnresolved` [erratum](errata.md) is off. A
+   default configuration has it on.
+4. It calls `calculateLayoutInternal` for a full layout.
+5. It positions the root and [rounds](rounding.md) the results.
+
+## One node
+
+`calculateLayoutInternal` is the entry for every node. It first asks the
+[cache](measurement-cache.md). On a miss it calls `calculateLayoutImpl`, then
+stores the result. A full layout also writes the node's layout size, sets
+`hasNewLayout` and clears the dirty flag. A measurement does none of these,
+though a computed one does write the direction, margin, border and padding.
+
+`calculateLayoutImpl` does this:
+
+1. It resolves the direction, margin, border and padding.
+2. A node with a measure function is measured, and returns.
+3. A node without children is sized from its style, and returns. A grid
+   container without children goes on, because its tracks give it a size.
+4. A measurement of a node whose size is already fixed returns here.
+5. It clones shared children before it changes them (copy-on-write).
+6. It dispatches by `display`: grid lanes (only with the experimental feature),
+   grid (`grid/GridLayout.cpp`), or flex.
+
+## Flex steps
+
+The code marks each step with a `STEP` comment.
+
+| Step | What it does                                            |
+| ---- | ------------------------------------------------------- |
+| 1    | Resolves the main and cross axes                        |
+| 2    | Finds the available inner size                          |
+| 3    | Finds each item's flex basis (`FlexBasis.h`)            |
+| 4    | Collects items into flex lines (`FlexLine.cpp`)         |
+| 5    | Resolves flexible lengths on the main axis              |
+| 6    | Justifies the main axis and finds the line's cross size |
+| 7    | Aligns items on the cross axis                          |
+| 8    | Aligns the lines, for wrapping and baseline containers  |
+| 9    | Sets the container's measured size                      |
+| 10   | Sets trailing positions, for reversed directions        |
+| 11   | Sizes and positions absolute descendants                |
+
+Steps 4 to 7 run once for each line.
+
+Related code:
+
+- `Baseline.cpp`: baseline alignment.
+- `AbsoluteLayout.cpp`: absolute children, laid out by their containing block.
+- `MinContent.h`: min-content sizes, used by the automatic minimum size when the
+  `MinSizeUndefinedInsteadOfAuto` erratum is off.
+
+## Flex-line storage
+
+One flex pass uses one buffer for the items of its current line. It holds 16
+items inline and allocates once for more
+(`FlexLineItems` in `FlexLine.h`). A line is used up before the next one is
+collected.
+
+## Hidden subtrees
+
+A full layout zeroes the layout of a `display: none` subtree and clears the dirty
+flag of every node in it (`zeroOutLayoutRecursively`). A measurement leaves the
+subtree alone.
+
+## Dirty nodes
+
+A style setter marks its node dirty only when the value changes.
+`markDirtyAndPropagate` marks the node, drops its computed flex basis, and
+repeats this on the owner. It stops at a node that is already dirty. So a clean
+node must never have a dirty descendant.

@@ -1,0 +1,66 @@
+# Measurement cache
+
+What a node keeps between calls, and when it reuses it. The code is in
+`yoga/node/LayoutResults.h`, `yoga/algorithm/Cache.cpp`, `Cache.h` and
+`calculateLayoutInternal`.
+
+## Entries
+
+Each node has two stores:
+
+- one layout entry, `cachedLayout`, written by a full layout;
+- a ring of eight measurement entries, `cachedMeasurements`, written by
+  measurements.
+
+An entry holds the available width and height, the sizing mode of each, the
+owner width and height, whether the height was definite, and the computed size.
+
+When the ring is full, the next stored result of either kind resets its count
+to 0. All eight entries are then dropped.
+
+## When the whole cache is dropped
+
+A node's cache is stale when one of these is true (`isCacheStale`):
+
+- the node is dirty and has not been visited in this generation;
+- the configuration's version changed;
+- the direction inherited from the owner changed.
+
+## Matching
+
+The owner width is compared only if the style resolves a value against it. The
+owner height is compared the same way. Whether the height was definite is
+compared only for a node with children.
+
+| Node                       | Full layout                                            | Measurement                                        |
+| -------------------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| Without a measure function | The layout entry, with equal modes and available sizes | A ring entry, with equal modes and available sizes |
+| With a measure function    | A compatible layout entry or ring entry                | The same                                           |
+
+"Equal" means a difference below 0.0001 (`inexactEquals`).
+
+"Compatible" (`canUseCachedMeasurement`) is wider. For each axis, one of these
+must hold:
+
+- the mode is the same, and the available sizes are equal after rounding to the
+  pixel grid (without rounding when the point scale factor is 0);
+- the request is `StretchFit`, and its size minus the margin equals the computed
+  size;
+- the request is `FitContent`, the entry was measured with no bound or a larger
+  one, and the computed size still fits.
+
+## Other values kept between layouts
+
+- `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
+  keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
+- The min-content sizes, tagged with the generation that computed them.
+- The rounded layout of a subtree that was not laid out again, see
+  [rounding](rounding.md).
+
+## Known limit
+
+A reused result can differ from what a fresh layout computes, because matching
+allows small differences and some values outlive the input they came from. The
+[oracle](../../oracle/README.md) counts these cases. The causes found so far are
+in the [root cause study](../spikes/2026-12-17-oracle-root-causes.md), and the
+open work is in [plans](../plans/2026-12-21-roadmap.md).

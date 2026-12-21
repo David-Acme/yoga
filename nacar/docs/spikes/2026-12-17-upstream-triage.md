@@ -1,5 +1,13 @@
 # Triage of react/yoga open issues and pull requests
 
+> **Dated study.** Date: 2026-12-17. Base: `fbcd93eb` (upstream `b38f9324` plus `NACAR.md`). The text is kept as written. Local worktree names were removed on 2026-12-21.
+>
+> **Still valid:** the diagnoses, reproductions and pull request checks of the upstream items, at that base. None of the upstream pull requests it lists has been merged into `integrate`.
+>
+> **Overtaken:** the allocation per flex line (#2232) is gone, see [changes from upstream](../changes-from-upstream.md). The errata list in the configuration rule is owned by the [errata registry](../reference/errata.md). Work ahead is in [plans](../plans/2026-12-21-roadmap.md).
+>
+> `build/...` paths name scratch files that were never committed. The nacar features it lists were read from a nacar branch that was not merged.
+
 Scope: all 193 open items of `react/yoga` (112 issues, 81 pull requests) as
 listed by the GitHub API on 2026-12-17. Read-only: GitHub was only read
 (`gh api`, and `git fetch` of `refs/pull/N/head` to a local FETCH_HEAD); nothing
@@ -31,7 +39,7 @@ a default-config variant is given where one was run.
   `unclear` when no reproduction was run or the run did not decide the question.
 - nacar relevance: `high`, `medium` or `low`, from the Yoga features nacar sets
   (`src/layout/yoga-style.cc` and `src/layout/layout-tree.cc` of
-  `nacar-wt/audit-r4`). Those files set: display flex and none; position
+  an unmerged nacar branch). Those files set: display flex and none; position
   relative and absolute with inset; flex direction (all four), wrap (all
   three), justify (all six), align (auto, flex-start, center, flex-end, stretch,
   baseline and the three space values, space-evenly included), flex grow, shrink and basis; width,
@@ -66,7 +74,7 @@ a default-config variant is given where one was run.
    listed.
 
 Notes on the numbers: the differential fuzzer counts on the scratch log
-(`layout-inc/build/scratch-yoga/failures/`) include NaN-versus-NaN mismatches,
+of an earlier local experiment include NaN-versus-NaN mismatches,
 because `sameLayout` compares floats with `==`. The counts are therefore upper
 bounds. This was not re-run here (see the last section).
 
@@ -276,7 +284,7 @@ Each area lists the items with a diagnosis and, where a reproduction was written
 
 ## 2.1 Layout cache and relayout (history dependence)
 
-The differential test in `layout-inc` compares a relayout after a sequence of
+An earlier local differential test compares a relayout after a sequence of
 changes with a fresh tree. The items below are the upstream reports of the same
 family, checked against that property. Results use the default errata unless a
 section says otherwise.
@@ -3258,7 +3266,7 @@ the table with their classification.
 ### Block layout stack (#2117 to #2127, #2148, #2149, #2150, #1865, #1887)
 
 These PRs add `display: block` and its layout. nacar sets only `display: flex` and
-`display: none` (`nacar-wt/audit-r4/src/layout/yoga-style.cc`), so they are not
+`display: none` (`src/layout/yoga-style.cc` on that nacar branch), so they are not
 relevant to nacar now. Several are stacked; #2125, #2126, #2127, #2148, #2149, #2150,
 #1865 and #1887 could not be fetched (diff over 300 files). #2117 to #2124 pass
 `git apply --check` but were not run. Recommendation: not relevant to the core for
@@ -3287,7 +3295,7 @@ Superseded by #2228 (section 2.3). Recommendation: close when #2228 lands.
 
 ## 3. nacar relevance: which Yoga features nacar uses
 
-Read from `nacar-wt/audit-r4/src/layout/yoga-style.cc` and `layout-tree.cc`
+Read from `src/layout/yoga-style.cc` and `layout-tree.cc` on that nacar branch
 (read only). The relevance column in section 1 follows these facts.
 
 - Display: `YGDisplayFlex` and `YGDisplayNone` only. `YOGA_DISPLAYS` lists no other
@@ -3505,7 +3513,7 @@ Recommendations (all items): needs a decision 92, not relevant to the core 51, a
   reports (#1704, #1849, #1685, #1661, #1528, #1358, #1158, #1058, #1630), the
   Expo snack (#1792; the row and column variants were rebuilt from the description),
   and reports that only describe a symptom (#455, #1784, #1683).
-- NaN-inflated differential counts from the layout-inc scratch runs were not
+- NaN-inflated differential counts from those earlier scratch runs were not
   re-run; the counts in those logs are upper bounds because `sameLayout` compares
   NaN with `==`.
 - The stacked block-layout PRs #2117 to #2124 passed the apply check but were not
