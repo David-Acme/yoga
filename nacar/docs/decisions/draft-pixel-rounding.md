@@ -1,0 +1,63 @@
+# Pixel rounding from unrounded absolute edges
+
+Status: Proposed
+
+## Context
+
+Yoga rounded the layout in place. The pass wrote rounded values into the fields
+that layout and later passes read. A cached subtree was rounded again from
+rounded values, so an edited tree could differ from a new one. A child that
+shared an edge with its parent could end a pixel off
+([react/yoga#2067](https://github.com/react/yoga/issues/2067)). Some half pixel
+cases differ from Chromium
+([react/yoga#2215](https://github.com/react/yoga/issues/2215)).
+
+## Options considered
+
+Figures are against the earlier pass, on the base of each study.
+
+1. Keep the earlier pass. Lost: the results depend on history.
+2. [react/yoga#2068](https://github.com/react/yoga/pull/2068) alone. Lost: it
+   raised the history oracle from 14334 to 14637 flex steps, because cached
+   subtrees kept rounded values.
+3. Also truncate lengths to 1/64 px, as Chromium does. Lost: at resolve time it
+   cost 5.7 % more instructions on `text-10000-full`; at style construction it
+   changes what the style getters return. It fixed few corpus rows. Reopen if it
+   fits in the resolve path within 0.1 % and with no stored state.
+4. Also keep a box of more than 4/64 px at one pixel or more, as Chromium does.
+   Lost: no gain on the browser corpus and up to 2.66 % more instructions.
+   Reopen with a fixture that needs it.
+5. Round halves to even. Lost: much further from Chromium (59 against 1
+   whole-pixel mismatches at scale 1).
+6. Derive the unrounded values instead of storing them. Lost: positions cannot
+   be recomputed without running layout, and the measured size of a cached node
+   can differ from its laid out size by hundreds of points. Reopen if layout
+   stops measuring nodes that it does not lay out again.
+7. For subtrees shared between trees: write into them (changes the other tree),
+   or skip them (an edited tree differs from a new one). Both lost to cloning the
+   nodes whose values change.
+
+## Decision
+
+Keep the unrounded `left`, `top`, `width` and `height`, and round from them. A
+position is relative to the parent's public edge and a size runs between rounded
+absolute edges. The rules are in
+[the reference page](../reference/pixel-rounding.md).
+
+`YGErrataPixelGridRoundingFeedsLayout` (bit 16) restores the earlier pass, which
+also rounds the sizes that measurements are cached under. It is part of
+`YGErrataClassic` and not of the default errata.
+
+## Consequences
+
+- Default output changes: boxes that touch before rounding touch after it.
+- 16 more bytes per node.
+- The clone callback can be called by the rounding pass, and a pass walks the
+  shared subtrees below the nodes it rounds.
+
+## Confirmation
+
+The `YGRounding*` and `YGLayoutResultsEquality` tests. The Classic determinism
+hash is unchanged, and the default determinism hash with
+`--errata-or 65536` equals the earlier one. The history oracle baselines in
+`nacar/oracle` record the lower counts.
