@@ -325,7 +325,8 @@ static bool measureNodeWithFixedSize(
 }
 
 static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
-  if (!node->getHasNewLayout()) {
+  // A dirty node must be visited, so that zeroing out clears its dirty flag.
+  if (node->isDirty() || !node->getHasNewLayout()) {
     return false;
   }
   // `configVersion` only validates the layout cache, which is empty after
@@ -346,6 +347,7 @@ static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
 }
 
 void zeroOutLayoutRecursively(yoga::Node* const node) {
+  node->setDirty(false);
   node->getLayout() = {};
   node->setLayoutDimension(0, Dimension::Width);
   node->setLayoutDimension(0, Dimension::Height);
@@ -1816,6 +1818,7 @@ static float contentSizedRowWidth(
   }
   const OrderedChildren children{node};
   auto first = children.begin();
+  FlexLineItems lineItems{node->getLayoutChildCount()};
   const auto flexLine = calculateFlexLine(
       node,
       ownerDirection,
@@ -1825,7 +1828,8 @@ static float contentSizedRowWidth(
       availableInnerMainDim,
       first,
       children.end(),
-      0);
+      0,
+      lineItems);
   const float contentMainDim = yoga::isDefined(contentMainDimOfWrappingRow)
       ? contentMainDimOfWrappingRow
       : flexLine.sizeConsumed;
@@ -2289,6 +2293,7 @@ std::optional<float> calculateLayoutImpl(
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
+  FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
     auto flexLine = calculateFlexLine(
         node,
@@ -2299,7 +2304,8 @@ std::optional<float> calculateLayoutImpl(
         availableInnerMainDim,
         startOfLineIterator,
         orderedChildren.end(),
-        lineCount);
+        lineCount,
+        lineItems);
 
     // If we don't need to measure the cross axis, we can skip the entire flex
     // step.
