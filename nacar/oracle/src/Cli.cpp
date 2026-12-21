@@ -582,15 +582,15 @@ int runExtendedPass(const Options& options) {
 
 int main(int argc, char** argv) {
   const auto options = parse(argc, argv);
-  if (options.hasScenario) {
-    return printScenario(options.scenarioText);
-  }
   if (options.extended &&
       (options.grid || options.hasDetailSeed || options.hasTraceSeed ||
        !options.against.empty())) {
     std::cerr << "--pass extended takes neither --grid, --detail-seed, "
                  "--trace-seed nor --against\n";
     return 2;
+  }
+  if (options.hasScenario) {
+    return printScenario(options.scenarioText);
   }
   if (options.hasReproSeed) {
     return options.extended ? printExtendedRepro(options, options.reproSeed)
