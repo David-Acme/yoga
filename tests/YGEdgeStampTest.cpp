@@ -545,3 +545,24 @@ TEST(YogaTest, edge_stamp_baseline_node_under_cached_owner_matches_fresh) {
   YGNodeFreeRecursive(live);
   YGNodeFreeRecursive(fresh);
 }
+
+// Grid sizes a measured item's tracks after writing its edges for another
+// owner width, then answers its layout from the cache.
+TEST(YogaTest, edge_stamp_grid_measured_item_reports_its_percent_edges) {
+  const auto root = YGNodeNew();
+  YGNodeStyleSetDisplay(root, YGDisplayGrid);
+  YGNodeStyleSetWidth(root, 200.0F);
+  const auto item = YGNodeNew();
+  YGNodeStyleSetMarginPercent(item, YGEdgeTop, 10.0F);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeLeft, 10.0F);
+  YGNodeSetMeasureFunc(
+      item, [](YGNodeConstRef, float, YGMeasureMode, float, YGMeasureMode) {
+        return YGSize{20.0F, 10.0F};
+      });
+  YGNodeInsertChild(root, item, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(item), 20.0F);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetMargin(item, YGEdgeTop), 20.0F);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetPadding(item, YGEdgeLeft), 20.0F);
+  YGNodeFreeRecursive(root);
+}
