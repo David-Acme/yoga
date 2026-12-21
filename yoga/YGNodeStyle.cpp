@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <type_traits>
 
 #include <yoga/Yoga.h>
 #include <yoga/debug/AssertFatal.h>
@@ -32,6 +33,9 @@ void updateStyle(YGNodeRef node, IdxT idx, ValueT value) {
   if ((style.*GetterT)(idx) != value) {
     (style.*SetterT)(idx, value);
     resolveRef(node)->markDirtyAndPropagate();
+    if constexpr (std::is_same_v<IdxT, Dimension>) {
+      resolveRef(node)->updateProcessedDimension(idx);
+    }
   }
 }
 

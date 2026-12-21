@@ -259,9 +259,7 @@ class YG_EXPORT Node : public ::YGNode {
     dirtiedFunc_ = dirtiedFunc;
   }
 
-  void setStyle(const Style& style) {
-    style_ = style;
-  }
+  void setStyle(const Style& style);
 
   void setLayout(const LayoutResults& layout) {
     layout_ = layout;
@@ -318,19 +316,6 @@ class YG_EXPORT Node : public ::YGNode {
       FlexDirection flexDirection,
       float referenceLength,
       float ownerWidth) const;
-  void processDimensions() {
-    for (auto dim : {Dimension::Width, Dimension::Height}) {
-      if (style_.maxDimension(dim).isDefined() &&
-          yoga::inexactEquals(
-              style_.maxDimension(dim), style_.minDimension(dim))) {
-        processedDimensions_[yoga::to_underlying(dim)] =
-            style_.maxDimension(dim);
-      } else {
-        processedDimensions_[yoga::to_underlying(dim)] = style_.dimension(dim);
-      }
-    }
-  }
-
   float resolveFlexGrow() const {
     // Root nodes flexGrow should always be 0
     if (getOwner() == nullptr) {
@@ -366,6 +351,9 @@ class YG_EXPORT Node : public ::YGNode {
         (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
   }
 
+  Style::SizeLength resolvedDimension(Dimension dimension) const;
+  void updateProcessedDimension(Dimension dimension);
+  bool processedDimensionsMatchStyle() const;
   Direction resolveDirection(Direction ownerDirection) const;
   void clearChildren();
   /// Replaces the occurrences of oldChild with newChild
@@ -445,8 +433,10 @@ class YG_EXPORT Node : public ::YGNode {
   RelaxedAtomicPointer<Node> owner_;
   std::vector<Node*> children_;
   const Config* config_;
+  // Kept equal to resolvedDimension() by every style change; the default
+  // matches the default style, which is auto in both dimensions.
   std::array<Style::SizeLength, 2> processedDimensions_{
-      {StyleSizeLength::undefined(), StyleSizeLength::undefined()}};
+      {StyleSizeLength::ofAuto(), StyleSizeLength::ofAuto()}};
 };
 
 inline Node* resolveRef(const YGNodeRef ref) {

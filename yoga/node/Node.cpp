@@ -394,6 +394,33 @@ FloatOptional Node::resolveProcessedFlexBasis(
                                              : FloatOptional{0.0});
 }
 
+Style::SizeLength Node::resolvedDimension(const Dimension dimension) const {
+  const auto max = style_.maxDimension(dimension);
+  if (max.isDefined() &&
+      yoga::inexactEquals(max, style_.minDimension(dimension))) {
+    return max;
+  }
+  return style_.dimension(dimension);
+}
+
+void Node::updateProcessedDimension(const Dimension dimension) {
+  processedDimensions_[yoga::to_underlying(dimension)] =
+      resolvedDimension(dimension);
+}
+
+bool Node::processedDimensionsMatchStyle() const {
+  return getProcessedDimension(Dimension::Width) ==
+      resolvedDimension(Dimension::Width) &&
+      getProcessedDimension(Dimension::Height) ==
+      resolvedDimension(Dimension::Height);
+}
+
+void Node::setStyle(const Style& style) {
+  style_ = style;
+  updateProcessedDimension(Dimension::Width);
+  updateProcessedDimension(Dimension::Height);
+}
+
 Direction Node::resolveDirection(const Direction ownerDirection) const {
   if (style_.direction() == Direction::Inherit) {
     return ownerDirection != Direction::Inherit ? ownerDirection

@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <cassert>
 #include <array>
 #include <atomic>
 #include <cfloat>
@@ -3141,7 +3142,7 @@ void calculateLayout(
   // visit all dirty nodes at least once. Subsequent visits will be skipped if
   // the input parameters don't change.
   const uint32_t currentGenerationCount = nextGenerationCount();
-  node->processDimensions();
+  assert(node->processedDimensionsMatchStyle());
   const Direction direction = node->resolveDirection(ownerDirection);
   float width = YGUndefined;
   SizingMode widthSizingMode = SizingMode::MaxContent;
