@@ -510,3 +510,38 @@ TEST(YogaTest, edge_stamp_measure_callback_reads_padding_in_every_call) {
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
+
+TEST(YogaTest, edge_stamp_baseline_node_under_cached_owner_matches_fresh) {
+  const auto build = [] {
+    const auto root = YGNodeNew();
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetWidth(root, 69.0F);
+    YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 30.0F);
+    YGNodeStyleSetMarginPercent(root, YGEdgeAll, 30.0F);
+    const auto row = YGNodeNew();
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(row, YGAlignBaseline);
+    YGNodeStyleSetFlexGrow(row, 1.0F);
+    const auto text = YGNodeNew();
+    YGNodeStyleSetWidth(text, 200.0F);
+    YGNodeStyleSetHeight(text, 25.0F);
+    YGNodeStyleSetPaddingPercent(text, YGEdgeAll, 40.0F);
+    YGNodeSetBaselineFunc(
+        text, [](YGNodeConstRef, float, float height) { return height; });
+    YGNodeInsertChild(row, text, 0);
+    YGNodeInsertChild(root, row, 0);
+    return root;
+  };
+  const auto live = build();
+  YGNodeCalculateLayout(live, 10.0F, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
+  const auto fresh = build();
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(
+      YGNodeLayoutGetPadding(
+          YGNodeGetChild(YGNodeGetChild(live, 0), 0), YGEdgeLeft),
+      YGNodeLayoutGetPadding(
+          YGNodeGetChild(YGNodeGetChild(fresh, 0), 0), YGEdgeLeft));
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+}
