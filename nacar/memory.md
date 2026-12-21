@@ -322,14 +322,13 @@ Clang 23.1 with libstdc++ (Release, `build/clang-release`): the same test file, 
 
 ## Phase B targets: `DISABLED_` twins
 
-Four of the six twins were enabled by item 0 (commit `71bb0cbc`): they now assert zero
-allocations and pass. Two remain disabled. Run them with
+Four of the six twins were enabled by item 0 (commit `71bb0cbc`), and the unsorted twin by
+item 4: they now assert zero allocations and pass. One remains disabled. Run it with
 `--gtest_also_run_disabled_tests`. The columns are the counts at `71bb0cbc`, each twin run
 alone. The libc++ column is the zig libc++ build (see Gates).
 
 | Test                                                          | At `71bb0cbc`, libstdc++ (GCC) | At `71bb0cbc`, libc++ (zig) | Target | Item |
 | ------------------------------------------------------------- | -----------------------------: | --------------------------: | -----: | ---: |
-| `DISABLED_unsorted_order_relayout_allocates_nothing`          |                              2 |                           1 |      0 |    4 |
 | `DISABLED_grid_relayout_after_item_restyle_allocates_nothing` |                             17 |                          17 |      0 |    2 |
 
 Closed by item 0 (now enabled, 0 under both libraries): first layout of a wrapped row,
@@ -365,7 +364,9 @@ Review of P1:
 - Peak RSS: `ru_maxrss` of `nacar-bench nested 10000 full`, three samples: base 13 968,
   13 992 and 13 972 KB; head 14 000, 14 016 and 14 000 KB, so about +30 KB (0.2 %). The
   extra code in the binary is the likely cause; the heap is not. The footprint transient
-  peak of nested and text 10 000 is 320 bytes before and after.
+  peak of nested and text 10 000 is 320 bytes at base and 0 once the layout allocates
+  nothing. An earlier draft said 320 bytes both before and after; that was wrong and is
+  corrected in the item 4 section.
 
 Changes:
 
@@ -413,6 +414,72 @@ Allocation counts after item 0 (the Phase A tables below are the baseline before
 a relayout of a built tree allocates nothing for nested, text and single-line containers of
 up to 16 children. A flat container of more than 16 children allocates one buffer per flex
 pass, 8 bytes per child, the same as the base's one line.
+
+## Item 4: unsorted `order` (Phase B item 4, this branch)
+
+Before this change, `OrderedChildren` copied the children of an unsorted container into a
+`std::vector` and stable-sorted the copy, on every layout. Under libstdc++ that was 2
+allocations (48 bytes) per relayout of a four-child container; under libc++ 1. Now up to 16
+children are sorted in an inline array of 16 pointers, with a stable insertion sort (equal
+`order` keeps document order). Above 16 the copy and `stable_sort` remain, and so does the
+copy for `display: contents`, which still flattens the children.
+
+Changes:
+
+- `yoga/algorithm/OrderedChildren.h`: `std::array<yoga::Node*, 16> inline_`. For unsorted
+  children with at most 16 of them, the insertion sort writes `inline_` and `children_` is a
+  span over it. The class is not copyable and declares no move, so that span cannot dangle.
+  Above 16, the copy path is unchanged.
+- `tests/YGAllocationTest.cpp`: the composed test that copied on every layout is replaced by
+  four tests. `unsorted_order_within_inline_capacity_allocates_nothing` (4 children: the first
+  layout and the relayout allocate and free nothing) takes over the disabled twin.
+  `unsorted_order_at_inline_capacity_allocates_nothing` (16 children) pins the upper boundary.
+  `unsorted_order_past_inline_capacity_copies_and_sorts` (17 children) pins the lower one and
+  matches the probe. `equal_order_keeps_document_order_when_sorted_inline` checks the layout
+  positions of equal `order` values. `probeSortedChildren` copies only above 16.
+
+The expected counts are zero on every standard library: the inline path has no container at
+all. Recorded at `71bb0cbc`, the unsorted twin read 2 (libstdc++) and 1 (libc++); now 0 and 0.
+
+Cost: the `OrderedChildren` object grows by 128 bytes. The `calculateLayoutImpl` frame grows
+from `sub $0x398` (920 bytes at `71bb0cbc`) to `sub $0x418` (1 048 bytes); the base is
+`sub $0x2f8` (760 bytes), so the frame is 288 bytes larger than base. The deep-chain lifecycle
+test stays at 100 levels.
+
+Results (commands run in `build/gcc-debug`, `build/clang-release`, `build/asan-ubsan`,
+`build/libcxx-zig`, `build/bench-head`, and `build/scratch-item4/base-build` for the base):
+
+| Gate                                                      | Command                                                                                                                                 | Result                                                                                                         |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Allocation and lifecycle tests, GCC Debug, after mutants  | `yogatests --gtest_filter='YGAllocation*:YGLifecycle*'`                                                                                 | 48 passed                                                                                                      |
+| GCC Debug build, all targets                              | `nacar-capped cmake --build build/gcc-debug`                                                                                            | rc 0; the yoga and tests targets build with `-Wall -Werror`                                                    |
+| GCC ctest, all labels                                     | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                            | 100 % passed, 0 failed out of 1 727 run (8 oracle tests run; 3 tests disabled in all)                          |
+| `-Wextra`, GCC                                            | `g++ ... -Wextra -fsyntax-only` on `FlexLine.cpp`, `CalculateLayout.cpp`, `Baseline.cpp`, `YGAllocationTest.cpp`                        | 0 warnings, 0 errors                                                                                           |
+| `-Wextra`, Clang                                          | same, with the `build/clang-release` commands                                                                                           | 0 warnings, 0 errors                                                                                           |
+| Clang Release ctest                                       | `ctest --test-dir build/clang-release/tests -j 2 --output-on-failure --no-tests=error`                                                  | 100 % passed, 0 failed out of 1 719 (2 disabled)                                                               |
+| ASan, UBSan, LeakSanitizer                                | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 ...`                                                          | 100 % passed, 0 failed out of 1 719                                                                            |
+| libc++ (zig 0.17.1)                                       | `build/libcxx-zig/tests/yogatests`                                                                                                      | 1 719 passed, 2 disabled, rc 0                                                                                 |
+| Determinism                                               | `build/bench-head/nacar/determinism/nacar_determinism`                                                                                  | `total sha256 c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`                                |
+| Bench compare, 45 rows, two repeats, margin 0.1 %         | `run_scenarios.py scenarios --valgrind <patched> --repeat 2`, then `compare --base <arch scen>`                                         | 0 failed; largest flat increase +0.006 % (flat 200, leaf-size); 34 rows improved; no allocation rise           |
+| Memcheck, GCC Debug suite minus `YGAllocation*`           | `valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=1 --suppressions=nacar/bench/valgrind-ldso.supp` | 1 682 passed, 0 errors (6 suppressed in `ld.so`), rc 0                                                         |
+| Memcheck, bench `nested 2000` and `text 2000` root-resize | same flags on `nacar-bench`                                                                                                             | 2 errors each, "Mismatched free() / delete" in `main`; the base binary shows the same 2                        |
+| Peak RSS, `nacar-bench nested 10000 full`, KB, three runs | `ru_maxrss` of the child                                                                                                                | base (built from `6a022db7`, same machine): 13 564, 13 720, 13 720. Head: 13 564, 13 728, 13 728               |
+| Footprint, nested and text 10 000                         | `nacar-footprint`                                                                                                                       | 0 allocations, unchanged since item 0 (11 739 and 17 368 at base); flat 1 allocation (79 992 bytes), as before |
+| clang-format                                              | `clang-format --dry-run --Werror` on `OrderedChildren.h` and `YGAllocationTest.cpp`                                                     | rc 0                                                                                                           |
+
+Mutants, each built into `build/gcc-debug` and reverted (the header was compared with a
+saved copy after each revert; `build/scratch-item4/mutate.sh`):
+
+| Mutant                                                                  | Tests that fail                                                                                                  |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Planted allocation on the inline path (`std::vector` with `reserve(1)`) | `unsorted_order_within_inline_capacity_allocates_nothing`, `unsorted_order_at_inline_capacity_allocates_nothing` |
+| Threshold `kInlineCapacity` check replaced by `size() <= 0`             | the same two                                                                                                     |
+| Insertion comparison `<` changed to `<=` (stability)                    | `equal_order_keeps_document_order_when_sorted_inline`                                                            |
+
+Not run for item 4: the MinGW and Wine pass (the branch pass after item 8), MSVC, and the
+Clang footprint. The base binary is a `git archive` of `6a022db7` built in
+`build/scratch-item4/base-build`, because the binary from the arch worktree did not survive
+the reboot.
 
 ## Lifecycle and leak tests
 
@@ -571,7 +638,7 @@ file covers. They do not come from yoga, the tests or the C++ runtime.
    show it. The fix adds the nothrow forms in `tests/util/AllocationCounter.cpp` and
    `nacar/bench/Footprint.cpp`. Phase B checks must run under ASan too.
 
-## Phase B plan (ranked; item 0 done, the rest not started)
+## Phase B plan (ranked; items 0 and 4 done, the rest not started)
 
 Ranking: first the per-frame allocations that break the nacar budget, then bytes
 per node, then small or conditional gains. "Expected" values are computed from
@@ -584,7 +651,7 @@ before the change is accepted.
 |   1 | Done in `71bb0cbc` (item 0): flex-line item storage, perf-plan item 3. Either the patch 0002 port (per-node `std::vector<Node*>`) or a per-pass scratch buffer | Region allocations: nested full 11 739 to 0, nested leaf-size 1 895 to 0, flat 1 to 0, text full 17 368 to 0. Requested bytes per layout 751 208 to 0 (nested). Peak 320 bytes to 0. est. instructions -0.4 % to -1 % (malloc and free share).                                                                                                                                                                                                                                                                                                                                                               | Patch 0002: `Node` 688 to 712 bytes (+24 per node, +0.24 MB per 10 000), plus child-list capacity kept per container (8 bytes per child, +0.08 MB nested). Scratch buffer: 0 bytes per node, one buffer sized to the largest child count. Recommendation: measure both with `nacar-footprint`, default to scratch unless the per-node list is faster.                                                                                                   | Relayout `DISABLED_` twins reach 0. `first_layout_of_wrapped_row` goes to 0 or 1 (buffer). `nacar-bench` layout hashes and region allocation counts for all 45 scenarios. Oracle gate. LeakSanitizer and memcheck. |
 |   2 | Grid pass lists kept per pass (new finding 1)                                                                                                                  | 17 allocations (about 904 bytes) to 0 per grid relayout. Instructions not measured; baseline grid-dashboard relayout 333 437 and grid-gallery 186 577 instructions (GCC, as captured).                                                                                                                                                                                                                                                                                                                                                                                                                       | Medium. Seventeen sites in TrackSizing, AutoPlacement, GridLayout and createGridTracks. Lists must reset per pass, not per node.                                                                                                                                                                                                                                                                                                                        | `DISABLED_grid_relayout_after_item_restyle_allocates_nothing` reaches 0. Grid captures and grid scenarios with unchanged hashes. Oracle `GridPass`, exact.                                                         |
 |   3 | Measurement cache: 2 entries inline, entries 3 to 8 in an overflow block (perf-plan item 4)                                                                    | `LayoutResults` 396 to 228, `Node` 688 to 520 (-168 bytes, -24 %). Nested 10 000 total heap 6.96 MB to about 5.50 MB (-21 %). Text about 5.38 MB (-23 %). Instructions about 0.                                                                                                                                                                                                                                                                                                                                                                                                                              | Medium. The ring of 8 must evict in the same order. The overflow block is allocated when a node first needs entry 3 or later, and kept. The first layout allocates about 1 241 blocks (nested) and a relayout can allocate when a node first needs more entries. This is the one place where the zero-allocation budget needs an explicit exception, or the block is pre-sized at build (which costs the 168 bytes per container and removes the gain). | Layout hash and region measure calls for all 45 scenarios. A new test: fill and evict 8 or more entries in a fixed sequence and check the measure counts. Oracle gate.                                             |
-|   4 | `OrderedChildren` copy for unsorted `order` (new finding 2)                                                                                                    | Copy and `stable_sort` buffer (2 allocations, 48 bytes) per layout of an unsorted container to 0. Zero for sorted trees.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Low. Sort the indices in a stack buffer for small child counts, or cache the sorted order with the layout generation.                                                                                                                                                                                                                                                                                                                                   | `DISABLED_unsorted_order_relayout_allocates_nothing` reaches 0. Upstream `order` tests. Layout hash.                                                                                                               |
+|   4 | Done in item 4 (below): `OrderedChildren` copy for unsorted `order` (new finding 2)                                                                            | Copy and `stable_sort` buffer (2 allocations, 48 bytes) per layout of an unsorted container to 0. Zero for sorted trees.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Low. Sort the indices in a stack buffer for small child counts, or cache the sorted order with the layout generation.                                                                                                                                                                                                                                                                                                                                   | `DISABLED_unsorted_order_relayout_allocates_nothing` reaches 0. Upstream `order` tests. Layout hash.                                                                                                               |
 |   5 | Style overflow in one allocation (new finding 3)                                                                                                               | A fifth fractional value: 3 allocations to 1, bytes about the same (est.). Inline eight slots instead: +16 bytes per `Style` (+16 per node, from `SmallValueBuffer` 40 to 56 bytes before item 7) with no allocation up to eight values. Decide from real trees before choosing.                                                                                                                                                                                                                                                                                                                             | Low. Changes `SmallValueBuffer` and its `Overflow` block.                                                                                                                                                                                                                                                                                                                                                                                               | Fractional tests (`fifth_...`, `fractional_padding_...`), `Style` getter round-trips, layout hash.                                                                                                                 |
 |   6 | Cold callbacks side table (perf-plan item 7, refined)                                                                                                          | Full move as in perf-plan: -32 bytes per node without callbacks (-0.32 MB per 10 000). But a text leaf then pays a side-table allocation (about 40 bytes plus 16 for the malloc header): net +16 bytes and +1 allocation per text leaf. In a fan-out-8 tree 87.5 % of nodes are leaves (8 750 of 10 000), so the full move loses on text. Refined: keep `measureFunc_` and `context_` inline, move `minContentMeasureFunc_`, `baselineFunc_` and `dirtiedFunc_` (24 bytes) behind one 8-byte pointer: -16 bytes per node with none of the three set, and no allocation for text leaves that do not set them. | Low. Setters keep their meaning.                                                                                                                                                                                                                                                                                                                                                                                                                        | Footprint numbers. A test that sets and clears each callback and checks the layout. Lifecycle leak tests. Layout hash.                                                                                             |
 |   7 | Pack fields (perf-plan item 8)                                                                                                                                 | -20 bytes per node: `Node` 688 to 680, `LayoutResults` 396 to 392, `SmallValueBuffer` 40 to 32 (`Style` 160 to 152). -3 %.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Low.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `static_assert` on the sizes, `nacar-footprint`, layout hash.                                                                                                                                                      |
