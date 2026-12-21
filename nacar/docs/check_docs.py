@@ -94,8 +94,8 @@ def check(root: Path) -> List[str]:
     listed = index.read_text(encoding="utf-8") if index.exists() else ""
     problems.extend(
         f"{record.relative_to(root).as_posix()}: not in the decision index"
-        for record in sorted(decisions.glob("[0-9]*.md"))
-        if f"]({record.name})" not in listed
+        for record in sorted(decisions.glob("*.md"))
+        if record != index and f"]({record.name})" not in listed
     )
     return sorted(problems)
 

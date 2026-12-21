@@ -7,6 +7,8 @@ How things work today is in [reference](../reference).
 
 - A record has Context, Decision, Consequences, Options considered,
   Confirmation and Sources. It adds Confidence only when confidence is low.
+- A branch may name its record `draft-<subject>.md`. The auditor gives it the
+  next number at the merge. Every file in this folder is in the index.
 - Only the owner or the auditor accepts a record. `Proposed` means no source
   shows that one of them accepted it.
 - An accepted record is not edited. A new record supersedes it, and both link to
