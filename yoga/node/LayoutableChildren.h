@@ -65,7 +65,8 @@ class LayoutableChildren {
       using Entry = std::pair<const T*, size_t>;
 
       Backtrack() = default;
-      Backtrack(const Backtrack& other) {
+      // Delegates so that the destructor frees a partial copy if new throws
+      Backtrack(const Backtrack& other) : Backtrack() {
         copyFrom(other);
       }
       Backtrack(Backtrack&& other) noexcept
