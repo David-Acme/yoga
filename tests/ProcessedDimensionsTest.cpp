@@ -232,6 +232,50 @@ TEST(ProcessedDimensionsTest, AssignedMutableStyleUpdatesProcessed) {
   YGNodeFree(source);
 }
 
+TEST(ProcessedDimensionsTest, NearlyEqualMinAndMaxUseMax) {
+  YGNodeRef node = YGNodeNew();
+  YGNodeStyleSetWidth(node, 100);
+  YGNodeStyleSetMinWidth(node, 40);
+  YGNodeStyleSetMaxWidth(node, 40.00001f);
+  EXPECT_TRUE(
+      resolveRef(node)->getProcessedDimension(Dimension::Width) ==
+      Style::SizeLength{StyleSizeLength::points(40.00001f)});
+  YGNodeFree(node);
+}
+
+TEST(ProcessedDimensionsTest, MovedNodeAndMovedStyleKeepProcessed) {
+  Node source;
+  source.style().setDimension(Dimension::Width, StyleSizeLength::points(70));
+  source.style().setMinDimension(
+      Dimension::Height, StyleSizeLength::points(25));
+  source.style().setMaxDimension(
+      Dimension::Height, StyleSizeLength::points(25));
+  Node moved{std::move(source)};
+  expectProcessedMatchesFresh(&moved);
+
+  Node target;
+  target.style() = std::move(moved.style());
+  expectProcessedMatchesFresh(&target);
+}
+
+TEST(ProcessedDimensionsTest, ConfigAndWebDefaultsKeepProcessed) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetUseWebDefaults(config, true);
+  YGConfigRef other = YGConfigNew();
+  YGConfigSetUseWebDefaults(other, true);
+  YGConfigSetPointScaleFactor(other, 3);
+  YGNodeRef node = YGNodeNewWithConfig(config);
+  expectProcessedMatchesFresh(node);
+  YGNodeStyleSetWidth(node, 40);
+  YGNodeSetConfig(node, other);
+  expectProcessedMatchesFresh(node);
+  YGNodeReset(node);
+  expectProcessedMatchesFresh(node);
+  YGNodeFree(node);
+  YGConfigFree(config);
+  YGConfigFree(other);
+}
+
 TEST(ProcessedDimensionsTest, EveryCSetterMatchesFreshCompute) {
   YGNodeRef node = YGNodeNew();
   for (const auto& setter : cSetters()) {
