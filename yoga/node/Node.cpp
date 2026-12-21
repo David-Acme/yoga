@@ -36,11 +36,7 @@ Node::Node(Node&& node) noexcept
       nodeType_(node.nodeType_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
-      minContentMeasureFunc_(node.minContentMeasureFunc_),
-      minContentWidth_(node.minContentWidth_),
-      minContentHeight_(node.minContentHeight_),
-      baselineFunc_(node.baselineFunc_),
-      dirtiedFunc_(node.dirtiedFunc_),
+      rareData_(std::move(node.rareData_)),
       style_(std::move(node.style_)),
       layout_(node.layout_),
       lineIndex_(node.lineIndex_),
@@ -87,7 +83,9 @@ YGSize Node::measureMinContent(
     MeasureMode widthMode,
     float availableHeight,
     MeasureMode heightMode) {
-  auto size = minContentMeasureFunc_(
+  const auto minContentMeasureFunc =
+      rareData_.get(&NodeRareData::minContentMeasureFunc);
+  auto size = minContentMeasureFunc(
       this,
       availableWidth,
       unscopedEnum(widthMode),
@@ -112,7 +110,8 @@ YGSize Node::measureMinContent(
 }
 
 float Node::baseline(float width, float height) const {
-  return baselineFunc_(this, width, height);
+  const auto baselineFunc = rareData_.get(&NodeRareData::baselineFunc);
+  return baselineFunc(this, width, height);
 }
 
 float Node::dimensionWithMargin(
@@ -208,8 +207,10 @@ void Node::setDirty(bool isDirty) {
     return;
   }
   isDirty_ = isDirty;
-  if (isDirty && (dirtiedFunc_ != nullptr)) {
-    dirtiedFunc_(this);
+  if (isDirty) {
+    if (const auto dirtiedFunc = getDirtiedFunc()) {
+      dirtiedFunc(this);
+    }
   }
 }
 
