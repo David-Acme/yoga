@@ -7,10 +7,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
-#include <forward_list>
-#include <optional>
-#include <utility>
+#include <iterator>
+#include <type_traits>
 
 #include <yoga/enums/Display.h>
 
@@ -30,8 +30,8 @@ class LayoutableChildren {
 
     Iterator() = default;
 
-    Iterator(const T* node, size_t childIndex)
-        : node_(node), childIndex_(childIndex) {}
+    Iterator(const T* root, size_t childIndex)
+        : node_(root), childIndex_(childIndex), root_(root) {}
 
     T* operator*() const {
       return node_->getChild(childIndex_);
@@ -59,20 +59,16 @@ class LayoutableChildren {
    private:
     void next() {
       if (childIndex_ + 1 >= node_->getChildCount()) {
-        // if the current node has no more children, try to backtrack and
-        // visit its successor
-        if (!backtrack_ || backtrack_->empty()) [[likely]] {
-          // if there are no nodes to backtrack to, the last node has been
-          // visited
-          *this = Iterator{};
+        // if the current node has no more children, try to visit its
+        // successor
+        if (node_ == root_) [[likely]] {
+          // the last child of the root has been visited
+          node_ = nullptr;
+          childIndex_ = 0;
         } else {
-          // pop and restore the latest backtrack entry
-          const auto& back = backtrack_->front();
-          node_ = back.first;
-          childIndex_ = back.second;
-          backtrack_->pop_front();
-
-          // go to the next node
+          // a display: contents subtree is exhausted: resume after it in its
+          // owner
+          climbToOwner();
           next();
         }
       } else {
@@ -87,21 +83,23 @@ class LayoutableChildren {
       }
     }
 
-#if __has_cpp_attribute(gnu::noinline)
-    [[gnu::noinline]]
-#endif
+    void climbToOwner() {
+      const T* owner = static_cast<const T*>(node_->getOwner());
+      const auto& siblings = owner->getChildren();
+      childIndex_ = static_cast<size_t>(
+          std::find(siblings.begin(), siblings.end(), node_) -
+          siblings.begin());
+      node_ = owner;
+    }
+
     void skipContentsNodes() {
       // get the node that would be returned from the iterator
       auto currentNode = node_->getChild(childIndex_);
       while (currentNode->style().display() == Display::Contents &&
              currentNode->getChildCount() > 0) {
         // if it has display: contents set, it shouldn't be returned but its
-        // children should in its place push the current node and child index
-        // so that the current state can be restored when backtracking
-        if (!backtrack_) {
-          backtrack_.emplace();
-        }
-        backtrack_->push_front({node_, childIndex_});
+        // children should in its place: descend into it, and climbToOwner
+        // resumes after it once its children are visited
         // traverse the child
         node_ = currentNode;
         childIndex_ = 0;
@@ -119,10 +117,7 @@ class LayoutableChildren {
 
     const T* node_{nullptr};
     size_t childIndex_{0};
-    // Engaged only inside a display: contents subtree. A default-constructed
-    // std::forward_list calls the debug STL's proxy allocation on every
-    // iterator, which MSVC _ITERATOR_DEBUG_LEVEL 2 counts as a heap block.
-    std::optional<std::forward_list<std::pair<const T*, size_t>>> backtrack_;
+    const T* root_{nullptr};
 
     friend LayoutableChildren;
   };
