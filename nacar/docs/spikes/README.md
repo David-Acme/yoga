@@ -4,14 +4,15 @@ Dated records. Their figures are those of their date and are never updated. Each
 starts with what still holds and what has been overtaken. Current facts are in
 [reference](../reference).
 
-| Date       | Study                                                  | Question                                              |
-| ---------- | ------------------------------------------------------ | ----------------------------------------------------- |
-| 2026-12-17 | [Upstream triage](2026-12-17-upstream-triage.md)       | Which open upstream issues and pull requests matter?  |
-| 2026-12-17 | [Oracle findings](2026-12-17-oracle-findings.md)       | How history-dependent are the fork's base and v3.2.2? |
-| 2026-12-17 | [Oracle root causes](2026-12-17-oracle-root-causes.md) | What causes the history dependence?                   |
-| 2026-12-17 | [Memory baseline](2026-12-17-memory-baseline.md)       | What does a tree cost in bytes and allocations?       |
-| 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)            | Where do the instructions go?                         |
-| 2026-12-21 | [Experiments](experiments.md)                          | What was tried and rejected, and when to try again?   |
+| Date       | Study                                                  | Question                                                      |
+| ---------- | ------------------------------------------------------ | ------------------------------------------------------------- |
+| 2026-12-17 | [Upstream triage](2026-12-17-upstream-triage.md)       | Which open upstream issues and pull requests matter?          |
+| 2026-12-17 | [Oracle findings](2026-12-17-oracle-findings.md)       | How history-dependent are the fork's base and v3.2.2?         |
+| 2026-12-17 | [Oracle root causes](2026-12-17-oracle-root-causes.md) | What causes the history dependence?                           |
+| 2026-12-17 | [Memory baseline](2026-12-17-memory-baseline.md)       | What does a tree cost in bytes and allocations?               |
+| 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)            | Where do the instructions go?                                 |
+| 2026-12-21 | [Experiments](experiments.md)                          | What was tried and rejected, and when to try again?           |
+| 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)             | Why is a node visited so often, and what do other engines do? |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in
