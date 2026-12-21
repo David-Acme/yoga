@@ -382,8 +382,9 @@ class YG_EXPORT Style {
     updateHasMaxContentSize();
   }
 
-  // Whether the flex basis, or a width or height or a minimum or maximum of
-  // one, is `max-content`, so that layout tests one bit for the keyword
+  // Whether the flex basis, a width or height, or both the minimum and the
+  // maximum of one, is `max-content`, so that layout tests one bit for the
+  // keyword
   bool hasMaxContentSize() const {
     return hasMaxContentSize_;
   }
@@ -1107,12 +1108,16 @@ class YG_EXPORT Style {
     const auto isMaxContent = [this](StyleValueHandle handle) {
       return pool_.getSize(handle).isMaxContent();
     };
-    hasMaxContentSize_ =
-        isMaxContent(flexBasis_) ||
-        std::any_of(dimensions_.begin(), dimensions_.end(), isMaxContent) ||
-        std::any_of(
-            minDimensions_.begin(), minDimensions_.end(), isMaxContent) ||
-        std::any_of(maxDimensions_.begin(), maxDimensions_.end(), isMaxContent);
+    // A bound counts only with an equal one on its axis, which gives the size
+    // (see Node::processDimensions). Alone it bounds nothing.
+    bool boundsGiveSize = false;
+    for (size_t axis = 0; axis < dimensions_.size(); axis++) {
+      boundsGiveSize = boundsGiveSize ||
+          (isMaxContent(minDimensions_[axis]) &&
+           isMaxContent(maxDimensions_[axis]));
+    }
+    hasMaxContentSize_ = boundsGiveSize || isMaxContent(flexBasis_) ||
+        std::any_of(dimensions_.begin(), dimensions_.end(), isMaxContent);
   }
 
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
