@@ -325,7 +325,54 @@ class YG_EXPORT Node : public ::YGNode {
       FlexDirection flexDirection,
       float referenceLength,
       float ownerWidth) const;
-  void processDimensions();
+  void processDimensions() {
+    for (auto dim : {Dimension::Width, Dimension::Height}) {
+      if (style_.maxDimension(dim).isDefined() &&
+          yoga::inexactEquals(
+              style_.maxDimension(dim), style_.minDimension(dim))) {
+        processedDimensions_[yoga::to_underlying(dim)] =
+            style_.maxDimension(dim);
+      } else {
+        processedDimensions_[yoga::to_underlying(dim)] = style_.dimension(dim);
+      }
+    }
+  }
+
+  float resolveFlexGrow() const {
+    // Root nodes flexGrow should always be 0
+    if (getOwner() == nullptr) {
+      return 0.0;
+    }
+    if (style_.flexGrow().isDefined()) {
+      return style_.flexGrow().unwrap();
+    }
+    if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
+      return style_.flex().unwrap();
+    }
+    return Style::DefaultFlexGrow;
+  }
+
+  float resolveFlexShrink() const {
+    if (getOwner() == nullptr) {
+      return 0.0;
+    }
+    if (style_.flexShrink().isDefined()) {
+      return style_.flexShrink().unwrap();
+    }
+    if (!config_->useWebDefaults() && style_.flex().isDefined() &&
+        style_.flex().unwrap() < 0.0f) {
+      return -style_.flex().unwrap();
+    }
+    return config_->useWebDefaults() ? Style::WebDefaultFlexShrink
+                                     : Style::DefaultFlexShrink;
+  }
+
+  bool isNodeFlexible() {
+    return (
+        (style_.positionType() != PositionType::Absolute) &&
+        (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
+  }
+
   Direction resolveDirection(Direction ownerDirection) const;
   void clearChildren();
   /// Replaces the occurrences of oldChild with newChild
@@ -340,9 +387,6 @@ class YG_EXPORT Node : public ::YGNode {
   void cloneChildIfNeeded(size_t index);
   void cloneContentsChildrenIfNeeded();
   void markDirtyAndPropagate();
-  float resolveFlexGrow() const;
-  float resolveFlexShrink() const;
-  bool isNodeFlexible();
   void reset();
 
   float relativePosition(
