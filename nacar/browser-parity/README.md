@@ -1,5 +1,7 @@
 # Browser parity check
 
+The results and versions on this page were measured on 2026-12-17.
+
 Compares Yoga's layout against the browser for the `gentest` fixtures, and
 classifies every expectation that a current Chromium changes. It runs headless
 Chromium through the system `/usr/bin/chromium` and `/usr/bin/chromedriver`,

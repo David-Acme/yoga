@@ -1,5 +1,15 @@
 # Yoga memory and allocation baseline (Phase A)
 
+> **Dated study.** Date: 2026-12-17 and 2026-12-18. Base: `5dceaa77`; item 0 on `6a022db7`. The text is kept as written. Machine details and a local build wrapper were removed on 2026-12-21.
+>
+> **Still valid:** the type sizes, the heap per node, the grid pass and fifth fractional style value allocations, and the Phase B items other than 0 and 4, none of which is in `integrate`.
+>
+> **Merged since:** Phase B item 0 (flex-line storage, `71bb0cbc`) and item 4 (an unsorted `order` of up to 16 children no longer allocates, `7dd7ee63`). The figures of item 4 and the MSVC Debug failures of these tests are in [debug STL allocations](2026-12-21-debug-stl-allocations.md).
+>
+> **Overtaken:** the Phase A flex-line counts, changed by item 0, and the unsorted `order` counts, changed by item 4. How to measure today is in [benchmark](../reference/benchmark.md).
+>
+> Where the text says `perf-plan.md`, read the [performance plan](2026-12-17-perf-plan.md). `build/...` paths name scratch files that were never committed.
+
 Phase A of the memory track for nacar's Yoga fork. Measured on branch `memory`
 created from `5dceaa77`. No file under `yoga/` changed. Phase B has not
 started. It waits for the auditor's review of this report and for the
@@ -11,7 +21,7 @@ The tests and tools are:
 - `tests/YGAllocationTest.cpp`: exact allocation counts per operation, with `DISABLED_` twins for Phase B.
 - `tests/YGLifecycleLeakTest.cpp`: create, clone, reset, free and callback flows that must leave the live allocation count unchanged.
 - `nacar/bench/Footprint.cpp` (target `nacar-footprint`): type sizes, heap per tree, layout allocations and transient peak.
-- `nacar/bench/valgrind-ldso.supp`: memcheck suppressions for the stripped `ld.so` of this machine.
+- `nacar/bench/valgrind-ldso.supp`: memcheck suppressions for a stripped `ld.so`.
 
 ## Summary
 
@@ -29,7 +39,7 @@ The tests and tools are:
   costs 3 more allocations.
 - Correction to the perf-plan: its "751 KB transient" is cumulative requested
   bytes over one layout. The peak above the built tree is 320 bytes for nested
-  and text 10 000. See [Corrections](#corrections-to-perf-plannmd).
+  and text 10 000. See [Corrections](#corrections-to-perf-planmd).
 - Leaks and undefined behaviour: the whole suite passes under Clang 23.1 ASan+UBSan
   (libstdc++, `-fno-sanitize-recover=all`, LeakSanitizer on), 1 711 of 1 711 tests and 0
   sanitizer reports. Valgrind memcheck with `--leak-check=full --errors-for-leak-kinds=definite,indirect`
@@ -42,7 +52,7 @@ The tests and tools are:
 
 | Item     | Value                                                                |
 | -------- | -------------------------------------------------------------------- |
-| OS       | Linux 6.18.63-2-lts, glibc 2.44 (stripped `ld.so`, see Valgrind)     |
+| OS       | Linux, glibc 2.44 (stripped `ld.so`, see Valgrind)                   |
 | GCC      | `g++ (GCC) 16.2.1 20260810`                                          |
 | Clang    | `clang version 23.1.5`, libstdc++ (libc++ headers are not installed) |
 | CMake    | `cmake version 3.31.6`, Ninja `1.13.2`                               |
@@ -50,7 +60,7 @@ The tests and tools are:
 | Prettier | 3.9.4, from the npm tarball under `build/scratch-memory/prettier`    |
 
 Flags follow `.github/workflows/nacar-ci.yml`: Ninja, `-ffp-contract=off`,
-`CCACHE_DISABLE=1`, `nacar-capped cmake --build` with no `-j`, and
+`CCACHE_DISABLE=1`, `cmake --build` with no `-j`, and
 `ctest -j 2`. Build directories:
 
 | Directory             | Compiler     | Build type | Options                                                                    |
@@ -152,7 +162,7 @@ with a measure function). Heights and widths are the same as in the bench.
 ### Valgrind
 
 Valgrind 3.25.1 (system) and 3.28.1 (toolchain copy) both fail at startup on
-this machine with `must-be-redirected function memcmp in ld-linux-x86-64.so.2
+this setup with `must-be-redirected function memcmp in ld-linux-x86-64.so.2
 was not found`. The glibc here has a stripped `ld.so`: its dynamic symbols have
 no `memcmp`, and there is no `.symtab`.
 
@@ -165,7 +175,7 @@ build Valgrind from source with `GLIBC_MANDATORY_STRLEN_REDIRECT` undefined in
 cd build/scratch-memory/valgrind-src && tar -xjf valgrind-3.28.1.tar.bz2 && cd valgrind-3.28.1
 ./configure --prefix=<worktree>/build/scratch-memory/valgrind-install
 sed -i 's|^#define GLIBC_MANDATORY_STRLEN_REDIRECT 1$|/* #undef GLIBC_MANDATORY_STRLEN_REDIRECT */|' config.h   # line 87
-nacar-capped make && make install
+make && make install
 ```
 
 The tarball is the one above. `<worktree>` is the worktree root.
@@ -322,13 +332,14 @@ Clang 23.1 with libstdc++ (Release, `build/clang-release`): the same test file, 
 
 ## Phase B targets: `DISABLED_` twins
 
-Four of the six twins were enabled by item 0 (commit `71bb0cbc`), and the unsorted twin by
-item 4: they now assert zero allocations and pass. One remains disabled. Run it with
+Four of the six twins were enabled by item 0 (commit `71bb0cbc`): they now assert zero
+allocations and pass. Two remain disabled. Run them with
 `--gtest_also_run_disabled_tests`. The columns are the counts at `71bb0cbc`, each twin run
 alone. The libc++ column is the zig libc++ build (see Gates).
 
 | Test                                                          | At `71bb0cbc`, libstdc++ (GCC) | At `71bb0cbc`, libc++ (zig) | Target | Item |
 | ------------------------------------------------------------- | -----------------------------: | --------------------------: | -----: | ---: |
+| `DISABLED_unsorted_order_relayout_allocates_nothing`          |                              2 |                           1 |      0 |    4 |
 | `DISABLED_grid_relayout_after_item_restyle_allocates_nothing` |                             17 |                          17 |      0 |    2 |
 
 Closed by item 0 (now enabled, 0 under both libraries): first layout of a wrapped row,
@@ -364,9 +375,7 @@ Review of P1:
 - Peak RSS: `ru_maxrss` of `nacar-bench nested 10000 full`, three samples: base 13 968,
   13 992 and 13 972 KB; head 14 000, 14 016 and 14 000 KB, so about +30 KB (0.2 %). The
   extra code in the binary is the likely cause; the heap is not. The footprint transient
-  peak of nested and text 10 000 is 320 bytes at base and 0 once the layout allocates
-  nothing. An earlier draft said 320 bytes both before and after; that was wrong and is
-  corrected in the item 4 section.
+  peak of nested and text 10 000 is 320 bytes before and after.
 
 Changes:
 
@@ -391,11 +400,11 @@ Results (`build/scratch-memory/item0/gates/`, driver `build/scratch-memory/item0
 
 | Gate                                                               | Command                                                                                                                                                                  | Result                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GCC Debug build, all targets                                       | `nacar-capped cmake --build build/gcc-debug`                                                                                                                             | rc 0, 0 compiler warnings (one ninja log line)                                                                                                                                                                                         |
+| GCC Debug build, all targets                                       | `cmake --build build/gcc-debug`                                                                                                                                          | rc 0, 0 compiler warnings (one ninja log line)                                                                                                                                                                                         |
 | GCC Debug ctest                                                    | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                                                             | 100 % passed, 0 failed out of 1 724                                                                                                                                                                                                    |
 | Oracle                                                             | `ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2`                                                                                                       | 100 % passed, 0 failed out of 8                                                                                                                                                                                                        |
 | `-Wextra`, GCC and Clang                                           | `python3 build/scratch-memory/wextra.py <build> yoga/algorithm/FlexLine.cpp yoga/algorithm/CalculateLayout.cpp tests/YGAllocationTest.cpp tests/YGLifecycleLeakTest.cpp` | rc 0, 0 warnings for all four files under both compilers                                                                                                                                                                               |
-| Clang Release build and ctest                                      | `nacar-capped cmake --build build/clang-release`, `ctest --test-dir build/clang-release/tests -j 2 ...`                                                                  | 0 compiler warnings; 100 % passed, 0 failed out of 1 716                                                                                                                                                                               |
+| Clang Release build and ctest                                      | `cmake --build build/clang-release`, `ctest --test-dir build/clang-release/tests -j 2 ...`                                                                               | 0 compiler warnings; 100 % passed, 0 failed out of 1 716                                                                                                                                                                               |
 | ASan+UBSan, LeakSanitizer                                          | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 ...`                                                                                           | 100 % passed, 0 failed out of 1 716, rc 0                                                                                                                                                                                              |
 | libc++ (zig 0.17.1)                                                | `build/libcxx-zig/tests/yogatests`                                                                                                                                       | 1 716 passed, 3 disabled, rc 0                                                                                                                                                                                                         |
 | Determinism                                                        | `nacar_determinism` in `build/bench-head` (`NACAR_DETERMINISM=ON`, Release, `/usr/bin/c++`, `-ffp-contract=off`)                                                         | `total sha256 c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`                                                                                                                                                        |
@@ -414,72 +423,6 @@ Allocation counts after item 0 (the Phase A tables below are the baseline before
 a relayout of a built tree allocates nothing for nested, text and single-line containers of
 up to 16 children. A flat container of more than 16 children allocates one buffer per flex
 pass, 8 bytes per child, the same as the base's one line.
-
-## Item 4: unsorted `order` (Phase B item 4, this branch)
-
-Before this change, `OrderedChildren` copied the children of an unsorted container into a
-`std::vector` and stable-sorted the copy, on every layout. Under libstdc++ that was 2
-allocations (48 bytes) per relayout of a four-child container; under libc++ 1. Now up to 16
-children are sorted in an inline array of 16 pointers, with a stable insertion sort (equal
-`order` keeps document order). Above 16 the copy and `stable_sort` remain, and so does the
-copy for `display: contents`, which still flattens the children.
-
-Changes:
-
-- `yoga/algorithm/OrderedChildren.h`: `std::array<yoga::Node*, 16> inline_`. For unsorted
-  children with at most 16 of them, the insertion sort writes `inline_` and `children_` is a
-  span over it. The class is not copyable and declares no move, so that span cannot dangle.
-  Above 16, the copy path is unchanged.
-- `tests/YGAllocationTest.cpp`: the composed test that copied on every layout is replaced by
-  four tests. `unsorted_order_within_inline_capacity_allocates_nothing` (4 children: the first
-  layout and the relayout allocate and free nothing) takes over the disabled twin.
-  `unsorted_order_at_inline_capacity_allocates_nothing` (16 children) pins the upper boundary.
-  `unsorted_order_past_inline_capacity_copies_and_sorts` (17 children) pins the lower one and
-  matches the probe. `equal_order_keeps_document_order_when_sorted_inline` checks the layout
-  positions of equal `order` values. `probeSortedChildren` copies only above 16.
-
-The expected counts are zero on every standard library: the inline path has no container at
-all. Recorded at `71bb0cbc`, the unsorted twin read 2 (libstdc++) and 1 (libc++); now 0 and 0.
-
-Cost: the `OrderedChildren` object grows by 128 bytes. The `calculateLayoutImpl` frame grows
-from `sub $0x398` (920 bytes at `71bb0cbc`) to `sub $0x418` (1 048 bytes); the base is
-`sub $0x2f8` (760 bytes), so the frame is 288 bytes larger than base. The deep-chain lifecycle
-test stays at 100 levels.
-
-Results (commands run in `build/gcc-debug`, `build/clang-release`, `build/asan-ubsan`,
-`build/libcxx-zig`, `build/bench-head`, and `build/scratch-item4/base-build` for the base):
-
-| Gate                                                      | Command                                                                                                                                 | Result                                                                                                         |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Allocation and lifecycle tests, GCC Debug, after mutants  | `yogatests --gtest_filter='YGAllocation*:YGLifecycle*'`                                                                                 | 48 passed                                                                                                      |
-| GCC Debug build, all targets                              | `nacar-capped cmake --build build/gcc-debug`                                                                                            | rc 0; the yoga and tests targets build with `-Wall -Werror`                                                    |
-| GCC ctest, all labels                                     | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                            | 100 % passed, 0 failed out of 1 727 run (8 oracle tests run; 3 tests disabled in all)                          |
-| `-Wextra`, GCC                                            | `g++ ... -Wextra -fsyntax-only` on `FlexLine.cpp`, `CalculateLayout.cpp`, `Baseline.cpp`, `YGAllocationTest.cpp`                        | 0 warnings, 0 errors                                                                                           |
-| `-Wextra`, Clang                                          | same, with the `build/clang-release` commands                                                                                           | 0 warnings, 0 errors                                                                                           |
-| Clang Release ctest                                       | `ctest --test-dir build/clang-release/tests -j 2 --output-on-failure --no-tests=error`                                                  | 100 % passed, 0 failed out of 1 719 (2 disabled)                                                               |
-| ASan, UBSan, LeakSanitizer                                | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 ...`                                                          | 100 % passed, 0 failed out of 1 719                                                                            |
-| libc++ (zig 0.17.1)                                       | `build/libcxx-zig/tests/yogatests`                                                                                                      | 1 719 passed, 2 disabled, rc 0                                                                                 |
-| Determinism                                               | `build/bench-head/nacar/determinism/nacar_determinism`                                                                                  | `total sha256 c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7`                                |
-| Bench compare, 45 rows, two repeats, margin 0.1 %         | `run_scenarios.py scenarios --valgrind <patched> --repeat 2`, then `compare --base <arch scen>`                                         | 0 failed; largest flat increase +0.006 % (flat 200, leaf-size); 34 rows improved; no allocation rise           |
-| Memcheck, GCC Debug suite minus `YGAllocation*`           | `valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=1 --suppressions=nacar/bench/valgrind-ldso.supp` | 1 682 passed, 0 errors (6 suppressed in `ld.so`), rc 0                                                         |
-| Memcheck, bench `nested 2000` and `text 2000` root-resize | same flags on `nacar-bench`                                                                                                             | 2 errors each, "Mismatched free() / delete" in `main`; the base binary shows the same 2                        |
-| Peak RSS, `nacar-bench nested 10000 full`, KB, three runs | `ru_maxrss` of the child                                                                                                                | base (built from `6a022db7`, same machine): 13 564, 13 720, 13 720. Head: 13 564, 13 728, 13 728               |
-| Footprint, nested and text 10 000                         | `nacar-footprint`                                                                                                                       | 0 allocations, unchanged since item 0 (11 739 and 17 368 at base); flat 1 allocation (79 992 bytes), as before |
-| clang-format                                              | `clang-format --dry-run --Werror` on `OrderedChildren.h` and `YGAllocationTest.cpp`                                                     | rc 0                                                                                                           |
-
-Mutants, each built into `build/gcc-debug` and reverted (the header was compared with a
-saved copy after each revert; `build/scratch-item4/mutate.sh`):
-
-| Mutant                                                                  | Tests that fail                                                                                                  |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Planted allocation on the inline path (`std::vector` with `reserve(1)`) | `unsorted_order_within_inline_capacity_allocates_nothing`, `unsorted_order_at_inline_capacity_allocates_nothing` |
-| Threshold `kInlineCapacity` check replaced by `size() <= 0`             | the same two                                                                                                     |
-| Insertion comparison `<` changed to `<=` (stability)                    | `equal_order_keeps_document_order_when_sorted_inline`                                                            |
-
-Not run for item 4: the MinGW and Wine pass (the branch pass after item 8), MSVC, and the
-Clang footprint. The base binary is a `git archive` of `6a022db7` built in
-`build/scratch-item4/base-build`, because the binary from the arch worktree did not survive
-the reboot.
 
 ## Lifecycle and leak tests
 
@@ -513,17 +456,17 @@ Results:
 
 Commands are relative to the worktree root. Outputs of the blocker run are in
 `build/scratch-memory/blocker/gates/`, driven by `build/scratch-memory/blocker/gates.sh`.
-Every build uses `CCACHE_DISABLE=1`, `nacar-capped cmake --build` without `-j`, and
+Every build uses `CCACHE_DISABLE=1`, `cmake --build` without `-j`, and
 `ctest -j 2`.
 
 | Gate                                                | Command                                                                                                                                                                                                                                         | Result                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GCC Debug build                                     | `nacar-capped cmake --build build/gcc-debug --target yogatests`                                                                                                                                                                                 | rc 0, 0 compiler warnings. The one `warning:` line in the log is ninja's "premature end of file; recovering" message (`gates/gcc-build.log`)                                                                                                                                                                                                                                                                            |
+| GCC Debug build                                     | `cmake --build build/gcc-debug --target yogatests`                                                                                                                                                                                              | rc 0, 0 compiler warnings. The one `warning:` line in the log is ninja's "premature end of file; recovering" message (`gates/gcc-build.log`)                                                                                                                                                                                                                                                                            |
 | GCC Debug tests                                     | `ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error`                                                                                                                                                                    | 100 % passed, 0 failed out of 1 716, including the 5 oracle tests (`gates/gcc-ctest.log`)                                                                                                                                                                                                                                                                                                                               |
 | Oracle                                              | `ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2`                                                                                                                                                                              | 100 % passed, 0 failed out of 5 (`gates/gcc-oracle.log`)                                                                                                                                                                                                                                                                                                                                                                |
-| Clang Release build                                 | `nacar-capped cmake --build build/clang-release --target yogatests`                                                                                                                                                                             | rc 0, 0 compiler warnings (`gates/clang-build.log`)                                                                                                                                                                                                                                                                                                                                                                     |
+| Clang Release build                                 | `cmake --build build/clang-release --target yogatests`                                                                                                                                                                                          | rc 0, 0 compiler warnings (`gates/clang-build.log`)                                                                                                                                                                                                                                                                                                                                                                     |
 | Clang Release tests                                 | `ctest --test-dir build/clang-release/tests -j 2 --output-on-failure --no-tests=error`                                                                                                                                                          | 100 % passed, 0 failed out of 1 711 (`gates/clang-ctest.log`)                                                                                                                                                                                                                                                                                                                                                           |
-| libc++ build                                        | `nacar-capped cmake --build build/libcxx-zig --target yogatests`, compiler `build/scratch-memory/libcxx/bin/zig-c++` (zig 0.17.1, libc++, Debug)                                                                                                | rc 0, 0 compiler warnings (`gates/libcxx-build.log`)                                                                                                                                                                                                                                                                                                                                                                    |
+| libc++ build                                        | `cmake --build build/libcxx-zig --target yogatests`, compiler `build/scratch-memory/libcxx/bin/zig-c++` (zig 0.17.1, libc++, Debug)                                                                                                             | rc 0, 0 compiler warnings (`gates/libcxx-build.log`)                                                                                                                                                                                                                                                                                                                                                                    |
 | libc++ tests                                        | `build/libcxx-zig/tests/yogatests`                                                                                                                                                                                                              | 1 711 passed, 0 failed, 7 disabled, rc 0 (`gates/libcxx-run.log`)                                                                                                                                                                                                                                                                                                                                                       |
 | MinGW tests under Wine                              | `build/scratch-memory/mingw/wine-run.sh build/mingw-yogatests/tests/yogatests.exe` (llvm-mingw 20261202, libc++, UCRT, static, Debug; Wine 11.23)                                                                                               | 1 711 passed, 0 failed, 7 disabled, rc 0, default 1 MB stack (`build/scratch-memory/mingw/wine-full.log`)                                                                                                                                                                                                                                                                                                               |
 | ASan+UBSan, LeakSanitizer                           | `ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 --output-on-failure --no-tests=error`                                                                                                                                 | 100 % passed, 0 failed out of 1 711, rc 0, 0 sanitizer reports (`gates/asan-ctest.log`)                                                                                                                                                                                                                                                                                                                                 |
@@ -624,7 +567,7 @@ file covers. They do not come from yoga, the tests or the C++ runtime.
    `FlexLine::itemsInFlow` a reference to a per-node vector that
    `calculateFlexLine` clears on each call (`yoga/algorithm/FlexLine.h` in
    `conan/recipes/recipes/yoga/all/patches/0002-flex-line-items-per-node.patch`
-   in the audit-r4 worktree). Both call sites (`CalculateLayout.cpp:1819` and
+   on an unmerged nacar branch). Both call sites (`CalculateLayout.cpp:1819` and
    `:2293`) consume each line before the next call, so it is correct today. A
    future caller that keeps lines would read the wrong items. Phase B must keep
    that rule, or assert it.
@@ -638,7 +581,7 @@ file covers. They do not come from yoga, the tests or the C++ runtime.
    show it. The fix adds the nothrow forms in `tests/util/AllocationCounter.cpp` and
    `nacar/bench/Footprint.cpp`. Phase B checks must run under ASan too.
 
-## Phase B plan (ranked; items 0 and 4 done, the rest not started)
+## Phase B plan (ranked; item 0 done, the rest not started)
 
 Ranking: first the per-frame allocations that break the nacar budget, then bytes
 per node, then small or conditional gains. "Expected" values are computed from
@@ -651,7 +594,7 @@ before the change is accepted.
 |   1 | Done in `71bb0cbc` (item 0): flex-line item storage, perf-plan item 3. Either the patch 0002 port (per-node `std::vector<Node*>`) or a per-pass scratch buffer | Region allocations: nested full 11 739 to 0, nested leaf-size 1 895 to 0, flat 1 to 0, text full 17 368 to 0. Requested bytes per layout 751 208 to 0 (nested). Peak 320 bytes to 0. est. instructions -0.4 % to -1 % (malloc and free share).                                                                                                                                                                                                                                                                                                                                                               | Patch 0002: `Node` 688 to 712 bytes (+24 per node, +0.24 MB per 10 000), plus child-list capacity kept per container (8 bytes per child, +0.08 MB nested). Scratch buffer: 0 bytes per node, one buffer sized to the largest child count. Recommendation: measure both with `nacar-footprint`, default to scratch unless the per-node list is faster.                                                                                                   | Relayout `DISABLED_` twins reach 0. `first_layout_of_wrapped_row` goes to 0 or 1 (buffer). `nacar-bench` layout hashes and region allocation counts for all 45 scenarios. Oracle gate. LeakSanitizer and memcheck. |
 |   2 | Grid pass lists kept per pass (new finding 1)                                                                                                                  | 17 allocations (about 904 bytes) to 0 per grid relayout. Instructions not measured; baseline grid-dashboard relayout 333 437 and grid-gallery 186 577 instructions (GCC, as captured).                                                                                                                                                                                                                                                                                                                                                                                                                       | Medium. Seventeen sites in TrackSizing, AutoPlacement, GridLayout and createGridTracks. Lists must reset per pass, not per node.                                                                                                                                                                                                                                                                                                                        | `DISABLED_grid_relayout_after_item_restyle_allocates_nothing` reaches 0. Grid captures and grid scenarios with unchanged hashes. Oracle `GridPass`, exact.                                                         |
 |   3 | Measurement cache: 2 entries inline, entries 3 to 8 in an overflow block (perf-plan item 4)                                                                    | `LayoutResults` 396 to 228, `Node` 688 to 520 (-168 bytes, -24 %). Nested 10 000 total heap 6.96 MB to about 5.50 MB (-21 %). Text about 5.38 MB (-23 %). Instructions about 0.                                                                                                                                                                                                                                                                                                                                                                                                                              | Medium. The ring of 8 must evict in the same order. The overflow block is allocated when a node first needs entry 3 or later, and kept. The first layout allocates about 1 241 blocks (nested) and a relayout can allocate when a node first needs more entries. This is the one place where the zero-allocation budget needs an explicit exception, or the block is pre-sized at build (which costs the 168 bytes per container and removes the gain). | Layout hash and region measure calls for all 45 scenarios. A new test: fill and evict 8 or more entries in a fixed sequence and check the measure counts. Oracle gate.                                             |
-|   4 | Done in item 4 (below): `OrderedChildren` copy for unsorted `order` (new finding 2)                                                                            | Copy and `stable_sort` buffer (2 allocations, 48 bytes) per layout of an unsorted container to 0. Zero for sorted trees.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Low. Sort the indices in a stack buffer for small child counts, or cache the sorted order with the layout generation.                                                                                                                                                                                                                                                                                                                                   | `DISABLED_unsorted_order_relayout_allocates_nothing` reaches 0. Upstream `order` tests. Layout hash.                                                                                                               |
+|   4 | `OrderedChildren` copy for unsorted `order` (new finding 2)                                                                                                    | Copy and `stable_sort` buffer (2 allocations, 48 bytes) per layout of an unsorted container to 0. Zero for sorted trees.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Low. Sort the indices in a stack buffer for small child counts, or cache the sorted order with the layout generation.                                                                                                                                                                                                                                                                                                                                   | `DISABLED_unsorted_order_relayout_allocates_nothing` reaches 0. Upstream `order` tests. Layout hash.                                                                                                               |
 |   5 | Style overflow in one allocation (new finding 3)                                                                                                               | A fifth fractional value: 3 allocations to 1, bytes about the same (est.). Inline eight slots instead: +16 bytes per `Style` (+16 per node, from `SmallValueBuffer` 40 to 56 bytes before item 7) with no allocation up to eight values. Decide from real trees before choosing.                                                                                                                                                                                                                                                                                                                             | Low. Changes `SmallValueBuffer` and its `Overflow` block.                                                                                                                                                                                                                                                                                                                                                                                               | Fractional tests (`fifth_...`, `fractional_padding_...`), `Style` getter round-trips, layout hash.                                                                                                                 |
 |   6 | Cold callbacks side table (perf-plan item 7, refined)                                                                                                          | Full move as in perf-plan: -32 bytes per node without callbacks (-0.32 MB per 10 000). But a text leaf then pays a side-table allocation (about 40 bytes plus 16 for the malloc header): net +16 bytes and +1 allocation per text leaf. In a fan-out-8 tree 87.5 % of nodes are leaves (8 750 of 10 000), so the full move loses on text. Refined: keep `measureFunc_` and `context_` inline, move `minContentMeasureFunc_`, `baselineFunc_` and `dirtiedFunc_` (24 bytes) behind one 8-byte pointer: -16 bytes per node with none of the three set, and no allocation for text leaves that do not set them. | Low. Setters keep their meaning.                                                                                                                                                                                                                                                                                                                                                                                                                        | Footprint numbers. A test that sets and clears each callback and checks the layout. Lifecycle leak tests. Layout hash.                                                                                             |
 |   7 | Pack fields (perf-plan item 8)                                                                                                                                 | -20 bytes per node: `Node` 688 to 680, `LayoutResults` 396 to 392, `SmallValueBuffer` 40 to 32 (`Style` 160 to 152). -3 %.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Low.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `static_assert` on the sizes, `nacar-footprint`, layout hash.                                                                                                                                                      |
@@ -662,97 +605,6 @@ memory. They stay in that plan and are not repeated here.
 
 Phase B starts after the auditor reviews this report and the upstream-PR branch
 lands.
-
-## MSVC Debug failures (CI logs `audit-shared/ci-logs/ci-156932633380.log`, `ci-156932633415.log`, `ci-dirty-156990778589.log`)
-
-Symptom: on windows-x64 and windows-arm64 Debug, the same 12 tests fail:
-eleven `YGAllocationTest` tests (the first layout, the flat and nested relayouts,
-the text relayouts, and `unsorted_order_copies_the_children_on_every_layout`)
-and `YGLifecycleLeakTest.grid_track_lists_and_areas_are_released`. Release is not
-among the failing tests in these logs.
-
-MSVC STL source (microsoft/STL, `stl/inc/xmemory`, `vector`, `forward_list`):
-
-- `xmemory`: at `_ITERATOR_DEBUG_LEVEL 0`, `_Container_base0::_Alloc_proxy` is
-  empty. At levels 1 and 2, `_Container_base12::_Alloc_proxy` and
-  `_Reload_proxy` allocate a `_Container_proxy` with `allocate(1)`.
-- `vector`: `vector()` and `vector(const _Alloc&)` call `_Alloc_proxy` with no
-  `#if` guard. `vector(count)` builds a `_Container_proxy_ptr` before it checks
-  the count, so it allocates even for zero elements.
-- `forward_list`: `forward_list()` and the copy constructor call `_Alloc_proxy`
-  with no guard. Assignment calls `_Reload_proxy`, which allocates a new proxy
-  and frees the old one. The destructor frees the proxy only under
-  `#if _ITERATOR_DEBUG_LEVEL != 0`.
-
-So at debug level every default-constructed `std::vector` or `std::forward_list`
-costs one heap block, even when empty. Release and libstdc++ charge nothing.
-
-On the non-grid layout path, the only container constructed per call was
-`LayoutableChildren::Iterator`'s `std::forward_list` (display: contents
-backtrack stack), one per iterator. Each `for (auto child :
-node->getLayoutChildren())` loop constructs two iterators and can assign them.
-`OrderedChildren` holds a `std::optional<std::vector>` (`yoga/algorithm/OrderedChildren.h:88`)
-that is engaged only for nodes with display: contents children (line 40) or
-when the children must be reordered (line 62), so an ordinary node constructs
-none. `FlexLine` uses `std::allocator` directly. `Node::children_` is
-constructed with the node, outside the layout-time counts.
-
-The grid files are not covered by that statement. `TrackSizing`,
-`GridLanesLayout`, `AutoPlacement`, `GridLayout` and `AutoRepeat` have about 46
-container-related lines on the grid layout path. Whether any of them construct a
-container on every grid layout call has not been checked. It is the first place
-to look for the grid lifecycle residual below.
-
-Model check (GCC Debug, `first_layout_allocates_nothing`, gdb breakpoints on
-`LayoutableChildren<Node>::Iterator` constructors and `operator=`): 12
-constructions plus 4 assignments = 16. CI reported 16 allocations, balanced by 16
-deallocations. CI also shows 16-byte extra blocks in two other failures: 352 - 176
-= 11 x 16 (the past-inline test, 13 vs 2 allocations) and 240 - 48 = 12 x 16 (the
-flat relayout test, 14 vs 2). Those figures come from the CI byte and allocation
-counts. The iterator probe was run only on the first test.
-
-### The fix
-
-The iterator keeps an explicit stack, so a shared display: contents child
-resumes in the node being laid out. `owner_` cannot be used for that: a clone
-shares its children, and their owner is still the original
-(`tests/YGLayoutableChildrenCloneTest.cpp`). The stack is a singly linked list
-of our own (`LayoutableChildren::Iterator::Backtrack`). It is one pointer, as
-libstdc++'s `forward_list` is, and allocates only when a display: contents
-subtree is entered.
-
-Two inlining decisions are pinned in `CalculateLayout.cpp`, because GCC's growth
-limits shift with the new type. Failing bench rows of 45 at 0.1% against
-1959db36: `justifyMainAxis` without `always_inline`, 18;
-`hasChildWithPercentageOfWidth` without `noinline`, 9; both pinned, 0. Flat full
-layout -1.6%, the largest rise +0.078%. Cachegrind estimated cycles
-(Ir + 10 L1 misses + 90 LL misses) rise by up to 0.81% in 13 nested and text
-rows and fall by up to 1.17% elsewhere.
-
-`GridStyleStorage::defaults()` holds a function-local `static const GridStyle`.
-Its six containers (four track lists, the areas list, the `area` string) each
-hold a proxy under MSVC Debug until the process exits. That matches the six
-blocks of `grid_track_lists_and_areas_are_released`. `YGLifecycleLeakTest` now
-builds the default before it counts. Branch `diag-msvc-grid` prints the live
-count per step and grid phase. Neither has run under MSVC.
-
-MSVC STL: `basic_string()` calls `_Alloc_proxy` (`stl/inc/xstring`,
-`_Construct_empty`).
-
-Gates on `900620a3` (Linux; no MSVC build):
-
-- GCC Debug and Clang Release with `-Wextra`: 0 warnings, ctest 1736 of 1736 each.
-- Clang ASan/UBSan: ctest without the oracle label, 1724 of 1724.
-- libc++ (zig) and MinGW under Wine: `yogatests`, 1724 of 1724 each.
-- Determinism, GCC and Clang: `c542720f…`; forced Classic `f7168004…`.
-- Oracle, 10000 seeds, 30 steps, flex and grid, `--per-seed`: output identical to
-  1959db36.
-- Bench, 45 scenarios, 2 repeats, 0.1%: 0 failed, 39 improved, no rise in
-  allocations, same layout hashes.
-- Mutants of the stack (empty copy, reversed copy, dropped push, move assignment
-  or destructor without `clear`, move that shares the list): each fails a test or
-  a sanitizer. The delegating copy constructor (frees a partial copy when `new`
-  throws) has no test.
 
 ## Not verified and limits
 
@@ -774,17 +626,17 @@ Gates on `900620a3` (Linux; no MSVC build):
 ## Reproduce
 
 ```text
-nacar-capped cmake --build build/gcc-debug --target yogatests        # CCACHE_DISABLE=1, no -j
+cmake --build build/gcc-debug --target yogatests        # CCACHE_DISABLE=1, no -j
 ctest --test-dir build/gcc-debug -j 2 --output-on-failure --no-tests=error
 ctest --test-dir build/gcc-debug -L oracle --no-tests=error -j 2
 build/gcc-debug/tests/yogatests --gtest_also_run_disabled_tests --gtest_filter='*DISABLED_*:YGAllocation*'
-nacar-capped cmake --build build/gcc-release --target nacar-footprint
+cmake --build build/gcc-release --target nacar-footprint
 build/gcc-release/nacar/bench/nacar-footprint
 build/scratch-memory/valgrind-install/bin/valgrind --leak-check=full --errors-for-leak-kinds=definite,indirect \
   --error-exitcode=1 --suppressions=nacar/bench/valgrind-ldso.supp \
   build/gcc-debug/tests/yogatests --gtest_filter=-YGAllocation*
 ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build/asan-ubsan/tests -j 2 --output-on-failure --no-tests=error
-nacar-capped cmake --build build/libcxx-zig --target yogatests      # zig-c++ from build/scratch-memory/libcxx/bin
+cmake --build build/libcxx-zig --target yogatests      # zig-c++ from build/scratch-memory/libcxx/bin
 build/libcxx-zig/tests/yogatests
 build/scratch-memory/mingw/wine-run.sh build/mingw-yogatests/tests/yogatests.exe
 ```

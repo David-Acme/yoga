@@ -33,10 +33,17 @@
 #define NACAR_ORACLE_HAS_GAP_VALUE 0
 #endif
 
+#ifndef NACAR_ORACLE_HAS_EXTENDED
+#define NACAR_ORACLE_HAS_EXTENDED 0
+#endif
+
 namespace nacar::oracle {
 
 inline constexpr bool HAS_ORDER = NACAR_ORACLE_HAS_ORDER != 0;
 inline constexpr bool HAS_GRID = NACAR_ORACLE_HAS_GRID != 0;
+/** The extended pass needs YGNodeClone, YGNodeSetNodeType and
+ * YGConfigSetErrata. */
+inline constexpr bool HAS_EXTENDED = NACAR_ORACLE_HAS_EXTENDED != 0;
 
 inline constexpr std::size_t EDGE_COUNT = 9;
 inline constexpr std::size_t GUTTER_COUNT = 3;

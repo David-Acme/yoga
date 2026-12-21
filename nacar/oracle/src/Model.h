@@ -9,9 +9,11 @@
 
 #include <yoga/Yoga.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,16 @@ namespace nacar::oracle {
 
 inline constexpr std::size_t NO_NODE = std::numeric_limits<std::size_t>::max();
 
+/** Extended pass: configs every tree draws from, their point scales, the
+ * errata subsets they may use (the single flags, bits 0 to 22), and the op
+ * buckets. */
+inline constexpr std::size_t CONFIG_POOL = 3;
+inline constexpr std::array<float, 6> CONFIG_SCALES =
+    {0.0F, 1.0F, 1.25F, 1.5F, 2.0F, 3.0F};
+inline constexpr std::uint32_t CONFIG_ERRATA_MASK = 0x7FFFFF;
+inline constexpr std::size_t EXT_OP_COUNT = 16;
+inline constexpr std::size_t CLONE_OP = 13;
+
 /** One concrete mutation. The live tree and the model both interpret it. */
 enum class EditKind : std::uint8_t {
   NewNode,
@@ -32,7 +44,15 @@ enum class EditKind : std::uint8_t {
   Remove,
   Free,
   MarkDirty,
-  Layout
+  Layout,
+  SetConfig,
+  ConfigNew,
+  ConfigScale,
+  ConfigErrata,
+  SetNodeType,
+  EnsureOwned,
+  CloneStart,
+  CloneEnd
 };
 
 struct Edit {
@@ -47,6 +67,13 @@ struct Edit {
   float width = 0.0F;
   float height = 0.0F;
   bool rtl = false;
+  /** Extended pass: config index, config value, node type, and whether a
+   * layout checks the clone session's tree. */
+  std::size_t config = 0;
+  float scale = 0.0F;
+  std::uint32_t errata = 0;
+  bool text = false;
+  bool inClone = false;
 };
 
 struct NodeState {
@@ -56,6 +83,17 @@ struct NodeState {
   std::vector<std::size_t> children;
   std::vector<Value> style;
   LeafParams leaf;
+  std::size_t config = 0;
+  bool text = false;
+  /** Clone session: still shared with the original tree, so a write copies it.
+   */
+  bool shared = false;
+};
+
+/** One entry of the extended pass's config pool. */
+struct ConfigState {
+  float scale = 1.0F;
+  std::uint32_t errata = 0;
 };
 
 /** The authoritative description of the tree after each edit. */
@@ -64,7 +102,8 @@ class Model {
   Model(
       std::uint8_t scaleIndex,
       bool grid,
-      std::vector<std::size_t> dropped = {});
+      std::vector<std::size_t> dropped = {},
+      bool extended = false);
 
   void apply(const Edit& edit);
 
@@ -94,6 +133,25 @@ class Model {
     return grid_;
   }
 
+  /** Copy for a clone session: every node but the root stays shared. */
+  Model cloneSession() const;
+  bool cloneMode() const {
+    return cloneMode_;
+  }
+  bool extended() const {
+    return extended_;
+  }
+  std::vector<ConfigState>& configs() {
+    return configs_;
+  }
+  const std::vector<ConfigState>& configs() const {
+    return configs_;
+  }
+  /** Continues the setting numbering of a clone session that has ended. */
+  void adoptSettings(const Model& other) {
+    settings_ = other.settings_;
+  }
+
   /** Counts one droppable style setting and tells whether it is dropped. */
   bool skipsNextSetting();
   /** Droppable style settings the planner has numbered so far. */
@@ -106,7 +164,10 @@ class Model {
   std::uint8_t scaleIndex_;
   bool grid_;
   std::vector<std::size_t> dropped_;
+  bool extended_ = false;
   std::size_t settings_ = 0;
+  std::vector<ConfigState> configs_;
+  bool cloneMode_ = false;
 };
 
 /**
@@ -142,5 +203,32 @@ void planRoot(Model& model, std::uint64_t rootEntropy, std::vector<Edit>& out);
 /** Plans one step into edits, applying each to the model, and returns the
  * operation label used to cluster failures. */
 std::string planStep(Model& model, const Step& step, std::vector<Edit>& out);
+
+/** Plans an extended-pass scenario: the original tree and, between a clone
+ * step and its end, one clone session planned on a copy of the original. */
+class ExtPlanner {
+ public:
+  explicit ExtPlanner(const Scenario& scenario);
+
+  void planRoot(std::vector<Edit>& out);
+  /** Plans one step, including the layout that ends it. */
+  std::string planStep(const Step& step, std::vector<Edit>& out);
+
+  const Model& original() const {
+    return original_;
+  }
+  /** The clone session's model while a session is open, else nullptr. */
+  const Model* clone() const {
+    return clone_ ? &*clone_ : nullptr;
+  }
+  std::size_t settingCount() const;
+
+ private:
+  Model original_;
+  std::optional<Model> clone_;
+  std::size_t remaining_ = 0;
+  bool endPending_ = false;
+  std::uint64_t rootEntropy_;
+};
 
 } // namespace nacar::oracle

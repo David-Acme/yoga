@@ -51,11 +51,62 @@ bool droppable(Prop prop) {
   return !isCountProp(prop) && !isTrackProp(prop);
 }
 
+/** Clone sessions only: a write to a node still shared with the original
+ * copies that node first, and its ancestors before it, as a persistent tree
+ * requires. Top-down, so every copy is attached to an owned parent. */
+void ensurePath(Model& model, std::size_t node, std::vector<Edit>& out) {
+  std::vector<std::size_t> path;
+  for (auto current = node; current != NO_NODE;
+       current = model.node(current).parent) {
+    path.push_back(current);
+  }
+  for (auto current = path.rbegin(); current != path.rend(); ++current) {
+    const auto& state = model.node(*current);
+    if (!state.shared || state.parent == NO_NODE) {
+      continue;
+    }
+    const auto& siblings = model.node(state.parent).children;
+    const auto index = static_cast<std::size_t>(
+        std::find(siblings.begin(), siblings.end(), *current) -
+        siblings.begin());
+    const Edit copy{
+        .kind = EditKind::EnsureOwned,
+        .node = *current,
+        .parent = state.parent,
+        .index = index,
+        .measured = state.measured};
+    model.apply(copy);
+    out.push_back(copy);
+  }
+}
+
+void ensureOwnership(Model& model, const Edit& edit, std::vector<Edit>& out) {
+  if (!model.cloneMode()) {
+    return;
+  }
+  switch (edit.kind) {
+    case EditKind::Set:
+    case EditKind::Leaf:
+    case EditKind::MarkDirty:
+    case EditKind::SetConfig:
+    case EditKind::SetNodeType:
+    case EditKind::Remove:
+      ensurePath(model, edit.node, out);
+      return;
+    case EditKind::Insert:
+      ensurePath(model, edit.parent, out);
+      return;
+    default:
+      return;
+  }
+}
+
 void emit(Model& model, std::vector<Edit>& out, const Edit& edit) {
   if (edit.kind == EditKind::Set && droppable(edit.prop) &&
       model.skipsNextSetting()) {
     return;
   }
+  ensureOwnership(model, edit, out);
   model.apply(edit);
   out.push_back(edit);
 }
@@ -183,10 +234,18 @@ add(Model& model, const Step& step, Random& random, std::vector<Edit>& out) {
   const auto index = step.destination % (siblings + 1);
   const auto child = model.size();
   const bool measured = random.below(2) == 0;
+  std::size_t config = 0;
+  if (model.extended()) {
+    config = random.below(CONFIG_POOL);
+  }
   emit(
       model,
       out,
-      Edit{.kind = EditKind::NewNode, .node = child, .measured = measured});
+      Edit{
+          .kind = EditKind::NewNode,
+          .node = child,
+          .measured = measured,
+          .config = config});
   if (measured) {
     const auto leaf = randomLeaf(random);
     emit(
@@ -274,6 +333,90 @@ move(Model& model, const Step& step, Random& random, std::vector<Edit>& out) {
   return "move";
 }
 
+std::string displayOf(
+    Model& model,
+    const Step& step,
+    Random& random,
+    std::vector<Edit>& out) {
+  constexpr std::array<YGDisplay, 3> CHOICES = {
+      YGDisplayFlex, YGDisplayNone, YGDisplayContents};
+  const auto live = model.alive();
+  const auto node = live[step.target % live.size()];
+  emit(
+      model,
+      out,
+      makeSet(
+          node,
+          Prop::Display,
+          0,
+          Value::ofNumber(static_cast<float>(CHOICES[random.below(3)]))));
+  return "display";
+}
+
+std::string setConfigOf(
+    Model& model,
+    const Step& step,
+    Random& random,
+    std::vector<Edit>& out) {
+  const auto live = model.alive();
+  const auto node = live[step.target % live.size()];
+  emit(
+      model,
+      out,
+      Edit{
+          .kind = EditKind::SetConfig,
+          .node = node,
+          .config = random.below(CONFIG_POOL)});
+  return "setconfig";
+}
+
+std::string setNodeTypeOf(
+    Model& model,
+    const Step& step,
+    Random& random,
+    std::vector<Edit>& out) {
+  const auto live = model.alive();
+  const auto node = live[step.target % live.size()];
+  emit(
+      model,
+      out,
+      Edit{
+          .kind = EditKind::SetNodeType,
+          .node = node,
+          .text = random.below(2) == 0});
+  return "nodetype";
+}
+
+/** Changes one pool config in place, so every node that uses it sees the
+ * change. Only the original tree does this: a clone session shares its configs.
+ */
+std::string configMutate(
+    Model& model,
+    const Step& step,
+    Random& random,
+    std::vector<Edit>& out) {
+  const auto config = static_cast<std::size_t>(step.target % CONFIG_POOL);
+  if (random.below(2) == 0) {
+    emit(
+        model,
+        out,
+        Edit{
+            .kind = EditKind::ConfigScale,
+            .config = config,
+            .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())]});
+    return "configscale";
+  }
+  emit(
+      model,
+      out,
+      Edit{
+          .kind = EditKind::ConfigErrata,
+          .config = config,
+          .errata =
+              static_cast<std::uint32_t>(random.next()) & CONFIG_ERRATA_MASK});
+  return "configerrata";
+}
+
 std::string remove(Model& model, const Step& step, std::vector<Edit>& out) {
   const auto candidates = nonRootAlive(model);
   if (candidates.empty()) {
@@ -289,14 +432,71 @@ std::string remove(Model& model, const Step& step, std::vector<Edit>& out) {
   return "remove";
 }
 
+std::string planOp(Model& model, const Step& step, std::vector<Edit>& out) {
+  Random random{step.entropy};
+  switch (static_cast<std::size_t>(step.op) % EXT_OP_COUNT) {
+    case 0:
+    case 1:
+    case 2:
+      return restyle(model, step, random, out);
+    case 3:
+    case 4:
+      return add(model, step, random, out);
+    case 5:
+      return displayOf(model, step, random, out);
+    case 6:
+      return remeasure(model, step, random, out);
+    case 7:
+    case 8:
+      return move(model, step, random, out);
+    case 9:
+      return remove(model, step, out);
+    case 10:
+      return setConfigOf(model, step, random, out);
+    case 11:
+      return setNodeTypeOf(model, step, random, out);
+    case 12:
+      if (!model.cloneMode()) {
+        return configMutate(model, step, random, out);
+      }
+      return "none";
+    default:
+      return "none";
+  }
+}
+
+Edit extendedLayout(const Step& step, bool inClone) {
+  return Edit{
+      .kind = EditKind::Layout,
+      .width = step.width % 5 == 0 ? YGUndefined
+                                   : static_cast<float>(step.width % 481),
+      .height = step.height % 5 == 0 ? YGUndefined
+                                     : static_cast<float>(step.height % 481),
+      .rtl = step.direction % 2 == 1,
+      .inClone = inClone};
+}
+
 } // namespace
 
 Model::Model(
     std::uint8_t scaleIndex,
     bool grid,
-    std::vector<std::size_t> dropped)
-    : scaleIndex_{scaleIndex}, grid_{grid}, dropped_{std::move(dropped)} {
+    std::vector<std::size_t> dropped,
+    bool extended)
+    : scaleIndex_{scaleIndex},
+      grid_{grid},
+      dropped_{std::move(dropped)},
+      extended_{extended} {
   nodes_.reserve(MAX_NODES);
+}
+
+Model Model::cloneSession() const {
+  Model copy = *this;
+  copy.cloneMode_ = true;
+  for (std::size_t index = 1; index < copy.nodes_.size(); ++index) {
+    copy.nodes_[index].shared = copy.nodes_[index].alive;
+  }
+  return copy;
 }
 
 bool Model::skipsNextSetting() {
@@ -314,6 +514,8 @@ void Model::apply(const Edit& edit) {
       state.alive = true;
       state.measured = edit.measured;
       state.style = defaultStyle();
+      state.config = edit.config;
+      state.text = edit.measured;
       nodes_.push_back(std::move(state));
       return;
     }
@@ -345,6 +547,27 @@ void Model::apply(const Edit& edit) {
       return;
     case EditKind::MarkDirty:
     case EditKind::Layout:
+    case EditKind::CloneStart:
+    case EditKind::CloneEnd:
+      return;
+    case EditKind::SetConfig:
+      nodes_[edit.node].config = edit.config;
+      return;
+    case EditKind::ConfigNew:
+      configs_[edit.config] =
+          ConfigState{.scale = edit.scale, .errata = edit.errata};
+      return;
+    case EditKind::ConfigScale:
+      configs_[edit.config].scale = edit.scale;
+      return;
+    case EditKind::ConfigErrata:
+      configs_[edit.config].errata = edit.errata;
+      return;
+    case EditKind::SetNodeType:
+      nodes_[edit.node].text = edit.text;
+      return;
+    case EditKind::EnsureOwned:
+      nodes_[edit.node].shared = false;
       return;
   }
 }
@@ -424,6 +647,66 @@ std::string planStep(Model& model, const Step& step, std::vector<Edit>& out) {
               : static_cast<float>(step.height % 481),
           .rtl = step.direction % 2 == 1});
   return label;
+}
+
+ExtPlanner::ExtPlanner(const Scenario& scenario)
+    : original_{scenario.scale, scenario.grid, scenario.dropped, true},
+      rootEntropy_{scenario.rootEntropy} {}
+
+void ExtPlanner::planRoot(std::vector<Edit>& out) {
+  Random random{rootEntropy_};
+  original_.configs().resize(CONFIG_POOL);
+  for (std::size_t index = 0; index < CONFIG_POOL; ++index) {
+    emit(
+        original_,
+        out,
+        Edit{
+            .kind = EditKind::ConfigNew,
+            .config = index,
+            .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())],
+            .errata = static_cast<std::uint32_t>(random.next()) &
+                CONFIG_ERRATA_MASK});
+  }
+  emit(
+      original_,
+      out,
+      Edit{
+          .kind = EditKind::NewNode,
+          .node = 0,
+          .config = random.below(CONFIG_POOL)});
+  initialStyle(original_, 0, random, out);
+}
+
+std::string ExtPlanner::planStep(const Step& step, std::vector<Edit>& out) {
+  if (endPending_) {
+    clone_.reset();
+    endPending_ = false;
+  }
+  if (clone_) {
+    const auto label = planOp(*clone_, step, out);
+    out.push_back(extendedLayout(step, true));
+    remaining_ -= 1;
+    if (remaining_ == 0) {
+      out.push_back(Edit{.kind = EditKind::CloneEnd});
+      original_.adoptSettings(*clone_);
+      endPending_ = true;
+    }
+    return "clone:" + label;
+  }
+  if (static_cast<std::size_t>(step.op) % EXT_OP_COUNT == CLONE_OP) {
+    remaining_ = 1 + static_cast<std::size_t>(step.entropy % 3);
+    clone_ = original_.cloneSession();
+    out.push_back(Edit{.kind = EditKind::CloneStart});
+    return "clonestart";
+  }
+  const auto label = planOp(original_, step, out);
+  out.push_back(extendedLayout(step, false));
+  return label;
+}
+
+std::size_t ExtPlanner::settingCount() const {
+  const auto clone = clone_ ? clone_->settingCount() : 0;
+  return std::max(original_.settingCount(), clone);
 }
 
 } // namespace nacar::oracle
