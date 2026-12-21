@@ -47,6 +47,9 @@ license is unchanged: MIT, see [LICENSE](LICENSE).
   header naming nacar's contributors.
 - Each upstream issue or pull request that we apply is named in the commit
   message, for example `Fixes react/yoga#2019`.
+- Classic keeps legacy geometry for stable features; experimental features
+  (GridLanes) and keywords the old code ignored (max-content, fit-content,
+  stretch) are exempt.
 
 ## Upstreaming
 
