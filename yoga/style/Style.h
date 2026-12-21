@@ -29,6 +29,7 @@
 #include <yoga/enums/PositionType.h>
 #include <yoga/enums/Unit.h>
 #include <yoga/enums/Wrap.h>
+#include <yoga/numeric/Comparison.h>
 #include <yoga/numeric/FloatOptional.h>
 #include <yoga/style/GridLine.h>
 #include <yoga/style/GridStyle.h>
@@ -212,6 +213,16 @@ class YG_EXPORT Style {
   }
   void setDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(dimensions_[yoga::to_underlying(axis)], value);
+    updateProcessedDimension(axis);
+  }
+  Style::SizeLength processedDimension(Dimension axis) const {
+    return processedDimensions_[yoga::to_underlying(axis)];
+  }
+  bool processedDimensionsMatchStyle() const {
+    return processedDimension(Dimension::Width) ==
+        computeProcessedDimension(Dimension::Width) &&
+        processedDimension(Dimension::Height) ==
+        computeProcessedDimension(Dimension::Height);
   }
 
   Style::SizeLength minDimension(Dimension axis) const {
@@ -219,6 +230,7 @@ class YG_EXPORT Style {
   }
   void setMinDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(minDimensions_[yoga::to_underlying(axis)], value);
+    updateProcessedDimension(axis);
   }
 
   /**
@@ -376,6 +388,7 @@ class YG_EXPORT Style {
   }
   void setMaxDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(maxDimensions_[yoga::to_underlying(axis)], value);
+    updateProcessedDimension(axis);
   }
 
   bool hasMinOrMaxDimension(Dimension axis) const {
@@ -869,6 +882,18 @@ class YG_EXPORT Style {
   }
 
  private:
+  Style::SizeLength computeProcessedDimension(Dimension axis) const {
+    const auto max = maxDimension(axis);
+    if (max.isDefined() && yoga::inexactEquals(max, minDimension(axis))) {
+      return max;
+    }
+    return dimension(axis);
+  }
+  void updateProcessedDimension(Dimension axis) {
+    processedDimensions_[yoga::to_underlying(axis)] =
+        computeProcessedDimension(axis);
+  }
+
   using Dimensions = std::array<StyleValueHandle, ordinalCount<Dimension>()>;
   using Edges = std::array<StyleValueHandle, ordinalCount<Edge>()>;
   using Gutters = std::array<StyleValueHandle, ordinalCount<Gutter>()>;
@@ -1129,6 +1154,10 @@ class YG_EXPORT Style {
       StyleValueHandle::ofAuto()};
   Dimensions minDimensions_{};
   Dimensions maxDimensions_{};
+  // Kept equal to computeProcessedDimension() by every dimension, min and max
+  // write; the default matches the default style, auto in both axes.
+  std::array<Style::SizeLength, 2> processedDimensions_{
+      {StyleSizeLength::ofAuto(), StyleSizeLength::ofAuto()}};
   StyleValueHandle aspectRatio_{};
   int32_t order_{0};
 

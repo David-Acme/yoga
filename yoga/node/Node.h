@@ -196,7 +196,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   Style::SizeLength getProcessedDimension(Dimension dimension) const {
-    return processedDimensions_[static_cast<size_t>(dimension)];
+    return style_.processedDimension(dimension);
   }
 
   FloatOptional getResolvedDimension(
@@ -351,8 +351,6 @@ class YG_EXPORT Node : public ::YGNode {
         (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
   }
 
-  Style::SizeLength resolvedDimension(Dimension dimension) const;
-  void updateProcessedDimension(Dimension dimension);
   bool processedDimensionsMatchStyle() const;
   Direction resolveDirection(Direction ownerDirection) const;
   void clearChildren();
@@ -433,10 +431,6 @@ class YG_EXPORT Node : public ::YGNode {
   RelaxedAtomicPointer<Node> owner_;
   std::vector<Node*> children_;
   const Config* config_;
-  // Kept equal to resolvedDimension() by every style change; the default
-  // matches the default style, which is auto in both dimensions.
-  std::array<Style::SizeLength, 2> processedDimensions_{
-      {StyleSizeLength::ofAuto(), StyleSizeLength::ofAuto()}};
 };
 
 inline Node* resolveRef(const YGNodeRef ref) {

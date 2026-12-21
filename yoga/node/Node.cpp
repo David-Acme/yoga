@@ -47,8 +47,7 @@ Node::Node(Node&& node) noexcept
       contentsChildrenCount_(node.contentsChildrenCount_),
       owner_(node.owner_),
       children_(std::move(node.children_)),
-      config_(node.config_),
-      processedDimensions_(node.processedDimensions_) {
+      config_(node.config_) {
   for (auto c : children_) {
     c->setOwner(this);
   }
@@ -394,31 +393,12 @@ FloatOptional Node::resolveProcessedFlexBasis(
                                              : FloatOptional{0.0});
 }
 
-Style::SizeLength Node::resolvedDimension(const Dimension dimension) const {
-  const auto max = style_.maxDimension(dimension);
-  if (max.isDefined() &&
-      yoga::inexactEquals(max, style_.minDimension(dimension))) {
-    return max;
-  }
-  return style_.dimension(dimension);
-}
-
-void Node::updateProcessedDimension(const Dimension dimension) {
-  processedDimensions_[yoga::to_underlying(dimension)] =
-      resolvedDimension(dimension);
-}
-
 bool Node::processedDimensionsMatchStyle() const {
-  return getProcessedDimension(Dimension::Width) ==
-      resolvedDimension(Dimension::Width) &&
-      getProcessedDimension(Dimension::Height) ==
-      resolvedDimension(Dimension::Height);
+  return style_.processedDimensionsMatchStyle();
 }
 
 void Node::setStyle(const Style& style) {
   style_ = style;
-  updateProcessedDimension(Dimension::Width);
-  updateProcessedDimension(Dimension::Height);
 }
 
 Direction Node::resolveDirection(const Direction ownerDirection) const {
