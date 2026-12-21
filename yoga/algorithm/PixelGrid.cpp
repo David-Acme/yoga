@@ -98,10 +98,12 @@ void roundLayoutResults(
   const double absoluteNodeRight = absoluteNodeLeft + nodeWidth;
   const double absoluteNodeBottom = absoluteNodeTop + nodeHeight;
 
-  // The rounded leading edges of a non-text node, which its children take
-  // their positions from.
-  double roundedNodeLeft = 0.0;
-  double roundedNodeTop = 0.0;
+  // The public absolute leading edges of this node. Its children's public
+  // relative positions are measured from them, so each must be the edge that
+  // this node's public position implies: an unscaled node keeps its unrounded
+  // edge, a text node its parent's edge plus its floored position.
+  double publicNodeLeft = roundedAbsoluteLeft + nodeLeft;
+  double publicNodeTop = roundedAbsoluteTop + nodeTop;
 
   if (pointScaleFactor != 0.0) {
     // If a node has a custom measure function we never want to round down its
@@ -110,13 +112,15 @@ void roundLayoutResults(
 
     if (textRounding) {
       // A text node keeps its floored relative position, which stays put across
-      // relayouts. Text nodes have no children, so no parent edge is passed on.
-      node->getLayout().setRoundedPosition(
-          roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true),
-          PhysicalEdge::Left);
-      node->getLayout().setRoundedPosition(
-          roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true),
-          PhysicalEdge::Top);
+      // relayouts.
+      const auto roundedTextLeft = static_cast<float>(
+          roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true));
+      const auto roundedTextTop = static_cast<float>(
+          roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true));
+      node->getLayout().setRoundedPosition(roundedTextLeft, PhysicalEdge::Left);
+      node->getLayout().setRoundedPosition(roundedTextTop, PhysicalEdge::Top);
+      publicNodeLeft = roundedAbsoluteLeft + roundedTextLeft;
+      publicNodeTop = roundedAbsoluteTop + roundedTextTop;
 
       // We multiply dimension by scale factor and if the result is close to the
       // whole number, we don't have any fraction To verify if the result is
@@ -153,14 +157,16 @@ void roundLayoutResults(
       // A node's size runs between its rounded absolute edges, and its position
       // is its rounded leading edge relative to its parent's, so a child that
       // shares an edge with its parent keeps sharing it once rounded.
-      roundedNodeLeft = roundValueToPixelGridDouble(
+      const double roundedNodeLeft = roundValueToPixelGridDouble(
           absoluteNodeLeft, pointScaleFactor, false, false);
-      roundedNodeTop = roundValueToPixelGridDouble(
+      const double roundedNodeTop = roundValueToPixelGridDouble(
           absoluteNodeTop, pointScaleFactor, false, false);
       const double roundedNodeRight = roundValueToPixelGridDouble(
           absoluteNodeRight, pointScaleFactor, false, false);
       const double roundedNodeBottom = roundValueToPixelGridDouble(
           absoluteNodeBottom, pointScaleFactor, false, false);
+      publicNodeLeft = roundedNodeLeft;
+      publicNodeTop = roundedNodeTop;
 
       node->getLayout().setRoundedPosition(
           static_cast<float>(roundedNodeLeft - roundedAbsoluteLeft),
@@ -186,8 +192,8 @@ void roundLayoutResults(
           child,
           absoluteNodeLeft,
           absoluteNodeTop,
-          roundedNodeLeft,
-          roundedNodeTop);
+          publicNodeLeft,
+          publicNodeTop);
     }
   }
 }
@@ -309,12 +315,17 @@ void roundLayoutResultsToPixelGrid(
   }
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
+  // An unscaled root has no pixel grid, so its edges stay unrounded.
+  const double roundedAbsoluteLeft = pointScaleFactor == 0.0
+      ? absoluteLeft
+      : roundValueToPixelGridDouble(
+            absoluteLeft, pointScaleFactor, false, false);
+  const double roundedAbsoluteTop = pointScaleFactor == 0.0
+      ? absoluteTop
+      : roundValueToPixelGridDouble(
+            absoluteTop, pointScaleFactor, false, false);
   roundLayoutResults<true>(
-      node,
-      absoluteLeft,
-      absoluteTop,
-      roundValueToPixelGridDouble(absoluteLeft, pointScaleFactor, false, false),
-      roundValueToPixelGridDouble(absoluteTop, pointScaleFactor, false, false));
+      node, absoluteLeft, absoluteTop, roundedAbsoluteLeft, roundedAbsoluteTop);
 }
 
 } // namespace facebook::yoga
