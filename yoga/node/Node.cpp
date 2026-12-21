@@ -397,10 +397,6 @@ bool Node::processedDimensionsMatchStyle() const {
   return style_.processedDimensionsMatchStyle();
 }
 
-void Node::setStyle(const Style& style) {
-  style_ = style;
-}
-
 Direction Node::resolveDirection(const Direction ownerDirection) const {
   if (style_.direction() == Direction::Inherit) {
     return ownerDirection != Direction::Inherit ? ownerDirection

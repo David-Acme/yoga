@@ -6,7 +6,6 @@
  */
 
 #include <algorithm>
-#include <type_traits>
 
 #include <yoga/Yoga.h>
 #include <yoga/debug/AssertFatal.h>

@@ -259,7 +259,9 @@ class YG_EXPORT Node : public ::YGNode {
     dirtiedFunc_ = dirtiedFunc;
   }
 
-  void setStyle(const Style& style);
+  void setStyle(const Style& style) {
+    style_ = style;
+  }
 
   void setLayout(const LayoutResults& layout) {
     layout_ = layout;
