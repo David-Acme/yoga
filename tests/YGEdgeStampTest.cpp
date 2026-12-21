@@ -1,0 +1,448 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include <gtest/gtest.h>
+#include <yoga/Yoga.h>
+
+#include <array>
+#include <bit>
+#include <cstdint>
+#include <deque>
+
+namespace {
+
+struct Leaf {
+  float width;
+  float height;
+};
+
+YGSize
+measureLeaf(YGNodeConstRef node, float, YGMeasureMode, float, YGMeasureMode) {
+  const auto* leaf = static_cast<const Leaf*>(YGNodeGetContext(node));
+  return YGSize{leaf->width, leaf->height};
+}
+
+YGNodeRef newLeaf(
+    YGConfigRef config,
+    std::deque<Leaf>& leaves,
+    float width,
+    float height) {
+  const auto node = YGNodeNewWithConfig(config);
+  YGNodeSetMeasureFunc(node, measureLeaf);
+  YGNodeSetContext(node, &leaves.emplace_back(Leaf{width, height}));
+  return node;
+}
+
+YGNodeRef newRoot(YGConfigRef config, float width) {
+  const auto root = YGNodeNewWithConfig(config);
+  if (width >= 0.0F) {
+    YGNodeStyleSetWidth(root, width);
+  }
+  return root;
+}
+
+struct Row {
+  YGNodeRef root;
+  YGNodeRef child;
+  YGNodeRef sibling;
+};
+
+Row buildRow(
+    YGConfigRef config,
+    std::deque<Leaf>& leaves,
+    float marginLeftPercent,
+    float paddingLeftPercent,
+    float rootWidth) {
+  const auto root = newRoot(config, rootWidth);
+  const auto child = newLeaf(config, leaves, 30.0F, 20.0F);
+  YGNodeStyleSetMarginPercent(child, YGEdgeLeft, marginLeftPercent);
+  YGNodeStyleSetPaddingPercent(child, YGEdgeLeft, paddingLeftPercent);
+  const auto sibling = newLeaf(config, leaves, 40.0F, 20.0F);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeInsertChild(root, sibling, 1);
+  return Row{root, child, sibling};
+}
+
+std::array<float, 16> layoutOf(YGNodeRef node) {
+  return {
+      YGNodeLayoutGetMargin(node, YGEdgeLeft),
+      YGNodeLayoutGetMargin(node, YGEdgeTop),
+      YGNodeLayoutGetMargin(node, YGEdgeRight),
+      YGNodeLayoutGetMargin(node, YGEdgeBottom),
+      YGNodeLayoutGetPadding(node, YGEdgeLeft),
+      YGNodeLayoutGetPadding(node, YGEdgeTop),
+      YGNodeLayoutGetPadding(node, YGEdgeRight),
+      YGNodeLayoutGetPadding(node, YGEdgeBottom),
+      YGNodeLayoutGetBorder(node, YGEdgeLeft),
+      YGNodeLayoutGetBorder(node, YGEdgeTop),
+      YGNodeLayoutGetBorder(node, YGEdgeRight),
+      YGNodeLayoutGetBorder(node, YGEdgeBottom),
+      YGNodeLayoutGetWidth(node),
+      YGNodeLayoutGetHeight(node),
+      YGNodeLayoutGetLeft(node),
+      YGNodeLayoutGetTop(node),
+  };
+}
+
+void expectSameLayout(YGNodeRef live, YGNodeRef fresh) {
+  const auto actual = layoutOf(live);
+  const auto expected = layoutOf(fresh);
+  for (std::size_t i = 0; i < actual.size(); ++i) {
+    EXPECT_EQ(
+        std::bit_cast<uint32_t>(actual[i]),
+        std::bit_cast<uint32_t>(expected[i]))
+        << "layout index " << i;
+  }
+}
+
+YGConfigRef newConfig() {
+  const auto config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 1.0F);
+  return config;
+}
+
+} // namespace
+
+TEST(YogaTest, edge_stamp_first_layout_writes_percent_edges) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto row = buildRow(config, leaves, 10.0F, 20.0F, 300.0F);
+  YGNodeCalculateLayout(row.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetMargin(row.child, YGEdgeLeft), 30.0F);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetPadding(row.child, YGEdgeLeft), 60.0F);
+  YGNodeFreeRecursive(row.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_margin_style_change_after_layout_matches_fresh) {
+  for (const auto direction : {YGDirectionLTR, YGDirectionRTL}) {
+    const auto config = newConfig();
+    std::deque<Leaf> leaves;
+    const auto live = buildRow(config, leaves, 10.0F, 0.0F, 300.0F);
+    YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, direction);
+    YGNodeStyleSetMarginPercent(live.child, YGEdgeLeft, 20.0F);
+    YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, direction);
+
+    std::deque<Leaf> freshLeaves;
+    const auto fresh = buildRow(config, freshLeaves, 20.0F, 0.0F, 300.0F);
+    YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, direction);
+
+    expectSameLayout(live.child, fresh.child);
+    expectSameLayout(live.sibling, fresh.sibling);
+    YGNodeFreeRecursive(live.root);
+    YGNodeFreeRecursive(fresh.root);
+    YGConfigFree(config);
+  }
+}
+
+TEST(YogaTest, edge_stamp_padding_style_change_after_layout_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 0.0F, 10.0F, 300.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetPaddingPercent(live.child, YGEdgeLeft, 25.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 0.0F, 25.0F, 300.0F);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_copy_style_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 10.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  const auto source = buildRow(config, leaves, 20.0F, 0.0F, 300.0F);
+  YGNodeCopyStyle(live.child, source.child);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 20.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  YGNodeFreeRecursive(source.root);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_clone_after_style_change_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 10.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetMarginPercent(live.child, YGEdgeLeft, 20.0F);
+  const auto clone = YGNodeClone(live.child);
+
+  const auto target = newRoot(config, 300.0F);
+  YGNodeInsertChild(target, clone, 0);
+  YGNodeCalculateLayout(target, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 20.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(clone, fresh.child);
+  YGNodeFreeRecursive(target);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_reset_and_reattach_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 10.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeRemoveChild(live.root, live.child);
+  YGNodeReset(live.child);
+  YGNodeSetMeasureFunc(live.child, measureLeaf);
+  YGNodeSetContext(live.child, &leaves.emplace_back(Leaf{30.0F, 20.0F}));
+  YGNodeStyleSetMarginPercent(live.child, YGEdgeLeft, 20.0F);
+
+  const auto target = newRoot(config, 300.0F);
+  YGNodeInsertChild(target, live.child, 0);
+  YGNodeCalculateLayout(target, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 20.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  YGNodeFreeRecursive(target);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_display_none_round_trip_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 10.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetDisplay(live.child, YGDisplayNone);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetDisplay(live.child, YGDisplayFlex);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 10.0F, 0.0F, 300.0F);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_owner_within_tolerance_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 85.0F, 0.0F, -1.0F);
+  YGNodeCalculateLayout(live.root, 56.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetJustifyContent(live.root, YGJustifyCenter);
+  YGNodeCalculateLayout(live.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 85.0F, 0.0F, -1.0F);
+  YGNodeStyleSetJustifyContent(fresh.root, YGJustifyCenter);
+  YGNodeCalculateLayout(fresh.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_errata_change_after_layout_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 10.0F, 20.0F, 300.0F);
+  YGNodeStyleSetPadding(live.root, YGEdgeLeft, 40.0F);
+  YGNodeStyleSetPositionType(live.child, YGPositionTypeAbsolute);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  const auto leftBefore = YGNodeLayoutGetLeft(live.child);
+  YGConfigSetErrata(
+      config, YGErrataAbsolutePositionWithoutInsetsExcludesPadding);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_NE(leftBefore, YGNodeLayoutGetLeft(live.child));
+
+  const auto freshConfig = newConfig();
+  YGConfigSetErrata(
+      freshConfig, YGErrataAbsolutePositionWithoutInsetsExcludesPadding);
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(freshConfig, freshLeaves, 10.0F, 20.0F, 300.0F);
+  YGNodeStyleSetPadding(fresh.root, YGEdgeLeft, 40.0F);
+  YGNodeStyleSetPositionType(fresh.child, YGPositionTypeAbsolute);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+  YGConfigFree(freshConfig);
+}
+
+TEST(YogaTest, edge_stamp_point_scale_change_after_layout_matches_fresh) {
+  const auto makeRow = [](YGConfigRef cfg, std::deque<Leaf>& ls) {
+    const auto root = newRoot(cfg, 50.0F);
+    YGNodeStyleSetHeight(root, 50.0F);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const auto child = newLeaf(cfg, ls, 30.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(child, 1.0F);
+    YGNodeStyleSetMarginPercent(child, YGEdgeLeft, 10.0F);
+    const auto sibling = newLeaf(cfg, ls, 40.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(sibling, 1.0F);
+    YGNodeInsertChild(root, child, 0);
+    YGNodeInsertChild(root, sibling, 1);
+    return Row{root, child, sibling};
+  };
+
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = makeRow(config, leaves);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  const auto siblingLeftBefore = YGNodeLayoutGetLeft(live.sibling);
+  YGConfigSetPointScaleFactor(config, 1.5F);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_NE(siblingLeftBefore, YGNodeLayoutGetLeft(live.sibling));
+
+  const auto freshConfig = newConfig();
+  YGConfigSetPointScaleFactor(freshConfig, 1.5F);
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = makeRow(freshConfig, freshLeaves);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+  YGConfigFree(freshConfig);
+}
+
+TEST(YogaTest, edge_stamp_owner_direction_change_matches_fresh) {
+  const auto makeRow = [](YGConfigRef cfg, std::deque<Leaf>& ls) {
+    const auto root = newRoot(cfg, 300.0F);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const auto child = newLeaf(cfg, ls, 30.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(child, 1.0F);
+    YGNodeStyleSetMarginPercent(child, YGEdgeStart, 10.0F);
+    YGNodeStyleSetPaddingPercent(child, YGEdgeStart, 20.0F);
+    const auto sibling = newLeaf(cfg, ls, 40.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(sibling, 1.0F);
+    YGNodeInsertChild(root, child, 0);
+    YGNodeInsertChild(root, sibling, 1);
+    return Row{root, child, sibling};
+  };
+
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = makeRow(config, leaves);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = makeRow(config, freshLeaves);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    edge_stamp_percent_margin_added_then_owner_within_tolerance_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 0.0F, 0.0F, -1.0F);
+  YGNodeCalculateLayout(live.root, 56.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetMarginPercent(live.child, YGEdgeLeft, 85.0F);
+  YGNodeCalculateLayout(live.root, 56.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetJustifyContent(live.root, YGJustifyCenter);
+  YGNodeCalculateLayout(live.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 85.0F, 0.0F, -1.0F);
+  YGNodeStyleSetJustifyContent(fresh.root, YGJustifyCenter);
+  YGNodeCalculateLayout(fresh.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    edge_stamp_percent_margin_removed_then_owner_within_tolerance_matches_fresh) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = buildRow(config, leaves, 85.0F, 0.0F, -1.0F);
+  YGNodeCalculateLayout(live.root, 56.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetMargin(live.child, YGEdgeLeft, 10.0F);
+  YGNodeCalculateLayout(live.root, 56.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetJustifyContent(live.root, YGJustifyCenter);
+  YGNodeCalculateLayout(live.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = buildRow(config, freshLeaves, 0.0F, 0.0F, -1.0F);
+  YGNodeStyleSetMargin(fresh.child, YGEdgeLeft, 10.0F);
+  YGNodeStyleSetJustifyContent(fresh.root, YGJustifyCenter);
+  YGNodeCalculateLayout(fresh.root, 56.0000076F, YGUndefined, YGDirectionLTR);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, edge_stamp_logical_edge_direction_flip_matches_fresh) {
+  const auto makeRow = [](YGConfigRef cfg, std::deque<Leaf>& ls) {
+    const auto root = newRoot(cfg, 300.0F);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const auto child = newLeaf(cfg, ls, 30.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(child, 1.0F);
+    YGNodeStyleSetMargin(child, YGEdgeStart, 10.0F);
+    YGNodeStyleSetPadding(child, YGEdgeStart, 20.0F);
+    const auto sibling = newLeaf(cfg, ls, 40.0F, 20.0F);
+    YGNodeStyleSetFlexGrow(sibling, 1.0F);
+    YGNodeInsertChild(root, child, 0);
+    YGNodeInsertChild(root, sibling, 1);
+    return Row{root, child, sibling};
+  };
+
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto live = makeRow(config, leaves);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(live.root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  std::deque<Leaf> freshLeaves;
+  const auto fresh = makeRow(config, freshLeaves);
+  YGNodeCalculateLayout(fresh.root, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  expectSameLayout(live.child, fresh.child);
+  expectSameLayout(live.sibling, fresh.sibling);
+  YGNodeFreeRecursive(live.root);
+  YGNodeFreeRecursive(fresh.root);
+  YGConfigFree(config);
+}
