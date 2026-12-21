@@ -167,10 +167,35 @@ struct LayoutResults {
     padding_[yoga::to_underlying(physicalEdge)] = dimension;
   }
 
+  void setEdgesOwnerDependent(bool ownerDependent) {
+    edgesOwnerDependent_ = ownerDependent;
+  }
+
+  bool edgesOwnerDependent() const {
+    return edgesOwnerDependent_;
+  }
+
+  struct Edges {
+    std::array<float, 4> margin;
+    std::array<float, 4> border;
+    std::array<float, 4> padding;
+  };
+
+  Edges edges() const {
+    return {margin_, border_, padding_};
+  }
+
+  void setEdges(const Edges& edges) {
+    margin_ = edges.margin;
+    border_ = edges.border;
+    padding_ = edges.padding;
+  }
+
   YG_EXPORT bool operator==(LayoutResults layout) const;
 
  private:
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
+  bool edgesOwnerDependent_ : 1 = true;
   bool hadOverflow_ : 1 = false;
   bool computedAutoMinMainSizeResolved_ : 1 = false;
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;

@@ -432,6 +432,12 @@ class YG_EXPORT Style {
     return hasPadding_ && anyIsPercent(padding_);
   }
 
+  bool hasOwnerDependentEdges() const {
+    return (hasMargin_ && (anyIsPercent(margin_) || anyLogical(margin_))) ||
+        (hasPadding_ && (anyIsPercent(padding_) || anyLogical(padding_))) ||
+        (hasBorder_ && anyLogical(border_));
+  }
+
   bool hasPercentHorizontalPosition() const {
     if (!hasPosition_) {
       return false;
@@ -880,6 +886,12 @@ class YG_EXPORT Style {
         handles.begin(), handles.end(), [](const StyleValueHandle& handle) {
           return handle.isPercent();
         });
+  }
+
+  template <size_t N>
+  static inline bool anyLogical(const std::array<StyleValueHandle, N>& handles) {
+    return handles[yoga::to_underlying(Edge::Start)].isDefined() ||
+        handles[yoga::to_underlying(Edge::End)].isDefined();
   }
 
   static inline bool numbersEqual(

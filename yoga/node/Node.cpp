@@ -448,6 +448,7 @@ void Node::cloneContentsChildrenIfNeeded() {
 }
 
 void Node::markDirtyAndPropagate() {
+  layout_.setEdgesOwnerDependent(true);
   if (!isDirty_) {
     setDirty(true);
     setLayoutComputedFlexBasis(FloatOptional());

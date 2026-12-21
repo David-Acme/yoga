@@ -28,6 +28,7 @@
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/LayoutEdges.h>
 #include <yoga/algorithm/MinContent.h>
 #include <yoga/algorithm/PixelGrid.h>
 #include <yoga/algorithm/SizingMode.h>
@@ -98,6 +99,16 @@ void constrainMaxSizeForMode(
       }
       break;
   }
+}
+
+// Rewrites the edges of a node whose layout is answered from its cache.
+static void refreshLayoutEdges(
+    yoga::Node* const node,
+    const Direction ownerDirection,
+    const float ownerWidth) {
+  setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
+  node->getLayout().setEdgesOwnerDependent(
+      node->style().hasOwnerDependentEdges());
 }
 
 static void measureNodeWithMeasureFunc(
@@ -1974,61 +1985,13 @@ std::optional<float> calculateLayoutImpl(
     node->setLayoutHadOverflow(false);
   }
 
-  const FlexDirection flexRowDirection =
-      resolveDirection(FlexDirection::Row, direction);
-  const FlexDirection flexColumnDirection =
-      resolveDirection(FlexDirection::Column, direction);
-
-  const auto startEdge =
-      direction == Direction::LTR ? PhysicalEdge::Left : PhysicalEdge::Right;
-  const auto endEdge =
-      direction == Direction::LTR ? PhysicalEdge::Right : PhysicalEdge::Left;
-
-  const float marginRowLeading = node->style().computeInlineStartMargin(
-      flexRowDirection, direction, ownerWidth);
-  node->setLayoutMargin(marginRowLeading, startEdge);
-  const float marginRowTrailing = node->style().computeInlineEndMargin(
-      flexRowDirection, direction, ownerWidth);
-  node->setLayoutMargin(marginRowTrailing, endEdge);
-  const float marginColumnLeading = node->style().computeInlineStartMargin(
-      flexColumnDirection, direction, ownerWidth);
-  node->setLayoutMargin(marginColumnLeading, PhysicalEdge::Top);
-  const float marginColumnTrailing = node->style().computeInlineEndMargin(
-      flexColumnDirection, direction, ownerWidth);
-  node->setLayoutMargin(marginColumnTrailing, PhysicalEdge::Bottom);
-
-  const float marginAxisRow = marginRowLeading + marginRowTrailing;
-  const float marginAxisColumn = marginColumnLeading + marginColumnTrailing;
-
-  node->setLayoutBorder(
-      node->style().computeInlineStartBorder(flexRowDirection, direction),
-      startEdge);
-  node->setLayoutBorder(
-      node->style().computeInlineEndBorder(flexRowDirection, direction),
-      endEdge);
-  node->setLayoutBorder(
-      node->style().computeInlineStartBorder(flexColumnDirection, direction),
-      PhysicalEdge::Top);
-  node->setLayoutBorder(
-      node->style().computeInlineEndBorder(flexColumnDirection, direction),
-      PhysicalEdge::Bottom);
-
-  node->setLayoutPadding(
-      node->style().computeInlineStartPadding(
-          flexRowDirection, direction, ownerWidth),
-      startEdge);
-  node->setLayoutPadding(
-      node->style().computeInlineEndPadding(
-          flexRowDirection, direction, ownerWidth),
-      endEdge);
-  node->setLayoutPadding(
-      node->style().computeInlineStartPadding(
-          flexColumnDirection, direction, ownerWidth),
-      PhysicalEdge::Top);
-  node->setLayoutPadding(
-      node->style().computeInlineEndPadding(
-          flexColumnDirection, direction, ownerWidth),
-      PhysicalEdge::Bottom);
+  setLayoutEdges(node, direction, ownerWidth);
+  const float marginAxisRow =
+      node->getLayout().margin(PhysicalEdge::Left) +
+      node->getLayout().margin(PhysicalEdge::Right);
+  const float marginAxisColumn =
+      node->getLayout().margin(PhysicalEdge::Top) +
+      node->getLayout().margin(PhysicalEdge::Bottom);
 
   if (node->hasMeasureFunc()) {
     measureNodeWithMeasureFunc(
@@ -3009,6 +2972,9 @@ bool calculateLayoutInternal(
   }
 
   if (cachedResults != nullptr) {
+    if (performLayout && layout->edgesOwnerDependent()) {
+      refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    }
     layout->setMeasuredDimension(
         Dimension::Width, cachedResults->computedWidth);
     layout->setMeasuredDimension(
@@ -3021,6 +2987,12 @@ bool calculateLayoutInternal(
     // it
     float passWidth = availableWidth;
     auto passWidthMode = widthSizingMode;
+    // A measure pass leaves the edges of the last layout, which a layout
+    // answered from an ancestor's cache keeps. Its callbacks still read the
+    // edges of this pass. A baseline callback runs after the visit, so a node
+    // that has one keeps the edges of the measure pass.
+    const bool restoresEdges = !performLayout && !node->hasBaselineFunc();
+    const LayoutResults::Edges laidOutEdges = layout->edges();
     while (const auto exactWidth = calculateLayoutImpl(
                node,
                passWidth,
@@ -3038,6 +3010,11 @@ bool calculateLayoutInternal(
                generationCount)) {
       passWidth = *exactWidth;
       passWidthMode = SizingMode::StretchFit;
+    }
+    if (restoresEdges) {
+      layout->setEdges(laidOutEdges);
+    } else if (performLayout) {
+      layout->setEdgesOwnerDependent(node->style().hasOwnerDependentEdges());
     }
     layout->lastOwnerDirection = ownerDirection;
     layout->configVersion = node->getConfig()->getVersion();
