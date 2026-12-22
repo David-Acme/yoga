@@ -128,14 +128,6 @@ struct LayoutResults {
     computedAutoMinMainSizeResolved_ = resolved;
   }
 
-  DepthSource depthSource() const {
-    return depthSource_;
-  }
-
-  void setDepthSource(DepthSource depthSource) {
-    depthSource_ = depthSource;
-  }
-
   // Set by the first pass of a flex distribution and reset for each line
   FlexFreeze flexFreeze() const {
     return flexFreeze_;
@@ -290,7 +282,6 @@ struct LayoutResults {
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;
   bool minContentHeightResolvesAgainstOwnerWidth_ : 1 = false;
   FlexFreeze flexFreeze_ : 2 = FlexFreeze::None;
-  DepthSource depthSource_ : 3 = DepthSource::None;
 
   std::array<float, 2> dimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};

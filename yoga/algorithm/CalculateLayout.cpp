@@ -412,7 +412,8 @@ static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
   zeroedOutLayout.setDimension(Dimension::Width, 0);
   zeroedOutLayout.setDimension(Dimension::Height, 0);
   zeroedOutLayout.configVersion = node->getLayout().configVersion;
-  if (!(node->getLayout() == zeroedOutLayout)) {
+  if (!(node->getLayout() == zeroedOutLayout) ||
+      node->depthSource() != DepthSource::None) {
     return false;
   }
   for (const auto child : node->getChildren()) {
@@ -425,7 +426,7 @@ static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
 
 void zeroOutLayoutRecursively(yoga::Node* const node) {
   node->setDirty(false);
-  node->getLayout() = {};
+  node->setLayout({});
   node->setLayoutDimension(0, Dimension::Width);
   node->setLayoutDimension(0, Dimension::Height);
   node->setHasNewLayout(true);
@@ -453,7 +454,7 @@ void cleanupContentsNodesRecursively(
     node->cloneContentsChildrenIfNeeded();
     for (auto child : node->getChildren()) {
       if (child->style().display() == Display::Contents) {
-        child->getLayout() = {};
+        child->setLayout({});
         child->setLayoutDimension(0, Dimension::Width);
         child->setLayoutDimension(0, Dimension::Height);
         if (didPerformLayout) {

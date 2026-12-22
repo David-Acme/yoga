@@ -26,8 +26,8 @@ namespace {
 // A node without a depth record reads its depth from its owner's last layout,
 // so it has none once its owner changes
 void forgetBorrowedDepth(yoga::Node* node) {
-  if (node->getLayout().depthSource() != DepthSource::Record) {
-    node->getLayout().setDepthSource(DepthSource::None);
+  if (node->depthSource() != DepthSource::Record) {
+    node->setDepthSource(DepthSource::None);
   }
 }
 
