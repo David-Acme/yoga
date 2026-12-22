@@ -70,19 +70,20 @@ static bool isIndefiniteMainSizeOfColumnItem(
       node->style().aspectRatio().isUndefined();
 }
 
-void constrainMaxSizeForMode(
+// constrainMaxSizeForMode where there is a maximum. Its own function, so that
+// the call without one stays as cheap as it was
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static void constrainToBounds(
     const yoga::Node* node,
     Direction direction,
     FlexDirection axis,
+    FloatOptional maxDimension,
     float ownerAxisSize,
     float ownerWidth,
     /*in_out*/ SizingMode* mode,
     /*in_out*/ float* size) {
-  const auto maxDimension = node->style().resolvedMaxDimension(
-      direction, dimension(axis), ownerAxisSize, ownerWidth);
-  if (maxDimension.isUndefined()) {
-    return;
-  }
   const auto winningMin = minDimensionAboveMax(
       node, direction, dimension(axis), ownerAxisSize, ownerWidth);
   const FloatOptional margin{
@@ -116,6 +117,30 @@ void constrainMaxSizeForMode(
       }
       break;
   }
+}
+
+void constrainMaxSizeForMode(
+    const yoga::Node* node,
+    Direction direction,
+    FlexDirection axis,
+    float ownerAxisSize,
+    float ownerWidth,
+    /*in_out*/ SizingMode* mode,
+    /*in_out*/ float* size) {
+  const auto maxDimension = node->style().resolvedMaxDimension(
+      direction, dimension(axis), ownerAxisSize, ownerWidth);
+  if (maxDimension.isUndefined()) {
+    return;
+  }
+  constrainToBounds(
+      node,
+      direction,
+      axis,
+      maxDimension,
+      ownerAxisSize,
+      ownerWidth,
+      mode,
+      size);
 }
 
 static void measureNodeWithMeasureFunc(
@@ -1745,11 +1770,8 @@ static bool sizeFlexLine(
           .unwrap() -
       paddingAndBorderAxisMain;
   const float maxInnerMainDim =
-      yoga::maxOrDefined(
-          style.resolvedMaxDimension(
-              direction, mainDimension, mainAxisOwnerSize, ownerWidth),
-          minDimensionAboveMax(
-              node, direction, mainDimension, mainAxisOwnerSize, ownerWidth))
+      usedMaxDimension(
+          node, direction, mainDimension, mainAxisOwnerSize, ownerWidth)
           .unwrap() -
       paddingAndBorderAxisMain;
 
@@ -3165,7 +3187,6 @@ void calculateLayout(
   const Direction direction = node->resolveDirection(ownerDirection);
   float width = YGUndefined;
   SizingMode widthSizingMode = SizingMode::MaxContent;
-  const auto& style = node->style();
   if (node->hasDefiniteLength(Dimension::Width, ownerWidth)) {
     width =
         (node->getResolvedDimension(
@@ -3177,14 +3198,10 @@ void calculateLayout(
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
   } else if (
-      const auto max = style.resolvedMaxDimension(
-          direction, Dimension::Width, ownerWidth, ownerWidth);
+      const auto max = usedMaxDimension(
+          node, direction, Dimension::Width, ownerWidth, ownerWidth);
       max.isDefined()) {
-    width = yoga::maxOrDefined(
-                max,
-                minDimensionAboveMax(
-                    node, direction, Dimension::Width, ownerWidth, ownerWidth))
-                .unwrap();
+    width = max.unwrap();
     widthSizingMode = SizingMode::FitContent;
   } else {
     width = ownerWidth;
@@ -3205,15 +3222,10 @@ void calculateLayout(
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
   } else if (
-      const auto max = style.resolvedMaxDimension(
-          direction, Dimension::Height, ownerHeight, ownerWidth);
+      const auto max = usedMaxDimension(
+          node, direction, Dimension::Height, ownerHeight, ownerWidth);
       max.isDefined()) {
-    height =
-        yoga::maxOrDefined(
-            max,
-            minDimensionAboveMax(
-                node, direction, Dimension::Height, ownerHeight, ownerWidth))
-            .unwrap();
+    height = max.unwrap();
     heightSizingMode = SizingMode::FitContent;
   } else {
     height = ownerHeight;

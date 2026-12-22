@@ -40,6 +40,23 @@ FloatOptional minDimensionAboveMax(
     float axisSize,
     float widthSize);
 
+// The maximum dimension, or the minimum dimension where that is above it
+inline FloatOptional usedMaxDimension(
+    const yoga::Node* node,
+    Direction direction,
+    Dimension dimension,
+    float axisSize,
+    float widthSize) {
+  const auto max = node->style().resolvedMaxDimension(
+      direction, dimension, axisSize, widthSize);
+  if (max.isUndefined()) {
+    return max;
+  }
+  return yoga::maxOrDefined(
+      max,
+      minDimensionAboveMax(node, direction, dimension, axisSize, widthSize));
+}
+
 FloatOptional boundAxisWithAuthoredBounds(
     const yoga::Node* node,
     Direction direction,
