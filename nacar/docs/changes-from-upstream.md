@@ -682,6 +682,27 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `Classic`. No erratum bit.
 - **Decision:** [the flag of a layout](decisions/0034-overflow-from-layout-passes.md).
 
+### A changed configuration below a node
+
+- **Wrong:** a node answered from its layout cache when its own configuration
+  had not changed, so a setter on the configuration of a node further down, with
+  a configuration of its own, did not show. A point scale set to 0 there left the
+  values rounded at the old scale.
+- **Changed:** a setter counts the change if a layout has read the
+  configuration, `LayoutResults::configVersion` holds the count a cached layout
+  is current at, and the cache is asked below a node where the two differ. A
+  layout started below the root clears the stamps above it when it finds a
+  change. A new point scale factor invalidates rounding under the same
+  condition. `yoga/config/Config.{h,cpp}`, `yoga/algorithm/Cache.{h,cpp}`,
+  `yoga/node/Node.cpp`, `yoga/YGNode.cpp`.
+- **Effect:** a tree lays out like a new one after any configuration change. No
+  erratum, because no layout of a new tree changes. The oracle's extended pass
+  now also turns the `WebFlexBasis` and `FixFlexBasisFitContent` experiments of
+  each configuration on and off. On the same trees it falls from 47 failing
+  steps in 23 seeds to 22 in 8, and its grid rule from 21 steps in 13 seeds to 3
+  in 2. No seed gains one.
+- **Decision:** [a changed configuration](decisions/0036-config-changes.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
@@ -720,6 +741,8 @@ These can conflict on an upstream merge.
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
+| new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
+| `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |
 | new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                     |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                         |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                     |
