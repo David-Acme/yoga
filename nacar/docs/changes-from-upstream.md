@@ -364,6 +364,27 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   second hash, of depth and z, and CI compares it between platforms.
 - **Decision:** [0015](decisions/0015-depth-after-the-2d-layout.md).
 
+### Depth limits and a 3D measure function
+
+- **Missing:** a leaf never learned how much depth it was offered, so 3D content
+  could not shrink to fit.
+- **Changed:** `YGNodeSetMeasureFunc3D`; a pass before the 2D layout offers each
+  such leaf the depth around it and marks dirty only the leaves whose limit
+  changed ([depth](reference/depth.md#depth-limits-and-3d-leaves)). Edited:
+  `yoga/YGNodeDepth.{h,cpp}`, `yoga/algorithm/CalculateDepth.{h,cpp}`,
+  `yoga/node/NodeDepth.h`, and `yoga/node/Node.cpp`, where a new measure function
+  and a dirty node drop what the record kept.
+- **Commits:** `e2dcbc36`, tests `c459a0ad`, oracle `40a49284`.
+- **Upstream:** none.
+- **Effect:** none without a 3D measure function: the 2D layout code is
+  unchanged. A depth record grows from 88 to 128 bytes. With `--depth` the oracle
+  now measures leaves in 3D, and counts a depth that differs from a new tree's
+  only where the 2D boxes agree.
+- **Checked:** `tests/YGNodeDepthMeasureTest.cpp`, the random 3D leaves of
+  `tests/YGNodeDepthSolverTest.cpp`, and the
+  [history experiment](spikes/2026-12-22-depth-limits-history.md).
+- **Decision:** [draft](decisions/draft-depth-limits.md).
+
 ### Floating-point contraction off in the library's build
 
 - **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which

@@ -46,9 +46,9 @@ limit has to reach the leaf before the 2D layout. The
 
 A 3D leaf takes its depth as any node does: from its depth style, its insets or
 stretch. Else its content is what the function returns when it is asked after the
-2D layout, with the width and height exactly those of the content box, not
-rounded to pixels, and the limit above. Then padding, maximum and minimum apply.
-A negative or NaN depth is 0.
+2D layout, with the width and height exactly those of the content box as laid
+out, and the limit above. Then padding, maximum and minimum apply. A negative or
+NaN depth is 0.
 
 ## The two measure functions
 
@@ -103,6 +103,20 @@ node is a node with a measure function.
 - **Keep the depth of one of the 2D layout's calls.** Lost: which calls run, and
   with which sizes, depends on the caches, so the depth would depend on history.
   Two fixed sizes make no call at all.
+
+### Which final size
+
+- **The content box as laid out, `YGNodeLayoutGetWidth` less padding and border
+  (chosen).** It is what the host draws, and a depth then differs from that of a
+  new tree only where a box the host can read differs.
+- **The unrounded size that the 2D layout keeps, as 2D measure calls get.** Lost:
+  it can differ from a new tree's by one unit in the last place where every
+  public value agrees, and the depth then shows that hidden history. The oracle
+  found it: grid seed 24 gave depths of 12.8324995 and 12.8325005 with equal
+  boxes. It has far fewer differences overall (1 against 93 layouts in 3,000
+  extended seeds of the engine before the oracle restored node types), all the
+  others being rounding history that also shows in the boxes. Reopen if a host
+  needs the depth of the unrounded box.
 
 ### Keeping that depth
 
