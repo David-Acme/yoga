@@ -33,11 +33,19 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- Grid and grid lanes place their items by `order`, as browsers do. The
+  `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
+- An absolute child of a grid is where browsers put it: `flex-direction` and
+  `flex-wrap` of the grid no longer move it, and a static grid places it in its
+  content box. The `GridAbsoluteLegacyStaticPosition`
+  [erratum](docs/reference/errata.md) keeps the old position. It also no longer
+  keeps edges from an earlier right-to-left or flex layout. One of those values
+  grew with every pass, under `Classic` too.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a
@@ -62,6 +70,10 @@ upstream `b38f9324`.
 - A container whose direction differs from its owner's, with an auto margin on
   an item, no longer gets infinite or NaN sizes or stops with an assertion, in
   every errata setting.
+- A node with a measure function no longer reuses a cached result for another
+  available size or owner size, so a live tree no longer keeps the size of a
+  text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
+  `Classic`, restores the old reuse.
 
 ### Performance
 

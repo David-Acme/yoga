@@ -6,6 +6,10 @@ Everything merged into `integrate` that makes the fork differ from upstream
 ## Library changes
 
 Only the last one adds an [erratum](reference/errata.md).
+Three of them add an [erratum](reference/errata.md): the
+[static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
+the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
+[`order` on grid items](#order-on-grid-items).
 
 ### Dirty flags under `display: none`
 
@@ -222,7 +226,7 @@ Only the last one adds an [erratum](reference/errata.md).
   ([build](reference/build.md#floating-point-contraction)).
 - **Upstream:** none recorded.
 - **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
-  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  goes from `0ab51582...` to `c542720f...`. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
 
@@ -283,6 +287,62 @@ Only the last one adds an [erratum](reference/errata.md).
   trees up to 0.8% more, with no rise in their cycles beyond the error
   ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
 - **Decision:** [draft](decisions/draft-auto-margin-item-direction.md).
+
+### Static position of a grid's absolute child
+
+- **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
+  a static grid placed it in its padding box, and it kept edges from an earlier
+  right-to-left or flex layout, or from an earlier pass of the same one.
+- **Changed:** css-grid-1 §9.2, as browsers do
+  ([decision](decisions/0021-grid-absolute-static-position.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum keeps the old position of a new
+  tree.
+- **Commits:** `6a47a4ee`, `ee733d27`, merge of absolute-static-offset.
+- **Upstream:** not sent.
+- **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
+  tree 323 changes, through
+  [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
+  Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
+  3012, and no seed that passed now fails. Flex and extended do not change.
+
+### Reuse of nearby sizes
+
+- **Wrong:** a node with a measure function reused a cached result for available
+  sizes that round to the same pixel, or for owner sizes less than 0.0001 apart,
+  so a live tree differed from a fresh one.
+- **Changed:** those sizes must be the same. The erratum
+  `CacheReusesNearbySizes` (bit 22, part of `Classic` and `All`) restores the
+  old comparisons ([measurement cache](reference/measurement-cache.md)).
+- **Commits:** merge of cache-gaps, squashed.
+- **Upstream:** the open issue
+  [react/yoga#2085](https://github.com/react/yoga/issues/2085) describes the
+  pixel rounding. The fix is not sent.
+- **Effect:** oracle, 10000 seeds: flex mismatch steps and seeds 12267 / 2952 to
+  12180 / 2929, grid 12091 / 3012 to 12023 / 2984, extended 4184 / 1280 to 4159 /
+  1266, and no seed that passed now fails. Trees with text run 1.7% to 11.6%
+  fewer instructions. Four trees of the determinism program change, 81, 254, 440
+  and 464, and none with `Classic` forced.
+- **Decision:** [0022](decisions/0022-cache-exact-sizes.md).
+
+### `order` on grid items
+
+- **Wrong:** grid auto-placement and grid lanes placement walked the children in
+  document order, so `order` did nothing there.
+- **Changed:** both take the items in order-modified document order
+  ([css-grid-1 §6.3](https://www.w3.org/TR/css-grid-1/#order-property),
+  `grid/AutoPlacement.cpp`, `grid/GridLanesLayout.cpp`). The erratum
+  [`GridIgnoresOrder`](reference/errata.md) restores document order, and
+  `Classic` includes it. The ordered view now counts `display: contents`
+  children before copying them, so the copy is one allocation, in flex too.
+- **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
+- **Effect:** a tree without `order` on grid items lays out as before, in 60,000
+  random grids a new tree equals one whose children are sorted by hand, and with
+  the erratum forced the grid output is the same as before. Oracle, 10000 seeds,
+  against `45542072`: flex and extended output is the same and grid goes from
+  12023 mismatch steps to 12022, in 2984 seeds, with no seed that passed now
+  failing. 46 bench scenarios, GCC: none runs more instructions, and 36 run up to
+  0.2% fewer. A layout with `display: contents` children allocates less.
+- **Decision:** [0023](decisions/0023-order-on-grid-items.md).
 
 ## Tools
 

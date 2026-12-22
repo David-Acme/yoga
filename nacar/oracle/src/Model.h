@@ -26,12 +26,12 @@ namespace nacar::oracle {
 inline constexpr std::size_t NO_NODE = std::numeric_limits<std::size_t>::max();
 
 /** Extended pass: configs every tree draws from, their point scales, the
- * errata subsets they may use (the single flags, bits 0 to 22), and the op
- * buckets. */
+ * errata subsets they may use (the single flags, bits 0 to 22 and 27), and the
+ * op buckets. */
 inline constexpr std::size_t CONFIG_POOL = 3;
 inline constexpr std::array<float, 6> CONFIG_SCALES =
     {0.0F, 1.0F, 1.25F, 1.5F, 2.0F, 3.0F};
-inline constexpr std::uint32_t CONFIG_ERRATA_MASK = 0x7FFFFF;
+inline constexpr std::uint32_t CONFIG_ERRATA_MASK = 0x287FFFFF;
 inline constexpr std::size_t EXT_OP_COUNT = 16;
 inline constexpr std::size_t CLONE_OP = 13;
 
