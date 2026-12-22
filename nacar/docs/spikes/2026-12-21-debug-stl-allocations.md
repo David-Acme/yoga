@@ -241,3 +241,21 @@ Three causes were looked for without hardware counters:
 No cause is established. The first merge has the highest mean in all five rows,
 but the orders of one build differ by more than the builds do. The cycles of the
 current code were not measured.
+
+### Gates on the merge with `58443809`
+
+`integrate` then added the block for rarely used node data (`58443809`). The
+branch with that commit merged in, against it:
+
+- GCC Debug and Clang Release with `-Wextra`: no warning, 1,767 of 1,767 tests.
+- Clang ASan and UBSan without the oracle passes: 1,764 of 1,764, no report.
+- libc++, and MinGW under Wine: `yogatests`, 1,753 of 1,753 each.
+- Determinism, GCC and Clang: `c542720f…`, and `1f3a0fd5…` with
+  `--errata-or 2147483646`.
+- Oracle, 10000 seeds, 30 steps: flex, grid and extended output identical to
+  `58443809`. Type sizes are identical.
+- Bench: no failed row of 45, 29 improved, and the largest rise is +0.040%.
+- The stack per level is the same as in the table above.
+
+The audit's mutants and four of this branch's own were run on the code before
+this last merge. Each one failed a test.

@@ -62,8 +62,8 @@ None of them adds an [erratum](reference/errata.md).
 - **Upstream:** none recorded.
 - **Effect:** no layout change: the determinism hash and the oracle output are
   the same. A layout with up to 16 children out of `order` no longer allocates,
-  and MSVC Debug passes the allocation tests. 45 scenarios against `1959db36`:
-  none above the 0.1% gate, flat full layouts -1.6%. A level of recursion uses
+  and MSVC Debug passes the allocation tests. 45 scenarios against `58443809`:
+  none above the 0.1% gate, flat full layouts -1.7%. A level of recursion uses
   144 to 256 more bytes of stack
   ([layout algorithm](reference/layout-algorithm.md#stack)).
 
