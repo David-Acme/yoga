@@ -31,3 +31,4 @@ The format is [decision 0009](0009-documentation-standard.md).
 | [0008](0008-no-quick-route.md)                             | The recommended solution, never the quick route             | Accepted, 2026-12-16 | nacar ADR 0031 (owner)                                           |
 | [0009](0009-documentation-standard.md)                     | Documentation standard                                      | Accepted, 2026-12-21 | owner request                                                    |
 | [0010](0010-processed-dimensions-in-style.md)              | Keep processed dimensions in `Style`                        | Accepted, 2026-12-21 | [study](../spikes/2026-12-21-style-memo.md); merge of style-memo |
+| [draft](draft-rare-node-data.md)                           | Keep rarely used node data in a block of its own            | Proposed, 2026-12-21 | branch depth-axis                                                |
