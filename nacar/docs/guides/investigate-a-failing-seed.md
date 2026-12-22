@@ -10,8 +10,11 @@ takes you from the number to a small test. How the oracle works is in its
 RUN=build/check/nacar/oracle/nacar_oracle_run
 ```
 
-Add `--grid` to every command for a seed of the grid pass. For a seed of the
-extended pass, only `--repro-seed` works, with `--pass extended`.
+Add `--grid` to every command for a seed of the grid pass, and `--grid-lanes`
+for a seed of its [grid lanes](../../oracle/README.md#grid-lanes) share. For a
+seed of the extended pass, only `--repro-seed` works, with `--pass extended`,
+and with `--history-errata` when the seed failed in the run that draws every
+erratum.
 
 ## 1. Find the seeds
 
@@ -36,7 +39,7 @@ $RUN --repro-seed 90
 ```
 
 It prints a GoogleTest with the live edits and the fresh tree of the same state.
-For a flex or grid seed you can keep only what a change introduced:
+For a flex, grid or grid lanes seed you can keep only what a change introduced:
 
 ```sh
 $RUN --repro-seed 90 --against /path/to/base/nacar_oracle_run

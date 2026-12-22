@@ -12,7 +12,7 @@ upstream `b38f9324`.
 
 - Tools to check the engine: a history-independence test, a cross-platform
   determinism hash, instruction and cycle benchmarks and allocation tests. They are off
-  by default and add nothing to the library.
+  by default and add nothing to the library. The history test covers grid lanes.
 - An optional depth axis for C and C++, experimental: depth styles,
   `YGNodeCalculateLayout3D`, and the depth and z of each node
   ([depth](docs/reference/depth.md)). Trees that do not use it lay out as before.

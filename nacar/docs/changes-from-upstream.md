@@ -607,6 +607,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/node/NodeAtomic.h`.
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+
 ### Right and bottom edges of a grid item
 
 - **Wrong:** grid and grid lanes place an item by `left` and `top`, so
@@ -622,6 +623,11 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   benchmark row rises by 0.1%.
 
 ## Tools
+
+The [history oracle](../oracle/README.md) leaves the errata that keep results
+between layouts out of the extended pass, runs the same seeds again with them,
+and lays out [grid lanes](../oracle/README.md#grid-lanes) trees
+([decision](decisions/draft-oracle-strict-errata.md)).
 
 `nacar/bench/` also measures
 [cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several

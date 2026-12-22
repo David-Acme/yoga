@@ -35,6 +35,7 @@ CMake detects what the Yoga being built provides, by grepping its headers:
 | Macro                         | Detected from                                           | Effect when absent                                                                             |
 | ----------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `NACAR_ORACLE_HAS_GRID`       | `YGNodeStyleSetGridArea`                                | Grid properties are not generated. `--grid` and `GridPass` are unavailable (`GridPass` skips). |
+| `NACAR_ORACLE_HAS_GRID_LANES` | `YGDisplayGridLanes`                                    | `--grid-lanes` exits 2 and `GridLanesPass` skips.                                              |
 | `NACAR_ORACLE_HAS_ORDER`      | `YGNodeStyleSetOrder`                                   | `Order` is not generated.                                                                      |
 | `NACAR_ORACLE_HAS_CSS_NORMAL` | `YGJustifyAuto`                                         | Defaults of `JustifyContent` and `AlignContent` are `FlexStart`, as in v3.2.2.                 |
 | `NACAR_ORACLE_HAS_GAP_VALUE`  | `YGValue YGNodeStyleGetGap`                             | Gap is set but not read back, because the older getter returns a float.                        |
@@ -73,9 +74,9 @@ ctest --test-dir build/oracle -N -L oracle
 ```
 
 They are in [`test/HistoryTest.cpp`](test/HistoryTest.cpp). Most check the
-oracle itself. `FlexPass`, `GridPass` and `ExtendedPass` check the layout engine
-against the baselines below. A test skips when the Yoga being built lacks the
-API it needs.
+oracle itself. `FlexPass`, `GridPass`, `GridLanesPass`, `ExtendedPass` and
+`ExtendedHistoryErrataPass` check the layout engine. A test skips when the Yoga
+being built lacks the API it needs.
 
 `DepthPass` edits depth styles and lays out in 3D, on 1000 seeds of each pass,
 and no depth or z of the live tree may differ from a fresh tree.
@@ -86,9 +87,9 @@ by looking for `yoga/YGNodeDepth.h`.
 
 ### The ratchets
 
-`FlexPass` and `GridPass` compare five counts and a fingerprint with their
-baseline file: `nacar/oracle/flex-baseline.txt` and
-`nacar/oracle/grid-baseline.txt`. The counts are mismatch steps, mismatch seeds,
+`FlexPass`, `GridPass` and `GridLanesPass` compare five counts and a
+fingerprint with their baseline file: `nacar/oracle/flex-baseline.txt`,
+`nacar/oracle/grid-baseline.txt` and `nacar/oracle/grid-lanes-baseline.txt`. The counts are mismatch steps, mismatch seeds,
 non-finite steps, non-finite seeds, and the fingerprint over every compared bit.
 The seed count and the steps come from the baseline, so the counts only mean
 something at the recorded values.
@@ -99,8 +100,8 @@ the baseline in the same commit. The failure also prints the first failing seed
 with a shrunk reproduction.
 
 A fix that lowers a count updates its baseline in the same commit. Recount with
-the runner (add `--grid` for the grid baseline), then copy the counts into the
-file:
+the runner (add `--grid` for the grid baseline and `--grid-lanes` for the grid
+lanes one), then copy the counts into the file:
 
 ```sh
 build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
@@ -108,10 +109,9 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
-`flex-baseline.txt` and `grid-baseline.txt` hold the current counts and
-fingerprints, which are the same under GCC and Clang, in Debug and Release. The
-mismatch counts are not zero: both passes still have history-dependent
-mismatches, and the baselines hold them until a fix lowers them. What each fix
+The three baselines hold the current counts and fingerprints, which are the
+same under GCC and Clang, in Debug and Release. A count above zero is a
+history-dependent mismatch, and the baselines hold them until a fix lowers them. What each fix
 did to them is in [changes from upstream](../docs/changes-from-upstream.md).
 
 For a longer soak, use the runner, which is not part of the gate:
@@ -133,10 +133,10 @@ when `NACAR_ORACLE=ON`, so the default build is unchanged.
 form ends in ` x`. On top of the flex edits it adds:
 
 - Per-node configs. The planner makes a pool of three configs with point scales
-  0, 1, 1.25, 1.5, 2 and 3, and random errata subsets of the single flags
-  at bits 0 to 22 and 27. A node's config can change (`setconfig`), and a config's scale
-  or errata can change in place (`configscale`, `configerrata`). The fresh tree
-  mirrors every config of the pool, including unused ones.
+  0, 1, 1.25, 1.5, 2 and 3, and random subsets of [the drawn errata](#errata-drawn).
+  A node's config can change (`setconfig`), and a config's scale or errata can
+  change in place (`configscale`, `configerrata`). The fresh tree mirrors every
+  config of the pool, including unused ones.
 - Node types. `YGNodeSetNodeType` to Default or Text on any node, containers
   included (`nodetype`).
 - Display. `display: none` and `display: contents` toggles (`display`).
@@ -206,11 +206,39 @@ crashes, disagrees with the model or is nondeterministic.
   also checks scale-0 and Text nodes. Fixes have lowered the count since.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
-The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a
-root with a flex-basis child, then again with a height constraint: the live
-child's height is 0 and the fresh one's is 26. On `1d467184` it reproduced in a
-clean process; the cluster (142 seeds, first seed 166) is unchanged on
-`1959db36`.
+No drawn erratum keeps a result between layouts on purpose, so each one is a
+defect.
+
+### Errata drawn
+
+A config's errata are a random subset of every flag that `YGErrataToString`
+names, so a flag added to the enum is drawn without an edit here. The
+extended pass leaves out the errata that keep, on purpose, a layout that depends
+on earlier ones: `HISTORY_ERRATA` in [`src/Model.h`](src/Model.h). A new erratum
+of that kind must be added there, or the extended pass fails on it.
+
+`ExtendedHistoryErrataPass` runs the seeds of the extended pass again, with
+every erratum drawn. A live tree may then differ from a fresh one, so it prints
+the `mismatch`, `grid`, `clone-mismatch` and `clone-grid` steps and seeds and
+does not compare them. Every other class must be empty, and so must the rounding
+check; no seed may throw. A crash ends the test without naming the seed: the
+runner isolates each one.
+
+```sh
+build/oracle/nacar/oracle/nacar_oracle_run --pass extended --history-errata
+```
+
+## Grid lanes
+
+Grid lanes are a share of the grid pass with seeds of their own
+(`GridLanesPass`, `--grid-lanes`), so the plain grid trees do not change. A lanes
+seed plans the steps of the grid seed with the same number, with these
+differences:
+
+- Every config enables the experimental feature `GridLanes`. Without it a grid
+  lanes container is laid out as a plain grid.
+- Every node draws a `display`: grid lanes half of the time, else grid, flex,
+  none or contents. The root starts as grid lanes.
 
 ## Runner
 
@@ -224,7 +252,9 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --clusters 20
 | `--first S`           | First seed (default 1).                                                                                                                                |
 | `--steps K`           | Steps per seed (default 30).                                                                                                                           |
 | `--grid`              | Grid pass instead of the flex pass.                                                                                                                    |
+| `--grid-lanes`        | The [grid lanes](#grid-lanes) share of the grid pass.                                                                                                  |
 | `--pass extended`     | Extended pass (see below). Takes neither `--grid`, `--detail-seed`, `--trace-seed` nor `--against`.                                                    |
+| `--history-errata`    | With `--pass extended`, draw [every erratum](#errata-drawn).                                                                                           |
 | `--no-isolate`        | Run seeds in this process. By default each seed runs in a forked child, so a sanitizer abort or signal is counted as a crash, not as a runner failure. |
 | `--check-model`       | Compare the model with Yoga's getters after every step.                                                                                                |
 | `--final-layout-only` | Lay out only after the last step. A control that removes intermediate Yoga state from the comparison.                                                  |
@@ -265,7 +295,8 @@ time goes to stderr.
 
 ## Scenarios and the shrinker
 
-A scenario has a scale index (1, 1.5, 2, 2.625 or 3), a root entropy, a list
+A scenario has a scale index (1, 1.5, 2, 2.625 or 3), its pass (flex, grid,
+grid lanes, or extended with or without every erratum), a root entropy, a list
 of steps and a list of dropped style settings. Each step has an operation
 (restyle, add, remeasure, move, remove or none), a target, a destination,
 entropy, and raw width and height for the layout. `generate(seed, grid, steps)`
