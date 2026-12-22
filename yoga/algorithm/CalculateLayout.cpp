@@ -2692,8 +2692,8 @@ std::optional<float> calculateLayoutImpl(
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim / 2);
           } else if (child->style().flexEndMarginIsAuto(crossAxis, direction)) {
             // No-Op
-          } else if (
-              child->style().flexStartMarginIsAuto(crossAxis, direction)) {
+          } else if (child->style().flexStartMarginIsAuto(
+                         crossAxis, direction)) {
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim);
           } else if (alignItem == Align::FlexStart) {
             // No-Op
@@ -3242,11 +3242,10 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
-  } else if (
-      style
-          .resolvedMaxDimension(
-              direction, Dimension::Width, ownerWidth, ownerWidth)
-          .isDefined()) {
+  } else if (style
+                 .resolvedMaxDimension(
+                     direction, Dimension::Width, ownerWidth, ownerWidth)
+                 .isDefined()) {
     width = style
                 .resolvedMaxDimension(
                     direction, Dimension::Width, ownerWidth, ownerWidth)
@@ -3270,11 +3269,10 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
-  } else if (
-      style
-          .resolvedMaxDimension(
-              direction, Dimension::Height, ownerHeight, ownerWidth)
-          .isDefined()) {
+  } else if (style
+                 .resolvedMaxDimension(
+                     direction, Dimension::Height, ownerHeight, ownerWidth)
+                 .isDefined()) {
     height = style
                  .resolvedMaxDimension(
                      direction, Dimension::Height, ownerHeight, ownerWidth)
