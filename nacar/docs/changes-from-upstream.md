@@ -470,6 +470,20 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   0.2% fewer. A layout with `display: contents` children allocates less.
 - **Decision:** [0023](decisions/0023-order-on-grid-items.md).
 
+### Children that `YGNodeSetChildren` drops
+
+- **Wrong:** as upstream, it reset and released every child it dropped, also one
+  that another node owns. On a clone, which holds the children of its source,
+  that destroyed the source's layout: its children read NaN, also after it was
+  laid out again, since it stayed clean.
+- **Changed:** only a dropped child that the node owns is reset and released, as
+  `YGNodeRemoveAllChildren` and `YGNodeSwapChild` do. `yoga/YGNode.cpp`.
+- **Upstream:** the code at `b38f9324` resets them all; no issue or pull request
+  recorded.
+- **Effect:** a caller sees that a dropped child of another node keeps its owner
+  and results, so `YGNodeInsertChild` refuses it. Fresh layouts do not change.
+  No erratum bit: none is left, and the old result was a destroyed tree.
+
 ## Tools
 
 `nacar/bench/` also measures

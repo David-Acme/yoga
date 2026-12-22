@@ -52,6 +52,10 @@ upstream `b38f9324`.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
+- `YGNodeSetChildren` on a clone no longer resets the children it drops, which
+  the source still holds. Before, they read NaN, also after the source was laid
+  out again. A dropped child that another node owns keeps that owner, so
+  `YGNodeInsertChild` refuses it.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
 - An absolute child of a grid is where browsers put it: `flex-direction` and

@@ -72,13 +72,9 @@ YGNodeRef YGNodeClone(YGNodeConstRef oldNodeRef) {
 namespace {
 
 // The owner gives up a child. If another tree may hold the owner's children, it
-// holds this one, and now sees what happens to it. With reset, its layout is
-// cleared too, which another tree sees if the child is not the owner's.
-void leaveOwner(
-    const yoga::Node* owner,
-    const yoga::Node* child,
-    bool reset = false) {
-  if (owner->isMarkedShared() || (reset && child->getOwner() != owner)) {
+// holds this one, and now sees what happens to it.
+void leaveOwner(const yoga::Node* owner, const yoga::Node* child) {
+  if (owner->isMarkedShared()) {
     child->markShared();
     invalidateRounding();
   }
@@ -313,10 +309,13 @@ void YGNodeSetChildren(
   const std::vector<yoga::Node*> childrenVector = {children, children + count};
   if (childrenVector.empty()) {
     if (owner->getChildCount() > 0) {
+      // A child of another node stays as it is: that tree still holds it
       for (auto* child : owner->getChildren()) {
-        leaveOwner(owner, child, true);
-        child->setLayout({});
-        child->setOwner(nullptr);
+        if (child->getOwner() == owner) {
+          leaveOwner(owner, child);
+          child->setLayout({});
+          child->setOwner(nullptr);
+        }
       }
       owner->setChildren({});
       owner->markDirtyAndPropagate();
@@ -325,10 +324,11 @@ void YGNodeSetChildren(
     if (owner->getChildCount() > 0) {
       for (auto* oldChild : owner->getChildren()) {
         // Our new children may have nodes in common with the old children. We
-        // don't reset these common nodes.
-        if (std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
-            childrenVector.end()) {
-          leaveOwner(owner, oldChild, true);
+        // don't reset these common nodes, nor those of another node.
+        if (oldChild->getOwner() == owner &&
+            std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
+                childrenVector.end()) {
+          leaveOwner(owner, oldChild);
           oldChild->setLayout({});
           oldChild->setOwner(nullptr);
         }
