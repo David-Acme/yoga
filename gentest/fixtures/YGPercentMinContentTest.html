@@ -1,0 +1,206 @@
+<!-- A percentage padding or margin inside a box whose min-content width is being
+     found resolves against that width, so it counts as zero in it
+     (css-sizing-3 §5.2.1). data-errata="None" turns on the three readers of a
+     min-content width: the automatic minimum size, the fit-content row that is
+     wider than its space, and, with WebFlexBasis, that row's items'
+     contributions and a wrapping row's floor. -->
+
+<div id="percent_min_content_padding_auto_minimum_of_row_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row; padding: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_auto_minimum_of_column_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: column; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: column; padding: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_auto_minimum_of_nested_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row;">
+      <div style="flex-direction: row; padding: 10%;">
+        <div style="width: 20px; height: 10px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_auto_minimum_of_wrapping_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-wrap: wrap; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row; padding: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_fit_content_row_of_row" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; padding: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_fit_content_row_of_column" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: column; flex-shrink: 1; padding: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_fit_content_row_nested" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1;">
+      <div style="flex-direction: row; padding: 50%;">
+        <div style="width: 20px; height: 10px;"></div>
+      </div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_fit_content_row_indefinite" data-errata="None"
+     style="align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; padding: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_contributions_of_row_items" data-errata="None" data-experiments="WebFlexBasis"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; flex-basis: 60px; padding: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="height: 10px; flex-shrink: 1; flex-basis: 40px; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_padding_floor_of_wrapping_row" data-errata="None" data-experiments="WebFlexBasis"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row; flex-wrap: wrap;">
+    <div style="flex-direction: row; flex-shrink: 1; flex-basis: 25px; padding: 100%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="height: 10px; flex-shrink: 1; flex-basis: 25px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_auto_minimum_of_row_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row; margin: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_auto_minimum_of_column_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: column; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: column; margin: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_auto_minimum_of_nested_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row;">
+      <div style="flex-direction: row; margin: 10%;">
+        <div style="width: 20px; height: 10px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_auto_minimum_of_wrapping_item" data-errata="None"
+     style="width: 10px; flex-direction: row;">
+  <div style="flex-direction: row; flex-wrap: wrap; flex-shrink: 1; flex-basis: 0px;">
+    <div style="flex-direction: row; margin: 10%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_fit_content_row_of_row" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; margin: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_fit_content_row_of_column" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: column; flex-shrink: 1; margin: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_fit_content_row_nested" data-errata="None"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1;">
+      <div style="flex-direction: row; margin: 50%;">
+        <div style="width: 20px; height: 10px;"></div>
+      </div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_fit_content_row_indefinite" data-errata="None"
+     style="align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; margin: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="width: 40px; height: 10px; flex-shrink: 1; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_contributions_of_row_items" data-errata="None" data-experiments="WebFlexBasis"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-direction: row; flex-shrink: 1; flex-basis: 60px; margin: 50%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="height: 10px; flex-shrink: 1; flex-basis: 40px; min-width: 0px;"></div>
+  </div>
+</div>
+
+<div id="percent_min_content_margin_floor_of_wrapping_row" data-errata="None" data-experiments="WebFlexBasis"
+     style="width: 30px; align-items: flex-start;">
+  <div style="flex-direction: row; flex-wrap: wrap;">
+    <div style="flex-direction: row; flex-shrink: 1; flex-basis: 25px; margin: 100%;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="height: 10px; flex-shrink: 1; flex-basis: 25px;"></div>
+  </div>
+</div>
