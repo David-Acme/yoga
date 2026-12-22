@@ -3350,7 +3350,7 @@ void calculateLayout(
 
   if (didLayout) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
+    roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
   } else if (node->getOwner() == nullptr) {
     // A root answered from its cache keeps its subtree's rounding, which is
     // taken from the root's position. Only a moved root re-rounds the subtree.
@@ -3366,9 +3366,9 @@ void calculateLayout(
              node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
          previousTop !=
              node->getLayout().unroundedPosition(PhysicalEdge::Top))) {
-      roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
+      roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
     } else {
-      roundNodeToPixelGrid(node);
+      roundNodeToPixelGrid(node, markerData.roundedNodes);
     }
   }
 

@@ -89,7 +89,9 @@ bool roundLayoutResults(
     const double absoluteLeft,
     const double absoluteTop,
     const double roundedAbsoluteLeft,
-    const double roundedAbsoluteTop) {
+    const double roundedAbsoluteTop,
+    int& roundedNodes) {
+  roundedNodes++;
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
 
@@ -222,7 +224,8 @@ bool roundLayoutResults(
                   absoluteNodeLeft,
                   absoluteNodeTop,
                   publicNodeLeft,
-                  publicNodeTop)) {
+                  publicNodeTop,
+                  roundedNodes)) {
             continue;
           }
           node->cloneChildIfNeeded(index);
@@ -234,14 +237,16 @@ bool roundLayoutResults(
             absoluteNodeLeft,
             absoluteNodeTop,
             publicNodeLeft,
-            publicNodeTop);
+            publicNodeTop,
+            roundedNodes);
       } else if (
           roundLayoutResults<true, false>(
               child,
               absoluteNodeLeft,
               absoluteNodeTop,
               publicNodeLeft,
-              publicNodeTop)) {
+              publicNodeTop,
+              roundedNodes)) {
         return true;
       }
     }
@@ -255,7 +260,9 @@ bool roundLayoutResults(
 void roundLayoutResultsLegacy(
     yoga::Node* const node,
     const double absoluteLeft,
-    const double absoluteTop) {
+    const double absoluteTop,
+    int& roundedNodes) {
+  roundedNodes++;
   const auto pointScaleFactor =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
 
@@ -342,7 +349,8 @@ void roundLayoutResultsLegacy(
     if (child->getOwner() != node) {
       continue;
     }
-    roundLayoutResultsLegacy(child, absoluteNodeLeft, absoluteNodeTop);
+    roundLayoutResultsLegacy(
+        child, absoluteNodeLeft, absoluteNodeTop, roundedNodes);
   }
 }
 
@@ -357,23 +365,25 @@ float roundValueToPixelGrid(
       value, pointScaleFactor, forceCeil, forceFloor));
 }
 
-void roundNodeToPixelGrid(yoga::Node* const node) {
+void roundNodeToPixelGrid(yoga::Node* const node, int& roundedNodes) {
   // A root that was just given its position and size again: the two passes
   // round it alike, so no erratum applies.
-  roundLayoutResults<false, true>(node, 0.0, 0.0, 0.0, 0.0);
+  roundLayoutResults<false, true>(node, 0.0, 0.0, 0.0, 0.0, roundedNodes);
 }
 
 void roundLayoutResultsToPixelGrid(
     yoga::Node* const node,
-    const double absoluteLeft,
-    const double absoluteTop) {
+    int& roundedNodes) {
   if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
-    roundLayoutResultsLegacy(node, absoluteLeft, absoluteTop);
+    roundLayoutResultsLegacy(node, 0.0, 0.0, roundedNodes);
     return;
   }
-  // The origin the root is placed in is its own public edge. Layout passes 0.
-  roundLayoutResults<true, true>(
-      node, absoluteLeft, absoluteTop, absoluteLeft, absoluteTop);
+  roundLayoutResults<true, true>(node, 0.0, 0.0, 0.0, 0.0, roundedNodes);
+}
+
+bool isRoundedAsByFullPass(yoga::Node* const root) {
+  int visited = 0;
+  return !roundLayoutResults<true, false>(root, 0.0, 0.0, 0.0, 0.0, visited);
 }
 
 } // namespace facebook::yoga

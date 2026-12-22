@@ -43,6 +43,8 @@ struct LayoutData {
   int cachedLayouts = 0;
   int cachedMeasures = 0;
   int measureCallbacks = 0;
+  // Nodes whose public layout pixel rounding computed
+  int roundedNodes = 0;
   std::array<int, static_cast<uint8_t>(LayoutPassReason::COUNT)>
       measureCallbackReasonsCount;
 };
