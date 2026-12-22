@@ -49,6 +49,11 @@ to 0.4% more. A relayout with no change costs 9 instructions more (848 to 857),
 which is above 0.1% for any design that tests a bit on a cache hit. Layout
 hashes, allocations and measure calls are equal on every row.
 
+One flex seed, 1234, goes from passing to failing, by 0.000003 on a bottom
+margin. A layout made for a width of 89 is reused for 88.99999, inside the
+cache's tolerance. The margin now matches that layout. Before, a measurement
+overwrote it with the fresh value, which had not placed the box.
+
 Much of the difference is inlining. On `1959db36`, a forced inline of one
 `Style` helper moved `flat-200-full` from +1.5% to -1.4% and `nested-200-full`
 from -0.5% to +0.8%.
