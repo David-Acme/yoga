@@ -79,7 +79,8 @@ maximum is the size
   `usedMaxDimension`, which is never below the minimum.
 - Where both limits are lengths and the minimum is above the maximum,
   `minDimensionAboveMax` is the size before content is measured, even where less
-  space is offered. A percentage limit only raises the space on offer.
+  space is offered. With a percentage in either limit it only raises the limit
+  on the space offered.
 
 With the `MaxDimensionOverridesMinDimension` [erratum](errata.md) the maximum
 wins wherever a size is bounded once, as upstream does.

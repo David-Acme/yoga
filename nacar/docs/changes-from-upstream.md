@@ -199,7 +199,8 @@ Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
   ([reference](reference/layout-algorithm.md#size-limits)). The new erratum
   `MaxDimensionOverridesMinDimension`, bit 17, keeps the old behaviour.
 - **Commits:** `527bfcc5`, `ed74cb37`, `b02fc272`, `71963ff7`, tests
-  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327` and `0dc24662`, determinism
+  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327`, `0dc24662` and
+  `e0e24e06`, determinism
   `109674ab`, oracle `da71d0f1`.
 - **Upstream:** none recorded.
 - **Effect:** only trees with a minimum above a maximum change. 318 of the 480
