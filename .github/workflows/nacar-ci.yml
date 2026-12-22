@@ -497,6 +497,9 @@ jobs:
             -DNACAR_BENCH=ON
           cmake --build build/bench --target nacar-bench
 
+      - name: Check the size of the library's code
+        run: ctest --test-dir build/bench -R library_size -V --no-tests=error
+
       - name: Run every scenario twice and require identical counts
         run: |
           python3 nacar/bench/run_scenarios.py scenarios \

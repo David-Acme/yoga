@@ -440,11 +440,14 @@ Style::SizeLength Node::processFlexBasis() const {
     return flexBasis;
   }
   if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-    if (config_->useWebDefaults()) {
+    const bool isWeb = config_->useWebDefaults();
+    if (isWeb &&
+        config_->hasErrata(Errata::FlexShorthandAutoBasisUnderWebDefaults)) {
       return StyleSizeLength::ofAuto();
     }
-    // `flex: <number>` is CSS's `<number> 1 0%`
-    return config_->useWebFlexBasis() ||
+    // `flex: <number>` is CSS's `<number> 1 0%`. Under web defaults that holds
+    // with `WebFlexBasis` too, which is closer to browsers there.
+    return (config_->useWebFlexBasis() && !isWeb) ||
             config_->hasErrata(Errata::FlexBasisKeptBetweenPasses)
         ? StyleSizeLength::points(0)
         : StyleSizeLength::percent(0);

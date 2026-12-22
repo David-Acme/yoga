@@ -55,4 +55,25 @@ FloatOptional boundAxisWithAuthoredBounds(
   return value;
 }
 
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+float boundOverflowingTransfer(
+    const yoga::Node* const node,
+    const FlexDirection axis,
+    const Direction direction,
+    const float transferred,
+    const float margin,
+    const float axisSize,
+    const float widthSize) {
+  if (node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+    return margin + transferred;
+  }
+  return yoga::finiteOrUndefined(
+      margin +
+      (yoga::isinf(transferred)
+           ? boundAxis(node, axis, direction, transferred, axisSize, widthSize)
+           : transferred));
+}
+
 } // namespace facebook::yoga

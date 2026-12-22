@@ -1597,8 +1597,12 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           resolvedHeight * aspectRatio,
           containingBlockWidth,
           containingBlockWidth);
-      availableWidth = resolvedWidth + marginInline;
-      itemWidthSizingMode = SizingMode::StretchFit;
+      // An infinite transfer that no maximum bounds is not a size
+      if (!yoga::isinf(resolvedWidth) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+        availableWidth = resolvedWidth + marginInline;
+        itemWidthSizingMode = SizingMode::StretchFit;
+      }
     } else if (
         itemWidthSizingMode == SizingMode::StretchFit &&
         itemHeightSizingMode != SizingMode::StretchFit) {
@@ -1610,8 +1614,11 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           resolvedHeight,
           containingBlockHeight,
           containingBlockWidth);
-      availableHeight = resolvedHeight + marginBlock;
-      itemHeightSizingMode = SizingMode::StretchFit;
+      if (!yoga::isinf(resolvedHeight) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+        availableHeight = resolvedHeight + marginBlock;
+        itemHeightSizingMode = SizingMode::StretchFit;
+      }
     }
   }
 

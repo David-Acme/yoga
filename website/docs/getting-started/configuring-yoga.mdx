@@ -101,6 +101,10 @@ A flex item's auto main-axis margins resolve against the item's own direction, a
 
 `GridIgnoresOrder` makes grid and grid lanes containers place their items in document order. Without it, they place them by `order`, as flex containers and browsers do. It is not set by default, and `Classic` and `All` set it.
 
+With `FlexShorthandAutoBasisUnderWebDefaults` set, a `flex` value under `UseWebDefaults` gives an `auto` flex basis, so items start at the size of their content. Without it, `flex: N` gives a `0%` flex basis, as in a browser. It is not set by default, and `Classic` and `All` set it.
+
+`FlexAspectRatioTransferDropsSizes` keeps two older results of `aspectRatio` on flex items. A stretched border-box item leaves its margin out of the size the ratio gives, and a ratio that gives a size past the float range can set the other size to 0 or report NaN or infinity. Without it, the margin is kept beside that size, as in a browser, and a size past the float range is bounded by the maximum size or else ignored. It is not set by default, and `Classic` and `All` set it.
+
 Errata may be configured granularity, as a set of bit flags, with several common presets available:
 1. `None`: Prefer standards compliance. Breaking layout fixes are enabled when updating Yoga.
 2. `Classic`: Operate as close as possible to Yoga 1.x.
