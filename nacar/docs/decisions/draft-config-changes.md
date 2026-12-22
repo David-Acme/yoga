@@ -37,6 +37,10 @@ not available without a registry.
 5. One count of the changes a cached layout can depend on, a stamp of it in
    each cached layout, and a check below a node only where its cache would
    answer. Chosen.
+6. As 5, comparing every configuration below a node with the stamp of the node
+   that asks, to cover a layout that started below it. Lost: without a second
+   field in each node the check could skip nothing, so one change would cost
+   each node a walk of its subtree.
 
 ## Decision
 
@@ -50,8 +54,12 @@ not available without a registry.
 - Where the node's count is not the current one, `isCacheStale` compares each
   configuration at or below the node with the stamp of its node. A node that the
   walking tree owns keeps the answer. A node shared with another tree is only
-  read. A `display: contents` node has no layout and its configuration is not
-  read; a hidden subtree keeps no cache and is skipped.
+  read. A `display: contents` node below another has no layout and its
+  configuration is not read; as the root of a layout it is checked like any
+  other. A hidden subtree keeps no cache and is skipped.
+- A layout that starts below another node brings the stamps under it past the
+  changes it reads, which the nodes above have not seen. Where it finds one, it
+  clears the stamps of its owners.
 - `YGNodeSetConfig` with an equal configuration drops the cache if the old one
   changed after it was computed, and else marks the new one.
 - Pixel rounding is told of a new point scale factor under the same condition
@@ -83,6 +91,12 @@ another tree's configuration only leaves an older stamp.
 - `YGConfigSetUseWebDefaults` counts too, for what layout reads of it (the
   default flex shrink and the flex shorthand). The flex direction and align
   content that a new node takes from it are set at construction and stay.
+- A layout started below the root after a change makes the next layout of the
+  root compute the nodes above it again.
+- One limit stays until a baseline is kept with the result it belongs to
+  (branch `baseline`): a container that aligns by baseline lays a child out
+  again for its baseline only when the child is dirty, so after a change of
+  configuration it can align to the old one.
 - With `FlexBasisKeptBetweenPasses`, a stored flex basis outlives a change as
   it outlives others, and with `PixelGridRoundingFeedsLayout` the earlier
   rounding keeps reading what it wrote.
@@ -90,8 +104,9 @@ another tree's configuration only leaves an older stamp.
 ## Confirmation
 
 `tests/YGConfigChangeTest.cpp` compares a live tree with a new one for each
-setting, in seven places, and for a clone, a moved subtree and a new
-configuration. `tests/YGConfigThreadsTest.cpp` changes and reads configurations
+setting, in seven places, and for a clone, a moved subtree, a new
+configuration, a layout started below the root and a `display: contents`
+root. `tests/YGConfigThreadsTest.cpp` changes and reads configurations
 on several threads under ThreadSanitizer.
 
 ## Sources

@@ -78,8 +78,9 @@ nothing to check. After another count, the cache answers only if no
 configuration at or below the node changed since: the check reads the subtree,
 and the nodes that the tree owns keep its answer, so a tree is checked once per
 change. A node shared with another tree is only read. A `display: contents`
-node has no layout, so its configuration is not read, and a hidden subtree
-keeps no cache.
+node below another has no layout, so its configuration is not read, and a
+hidden subtree keeps no cache. A layout that starts below the root and finds a
+change clears the stamps of the nodes above, which have not seen it.
 
 `YGNodeSetConfig` with an equal configuration keeps the cache, unless the old
 one changed after the cache was computed. The web defaults that a node takes
