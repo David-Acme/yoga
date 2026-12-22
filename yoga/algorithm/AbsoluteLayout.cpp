@@ -466,11 +466,18 @@ void layoutAbsoluteChild(
   if (yoga::isUndefined(childWidth) ^ yoga::isUndefined(childHeight)) {
     if (childStyle.aspectRatio().isDefined()) {
       if (yoga::isUndefined(childWidth)) {
-        childWidth = marginRow +
-            (childHeight - marginColumn) * childStyle.aspectRatio().unwrap();
+        childWidth = boundTransferredSize(
+            child,
+            FlexDirection::Row,
+            direction,
+            (childHeight - marginColumn) * childStyle.aspectRatio().unwrap(),
+            marginRow,
+            containingBlockWidth,
+            containingBlockWidth);
         // The height's minimum and maximum also bound a `max-content` width
         // through the ratio (css-sizing-4 §4.4)
-        if (child->getProcessedDimension(Dimension::Width).isMaxContent()) {
+        if (yoga::isDefined(childWidth) &&
+            child->getProcessedDimension(Dimension::Width).isMaxContent()) {
           childWidth = marginRow +
               boundByTransferredHeightLimits(
                            child,
@@ -482,8 +489,14 @@ void layoutAbsoluteChild(
       } else if (
           yoga::isUndefined(childHeight) &&
           !child->getProcessedDimension(Dimension::Height).isMaxContent()) {
-        childHeight = marginColumn +
-            (childWidth - marginRow) / childStyle.aspectRatio().unwrap();
+        childHeight = boundTransferredSize(
+            child,
+            FlexDirection::Column,
+            direction,
+            (childWidth - marginRow) / childStyle.aspectRatio().unwrap(),
+            marginColumn,
+            containingBlockHeight,
+            containingBlockWidth);
       }
     }
   }
@@ -496,6 +509,8 @@ void layoutAbsoluteChild(
         child->getProcessedDimension(Dimension::Width).isMaxContent();
     const bool hasMaxContentHeight = yoga::isUndefined(childHeight) &&
         child->getProcessedDimension(Dimension::Height).isMaxContent();
+    // The ratio may replace a height that only the content gave
+    const bool hasContentHeight = yoga::isUndefined(childHeight);
     childWidthSizingMode = yoga::isUndefined(childWidth)
         ? SizingMode::MaxContent
         : SizingMode::StretchFit;
@@ -564,16 +579,32 @@ void layoutAbsoluteChild(
             containingBlockHeight);
         childWidth = marginRow + width;
       }
-      childHeight = marginColumn +
-          (hasMaxContentHeight
-               ? maxContentHeightWithAspectRatio(
-                     child, width, childDirection, containingBlockWidth)
-               : transferAspectRatio(
-                     child,
-                     width,
-                     Dimension::Width,
-                     childDirection,
-                     containingBlockWidth));
+      if (hasContentHeight) {
+        const float height = hasMaxContentHeight
+            ? maxContentHeightWithAspectRatio(
+                  child,
+                  width,
+                  childDirection,
+                  containingBlockWidth,
+                  containingBlockHeight)
+            : boundTransferredSize(
+                  child,
+                  FlexDirection::Column,
+                  childDirection,
+                  transferAspectRatio(
+                      child,
+                      width,
+                      Dimension::Width,
+                      childDirection,
+                      containingBlockWidth),
+                  0.0f,
+                  containingBlockHeight,
+                  containingBlockWidth);
+        // A transfer that is not a size leaves the content's height
+        if (yoga::isDefined(height)) {
+          childHeight = marginColumn + height;
+        }
+      }
     }
   }
 

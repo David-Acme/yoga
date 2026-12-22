@@ -184,10 +184,14 @@ ENUMS = {
         # depends on the path layout takes. CSS applies the maximum first and
         # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
         ("MaxDimensionOverridesMinDimension", 1 << 17),
-        # A stretched border-box flex item with an aspect ratio leaves its
-        # margin out of the size the ratio gives, where CSS keeps the margin
-        # beside it (css-sizing-4 §4). Set to keep that size. Clear this bit,
-        # the default, to include the margin.
+        # Keep two sizes that a flex item's aspect ratio loses when it moves a
+        # size from one axis to the other. A stretched border-box item leaves
+        # its margin out of the size the ratio gives, where CSS keeps the
+        # margin beside it (css-sizing-4 §4). And a transfer past the float
+        # range is kept as it is: a definite cross size can drop to 0, and
+        # layout can report NaN or infinity, where such a size is bounded by
+        # the maximum or else is no size. Clear this bit, the default, to keep
+        # both sizes. Grid never applies an infinite transfer.
         ("FlexAspectRatioTransferDropsSizes", 1 << 18),
         # Read the auto margins of flex and grid items with the container's
         # direction, as legacy Yoga did (the flex main axis counts them with

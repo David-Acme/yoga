@@ -1590,28 +1590,32 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           availableHeight - marginBlock,
           containingBlockHeight,
           containingBlockWidth);
-      auto resolvedWidth = boundAxis(
+      // An infinite transfer that no maximum bounds is not a size
+      const float resolvedWidth = yoga::finiteOrUndefined(boundAxis(
           item.node,
           FlexDirection::Row,
           direction,
           resolvedHeight * aspectRatio,
           containingBlockWidth,
-          containingBlockWidth);
-      availableWidth = resolvedWidth + marginInline;
-      itemWidthSizingMode = SizingMode::StretchFit;
+          containingBlockWidth));
+      if (yoga::isDefined(resolvedWidth)) {
+        availableWidth = resolvedWidth + marginInline;
+        itemWidthSizingMode = SizingMode::StretchFit;
+      }
     } else if (
         itemWidthSizingMode == SizingMode::StretchFit &&
         itemHeightSizingMode != SizingMode::StretchFit) {
-      auto resolvedHeight = (availableWidth - marginInline) / aspectRatio;
-      resolvedHeight = boundAxis(
+      const float resolvedHeight = yoga::finiteOrUndefined(boundAxis(
           item.node,
           FlexDirection::Column,
           direction,
-          resolvedHeight,
+          (availableWidth - marginInline) / aspectRatio,
           containingBlockHeight,
-          containingBlockWidth);
-      availableHeight = resolvedHeight + marginBlock;
-      itemHeightSizingMode = SizingMode::StretchFit;
+          containingBlockWidth));
+      if (yoga::isDefined(resolvedHeight)) {
+        availableHeight = resolvedHeight + marginBlock;
+        itemHeightSizingMode = SizingMode::StretchFit;
+      }
     }
   }
 

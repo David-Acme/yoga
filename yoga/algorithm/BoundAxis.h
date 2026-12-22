@@ -101,4 +101,27 @@ inline float boundAxis(
       paddingAndBorderForAxis(node, axis, direction, widthSize));
 }
 
+// The size that an aspect ratio gives on `axis`, with `margin` added. A
+// transfer past the float range is bounded on that axis as any size is, and
+// else it is not a size. Errata::FlexAspectRatioTransferDropsSizes keeps it.
+inline float boundTransferredSize(
+    const yoga::Node* const node,
+    const FlexDirection axis,
+    const Direction direction,
+    const float transferred,
+    const float margin,
+    const float axisSize,
+    const float widthSize) {
+  const float size = margin + transferred;
+  if (!yoga::isinf(size) ||
+      node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+    return size;
+  }
+  return yoga::finiteOrUndefined(
+      margin +
+      (yoga::isinf(transferred)
+           ? boundAxis(node, axis, direction, transferred, axisSize, widthSize)
+           : transferred));
+}
+
 } // namespace facebook::yoga
