@@ -24,6 +24,7 @@
 #include <yoga/enums/NodeType.h>
 #include <yoga/enums/PhysicalEdge.h>
 #include <yoga/node/LayoutResults.h>
+#include <yoga/node/NodeRareData.h>
 #include <yoga/style/Style.h>
 
 // Tag struct used to form the opaque YGNodeRef for the public C API
@@ -75,7 +76,7 @@ class YG_EXPORT Node : public ::YGNode {
       MeasureMode heightMode);
 
   bool hasMinContentMeasureFunc() const noexcept {
-    return minContentMeasureFunc_ != nullptr;
+    return rareData_.get(&NodeRareData::minContentMeasureFunc) != nullptr;
   }
 
   YGSize measureMinContent(
@@ -85,15 +86,15 @@ class YG_EXPORT Node : public ::YGNode {
       MeasureMode heightMode);
 
   FloatOptional getMinContentWidth() const noexcept {
-    return minContentWidth_;
+    return rareData_.get(&NodeRareData::minContentWidth);
   }
 
   FloatOptional getMinContentHeight() const noexcept {
-    return minContentHeight_;
+    return rareData_.get(&NodeRareData::minContentHeight);
   }
 
   bool hasBaselineFunc() const noexcept {
-    return baselineFunc_ != nullptr;
+    return rareData_.get(&NodeRareData::baselineFunc) != nullptr;
   }
 
   float baseline(float width, float height) const;
@@ -120,7 +121,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   YGDirtiedFunc getDirtiedFunc() const {
-    return dirtiedFunc_;
+    return rareData_.get(&NodeRareData::dirtiedFunc);
   }
 
   // For Performance reasons passing as reference.
@@ -240,23 +241,23 @@ class YG_EXPORT Node : public ::YGNode {
   void setMeasureFunc(YGMeasureFunc measureFunc);
 
   void setMinContentMeasureFunc(YGMinContentMeasureFunc minContentMeasureFunc) {
-    minContentMeasureFunc_ = minContentMeasureFunc;
+    rareData_.set(&NodeRareData::minContentMeasureFunc, minContentMeasureFunc);
   }
 
-  void setMinContentWidth(FloatOptional minContentWidth) noexcept {
-    minContentWidth_ = minContentWidth;
+  void setMinContentWidth(FloatOptional minContentWidth) {
+    rareData_.set(&NodeRareData::minContentWidth, minContentWidth);
   }
 
-  void setMinContentHeight(FloatOptional minContentHeight) noexcept {
-    minContentHeight_ = minContentHeight;
+  void setMinContentHeight(FloatOptional minContentHeight) {
+    rareData_.set(&NodeRareData::minContentHeight, minContentHeight);
   }
 
   void setBaselineFunc(YGBaselineFunc baseLineFunc) {
-    baselineFunc_ = baseLineFunc;
+    rareData_.set(&NodeRareData::baselineFunc, baseLineFunc);
   }
 
   void setDirtiedFunc(YGDirtiedFunc dirtiedFunc) {
-    dirtiedFunc_ = dirtiedFunc;
+    rareData_.set(&NodeRareData::dirtiedFunc, dirtiedFunc);
   }
 
   void setStyle(const Style& style) {
@@ -421,11 +422,7 @@ class YG_EXPORT Node : public ::YGNode {
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
-  YGMinContentMeasureFunc minContentMeasureFunc_ = nullptr;
-  FloatOptional minContentWidth_{};
-  FloatOptional minContentHeight_{};
-  YGBaselineFunc baselineFunc_ = nullptr;
-  YGDirtiedFunc dirtiedFunc_ = nullptr;
+  NodeRareDataStorage rareData_;
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;

@@ -76,6 +76,20 @@ None of them adds an [erratum](reference/errata.md).
   identical. `Style` grows from 160 to 176 bytes and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
+### Rarely used node data in a block of its own
+
+- **Heavy:** every node carried three callbacks and two min-content sizes that
+  few nodes set.
+- **Changed:** they moved to a block allocated when one of them is first set
+  ([node storage](reference/node-storage.md)).
+- **Commits:** `ab941064`, tests `309c3cec` and `815bf07f`.
+- **Upstream:** none.
+- **Effect:** `Node` goes from 688 to 664 bytes. A node that sets one of the
+  values pays one allocation of 32 bytes. 45 scenarios against `5c672834`: GCC
+  -0.02% to +0.04% instructions, Clang 0.00% to +0.02%. Cycles on hardware do
+  not change beyond the noise. Results are identical.
+- **Decision:** [0011](decisions/0011-rare-node-data.md).
+
 ### Floating-point contraction off in the library's build
 
 - **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
