@@ -116,8 +116,7 @@ YGSize measureByStartEdges(
     YGMeasureMode widthMode,
     float,
     YGMeasureMode) {
-  const bool minContent =
-      widthMode == YGMeasureModeAtMost && width == 0.0F;
+  const bool minContent = widthMode == YGMeasureModeAtMost && width == 0.0F;
   const float edges = YGNodeLayoutGetPadding(node, YGEdgeStart) +
       YGNodeLayoutGetBorder(node, YGEdgeStart);
   return YGSize{minContent ? 40.0F + edges : 100.0F, 10.0F};
@@ -140,8 +139,8 @@ newProbedRow(YGConfigRef config, YGEdge edge, float padding, float border) {
   return root;
 }
 
-// Lays out a row with one set of edges, gives it another, and compares it with a
-// row built with the second set.
+// Lays out a row with one set of edges, gives it another, and compares it with
+// a row built with the second set.
 void expectProbeFollowsStyle(
     float padding,
     float border,
@@ -158,8 +157,7 @@ void expectProbeFollowsStyle(
   }
   YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
 
-  const auto fresh =
-      newProbedRow(config, YGEdgeLeft, nextPadding, nextBorder);
+  const auto fresh = newProbedRow(config, YGEdgeLeft, nextPadding, nextBorder);
   YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
   for (std::size_t i = 0; i < 2; ++i) {
     expectSameLayout(YGNodeGetChild(live, i), YGNodeGetChild(fresh, i));
@@ -167,6 +165,10 @@ void expectProbeFollowsStyle(
   YGNodeFreeRecursive(live);
   YGNodeFreeRecursive(fresh);
   YGConfigFree(config);
+}
+
+float paddingTopBaseline(YGNodeConstRef node, float, float) {
+  return YGNodeLayoutGetPadding(node, YGEdgeTop);
 }
 
 } // namespace
@@ -644,7 +646,9 @@ TEST(YogaTest, edge_stamp_min_content_probe_follows_a_removed_padding) {
 
 // The row is measured again after its sibling changed, and the baseline leaf is
 // answered from the measurement it kept from the first width.
-TEST(YogaTest, edge_stamp_baseline_callback_reads_padding_after_cached_measure) {
+TEST(
+    YogaTest,
+    edge_stamp_baseline_callback_reads_padding_after_cached_measure) {
   const auto build = [](float siblingHeight) {
     const auto root = YGNodeNew();
     const auto row = YGNodeNew();
@@ -701,6 +705,80 @@ TEST(YogaTest, edge_stamp_cached_child_keeps_its_own_direction) {
   EXPECT_FLOAT_EQ(YGNodeLayoutGetMargin(child, YGEdgeLeft), 0.0F);
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
+}
+
+// The second call measures the baseline leaf at another width and then answers
+// the box two levels above it from its layout cache.
+TEST(YogaTest, edge_stamp_baseline_node_empties_the_cache_of_every_owner) {
+  const auto build = [] {
+    const auto root = YGNodeNew();
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetMarginPercent(root, YGEdgeAll, 30.0F);
+    YGNodeStyleSetFlexGrow(root, 1.0F);
+    const auto outer = YGNodeNew();
+    const auto box = YGNodeNew();
+    YGNodeStyleSetWidth(box, 40.0F);
+    YGNodeStyleSetPaddingPercent(box, YGEdgeAll, 30.0F);
+    const auto text = YGNodeNew();
+    YGNodeStyleSetFlexDirection(text, YGFlexDirectionRow);
+    YGNodeStyleSetPaddingPercent(text, YGEdgeAll, 40.0F);
+    YGNodeSetBaselineFunc(text, paddingTopBaseline);
+    YGNodeInsertChild(box, text, 0);
+    YGNodeInsertChild(outer, box, 0);
+    YGNodeInsertChild(root, outer, 0);
+    return root;
+  };
+  const auto live = build();
+  YGNodeCalculateLayout(live, 69.0F, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(live, 25.0F, YGUndefined, YGDirectionLTR);
+  const auto fresh = build();
+  YGNodeCalculateLayout(fresh, 25.0F, YGUndefined, YGDirectionLTR);
+
+  const auto liveBox = YGNodeGetChild(YGNodeGetChild(live, 0), 0);
+  const auto freshBox = YGNodeGetChild(YGNodeGetChild(fresh, 0), 0);
+  expectSameLayout(liveBox, freshBox);
+  expectSameLayout(YGNodeGetChild(liveBox, 0), YGNodeGetChild(freshBox, 0));
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+}
+
+// A measurement answered from the cache changes the leaf's padding, and the
+// boxes above it are then answered from their layout cache.
+TEST(YogaTest, edge_stamp_cached_measure_of_baseline_node_empties_owner_cache) {
+  const auto build = [](float height) {
+    const auto root = YGNodeNew();
+    YGNodeStyleSetAlignItems(root, YGAlignBaseline);
+    YGNodeStyleSetMarginPercent(root, YGEdgeAll, 20.0F);
+    YGNodeStyleSetWidth(root, 40.0F);
+    YGNodeStyleSetHeight(root, height);
+    const auto box = YGNodeNew();
+    YGNodeStyleSetPaddingPercent(box, YGEdgeAll, 10.0F);
+    const auto row = YGNodeNew();
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(row, YGAlignBaseline);
+    const auto text = YGNodeNew();
+    YGNodeStyleSetWidth(text, 69.0F);
+    YGNodeStyleSetHeight(text, 10.0F);
+    YGNodeStyleSetPaddingPercent(text, YGEdgeAll, 20.0F);
+    YGNodeSetBaselineFunc(text, paddingTopBaseline);
+    YGNodeInsertChild(row, text, 0);
+    YGNodeInsertChild(box, row, 0);
+    YGNodeInsertChild(root, box, 0);
+    return root;
+  };
+  const auto live = build(25.0F);
+  YGNodeCalculateLayout(live, 69.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetHeight(live, 40.0F);
+  YGNodeCalculateLayout(live, 10.0F, YGUndefined, YGDirectionLTR);
+  const auto fresh = build(40.0F);
+  YGNodeCalculateLayout(fresh, 10.0F, YGUndefined, YGDirectionLTR);
+
+  const auto text = [](YGNodeRef root) {
+    return YGNodeGetChild(YGNodeGetChild(YGNodeGetChild(root, 0), 0), 0);
+  };
+  expectSameLayout(text(live), text(fresh));
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
 }
 
 TEST(YogaTest, edge_stamp_baseline_node_under_cached_owner_matches_fresh) {
