@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <cmath>
+
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
@@ -1273,3 +1275,351 @@ TEST(YogaTest, stretched_content_box_ratio_item_keeps_margin_with_erratum) {
   expectSizeWithDroppedTransfer(
       YGErrataNone, YGFlexDirectionRow, YGBoxSizingContentBox, 580, 290);
 }
+
+TEST(
+    YogaTest,
+    absolute_aspect_ratio_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(child));
+  EXPECT_FLOAT_EQ(100, YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    content_box_column_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(child, YGBoxSizingContentBox);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(child));
+  EXPECT_FLOAT_EQ(100, YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, column_width_transfer_past_float_range_respects_max_height) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e-37f);
+  YGNodeStyleSetMaxHeight(child, 40);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(40, YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    default_errata_row_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, grid_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(root, YGDisplayGrid);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeStyleSetJustifyItems(root, YGJustifyFlexStart);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, min_content_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 400);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  const auto wrapper = YGNodeNewWithConfig(config);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeInsertChild(wrapper, child, 0);
+  YGNodeInsertChild(root, wrapper, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, auto_min_size_transfer_past_float_range_respects_max_width) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 20);
+  YGNodeStyleSetHeight(root, 400);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e37f);
+  YGNodeStyleSetMaxWidth(child, 50);
+  YGNodeStyleSetFlexShrink(child, 1);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(20, YGNodeLayoutGetWidth(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    stretched_content_box_row_transfer_past_float_range_respects_max_height) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexAspectRatioOverridesCrossSize);
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 200);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(child, YGBoxSizingContentBox);
+  YGNodeStyleSetWidth(child, 100);
+  YGNodeStyleSetAspectRatio(child, 1e-37f);
+  YGNodeStyleSetMaxHeight(child, 40);
+  YGNodeInsertChild(root, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(40, YGNodeLayoutGetHeight(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+namespace {
+void expectOverflowingRatioItemSize(
+    YGFlexDirection direction,
+    YGBoxSizing boxSizing,
+    float startMargin,
+    float expectedWidth,
+    float expectedHeight) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 750);
+  YGNodeStyleSetFlexDirection(root, direction);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, boxSizing);
+  YGNodeStyleSetHeight(item, 100);
+  YGNodeStyleSetAspectRatio(item, 1e37f);
+  YGNodeStyleSetPadding(item, YGEdgeAll, 5);
+  YGNodeStyleSetMaxWidth(item, 50);
+  YGNodeStyleSetMargin(item, YGEdgeLeft, startMargin);
+  YGNodeStyleSetMargin(item, YGEdgeTop, startMargin);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(expectedWidth, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(expectedHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+} // namespace
+
+TEST(YogaTest, row_border_box_ratio_past_float_range_max_width_without_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionRow, YGBoxSizingBorderBox, 0, 50, 10);
+}
+
+TEST(YogaTest, row_border_box_ratio_past_float_range_max_width_with_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionRow, YGBoxSizingBorderBox, 10, 50, 10);
+}
+
+TEST(
+    YogaTest,
+    row_content_box_ratio_past_float_range_max_width_without_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionRow, YGBoxSizingContentBox, 0, 60, 10);
+}
+
+TEST(YogaTest, row_content_box_ratio_past_float_range_max_width_with_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionRow, YGBoxSizingContentBox, 10, 60, 10);
+}
+
+TEST(
+    YogaTest,
+    column_border_box_ratio_past_float_range_max_width_without_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionColumn, YGBoxSizingBorderBox, 0, 50, 100);
+}
+
+TEST(YogaTest, column_border_box_ratio_past_float_range_max_width_with_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionColumn, YGBoxSizingBorderBox, 10, 50, 100);
+}
+
+TEST(
+    YogaTest,
+    column_content_box_ratio_past_float_range_max_width_without_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionColumn, YGBoxSizingContentBox, 0, 60, 110);
+}
+
+TEST(
+    YogaTest,
+    column_content_box_ratio_past_float_range_max_width_with_margin) {
+  expectOverflowingRatioItemSize(
+      YGFlexDirectionColumn, YGBoxSizingContentBox, 10, 60, 110);
+}
+
+TEST(
+    YogaTest,
+    row_stretched_ratio_item_past_float_range_keeps_margin_with_erratum) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) |
+          YGErrataFlexAspectRatioTransferDropsSizes));
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 750);
+  YGNodeStyleSetHeight(root, 300);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, YGBoxSizingBorderBox);
+  YGNodeStyleSetAspectRatio(item, 1e37f);
+  YGNodeStyleSetMaxWidth(item, 50);
+  YGNodeStyleSetMargin(item, YGEdgeLeft, 10);
+  YGNodeStyleSetMargin(item, YGEdgeTop, 10);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+namespace {
+
+// A row item with an aspect ratio past the float range and a definite height,
+// in a stretched 300px root. The ratio cannot give the item a width, so the
+// definite height stays by default. Classic keeps the old zero size.
+void expectOverflowingRatioRowItemSize(
+    bool classic,
+    float expectedWidth,
+    float expectedHeight) {
+  const auto config = YGConfigNew();
+  if (classic) {
+    YGConfigSetErrata(config, YGErrataClassic);
+  }
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 300);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, YGBoxSizingBorderBox);
+  YGNodeStyleSetAspectRatio(item, 1e37f);
+  YGNodeStyleSetHeight(item, 290);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(expectedWidth, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(expectedHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+} // namespace
+
+TEST(YogaTest, row_overflowing_ratio_item_keeps_definite_height_by_default) {
+  expectOverflowingRatioRowItemSize(false, 0, 290);
+}
+
+TEST(YogaTest, row_overflowing_ratio_item_drops_definite_height_under_classic) {
+  expectOverflowingRatioRowItemSize(true, 0, 0);
+}
+
+// In a column the same overflow is the item's width. The base layout reported
+// it as NaN, which Classic keeps bit for bit.
+TEST(
+    YogaTest,
+    column_overflowing_ratio_item_keeps_undefined_width_under_classic) {
+  for (const auto align : {YGAlignStretch, YGAlignFlexStart}) {
+    const auto config = YGConfigNew();
+    YGConfigSetErrata(config, YGErrataClassic);
+    const auto root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(root, 300);
+    YGNodeStyleSetHeight(root, 300);
+    YGNodeStyleSetAlignItems(root, align);
+    const auto item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetAspectRatio(item, 1e37f);
+    YGNodeStyleSetHeight(item, 290);
+    YGNodeInsertChild(root, item, 0);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_TRUE(std::isnan(YGNodeLayoutGetWidth(item)));
+    EXPECT_FLOAT_EQ(290, YGNodeLayoutGetHeight(item));
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
+
+// A content-box item kept its margin out of the ratio size before the erratum
