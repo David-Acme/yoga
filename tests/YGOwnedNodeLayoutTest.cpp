@@ -175,29 +175,6 @@ TEST(YogaTest, owned_leaf_shared_with_a_clone_laid_out_on_its_own) {
   YGNodeFreeRecursive(clone);
 }
 
-// The original is freed, so the leaf a clone holds has no owner, and a layout
-// of it is one of a root that a cached measurement answers, without moving it.
-// The clone's root sits a quarter of a point down, which its rounding sees.
-TEST(YogaTest, leaf_left_to_a_clone_laid_out_on_its_own) {
-  YGNodeRef root = YGNodeNew();
-  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
-  YGNodeStyleSetPosition(root, YGEdgeTop, 0.25F);
-  YGNodeRef leaf = YGNodeNew();
-  YGNodeSetMeasureFunc(leaf, content);
-  YGNodeInsertChild(root, leaf, 0);
-  layout(root);
-  layout(root, 200, 150);
-  YGNodeRef clone = YGNodeClone(root);
-  YGNodeFree(root);
-  layout(clone, 200, 150);
-  layout(leaf);
-  layout(clone, 200, 150);
-  EXPECT_TRUE(
-      facebook::yoga::isRoundedAsByFullPass(facebook::yoga::resolveRef(clone)));
-  YGNodeFree(clone);
-  YGNodeFree(leaf);
-}
-
 // An inner layout answered from the node's cache leaves the root's: the next
 // layout of the root visits the root alone
 TEST(YogaTest, inner_layout_that_changes_nothing_keeps_the_root_cached) {

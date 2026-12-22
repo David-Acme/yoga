@@ -3423,12 +3423,9 @@ void calculateLayout(
       generationCount);
 
   // A cached measurement can answer a leaf with a size other than that of its
-  // last layout, which rounding has then not seen
-  const bool hasNewSize = size() != previousSize;
-  if (hasNewSize) {
-    node->getLayout().markRoundingStale();
-  }
-  if (didLayout || (hasNewSize && node->getOwner() != nullptr)) {
+  // last layout. Below an owner, that one is laid out like a new one
+  const bool hasNewSize = node->getOwner() != nullptr && size() != previousSize;
+  if (didLayout || hasNewSize) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
     roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
     // A layout started below the root writes nodes that the root's next layout
