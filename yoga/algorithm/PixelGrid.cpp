@@ -138,20 +138,25 @@ bool roundLayoutResults(
       publicNodeLeft = roundedAbsoluteLeft + left;
       publicNodeTop = roundedAbsoluteTop + top;
 
-      // We multiply dimension by scale factor and if the result is close to the
-      // whole number, we don't have any fraction To verify if the result is
-      // close to whole number we want to check both floor and ceil numbers
-
+      // A size is whole if it scales to a whole number of pixels, or is the
+      // float nearest to one: its float error can exceed the tolerance once
+      // scaled (128.03 at a scale of 100).
       const double scaledNodeWidth = nodeWidth * pointScaleFactor;
+      const double wholeNodeWidth = round(scaledNodeWidth);
       const bool hasFractionalWidth =
-          !yoga::inexactEquals(round(scaledNodeWidth), scaledNodeWidth);
+          !yoga::inexactEquals(wholeNodeWidth, scaledNodeWidth) &&
+          static_cast<float>(wholeNodeWidth / pointScaleFactor) !=
+              static_cast<float>(nodeWidth);
 
       const double scaledNodeHeight = nodeHeight * pointScaleFactor;
+      const double wholeNodeHeight = round(scaledNodeHeight);
       const bool hasFractionalHeight =
-          !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
+          !yoga::inexactEquals(wholeNodeHeight, scaledNodeHeight) &&
+          static_cast<float>(wholeNodeHeight / pointScaleFactor) !=
+              static_cast<float>(nodeHeight);
 
       width = !hasFractionalWidth
-          ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
+          ? static_cast<float>(wholeNodeWidth / pointScaleFactor)
           : static_cast<float>(
                 roundValueToPixelGridDouble(
                     absoluteNodeRight, pointScaleFactor, true, false) -
@@ -159,7 +164,7 @@ bool roundLayoutResults(
                     absoluteNodeLeft, pointScaleFactor, false, true));
 
       height = !hasFractionalHeight
-          ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
+          ? static_cast<float>(wholeNodeHeight / pointScaleFactor)
           : static_cast<float>(
                 roundValueToPixelGridDouble(
                     absoluteNodeBottom, pointScaleFactor, true, false) -

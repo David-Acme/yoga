@@ -171,7 +171,8 @@ state with every config at point scale 0.
   the public size equals the unrounded one.
 - Text, `s` not 0: `P` equals the parent's `P` plus the unrounded relative
   position floored to the grid of `s`. The public size equals the unrounded one
-  if that is a whole number of pixels, else the right (bottom) edge rounded up
+  if that is a whole number of pixels or the float
+  nearest to one, else the right (bottom) edge rounded up
   minus the left (top) edge rounded down.
 - Any other node, `s` not 0: `P` equals `A` rounded to the grid of `s`, and the
   public right (bottom) edge `P` plus the public size equals the unrounded right

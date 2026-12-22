@@ -94,8 +94,9 @@ struct Axis {
  * - s = 0: the public relative position and size equal the unrounded ones.
  * - Text: the public left (and top) equals the parent's public edge plus the
  *   unrounded relative position floored to the grid of s. The public width
- *   (and height) is the unrounded one if it is a whole number of pixels, else
- *   the right edge rounded up minus the left edge rounded down.
+ *   (and height) is the unrounded one if it is a whole number of pixels, or the
+ *   float nearest to one, else the right edge rounded up minus the left edge
+ *   rounded down.
  * - otherwise: the public left (and top) equals the unrounded edge rounded to
  *   the grid of s, and the public right (and bottom) equals the unrounded right
  *   (bottom) edge rounded to that grid.
@@ -204,8 +205,10 @@ inline std::string axisProblem(const Axis& axis, double scale, GridKind kind) {
       return start;
     }
     const auto pixels = axis.unroundedSize * scale;
-    const auto size = facebook::yoga::inexactEquals(std::round(pixels), pixels)
-        ? std::round(pixels) / scale
+    const auto whole = std::round(pixels) / scale;
+    const auto size = facebook::yoga::inexactEquals(std::round(pixels), pixels) ||
+            static_cast<float>(whole) == static_cast<float>(axis.unroundedSize)
+        ? whole
         : ceilToGrid(axis.unroundedEdge + axis.unroundedSize, scale) -
             floorToGrid(axis.unroundedEdge, scale);
     return edgeProblem(axis.name + " size", axis.size, size);

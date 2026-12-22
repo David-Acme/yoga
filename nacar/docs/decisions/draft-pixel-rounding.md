@@ -26,6 +26,10 @@ part of `YGErrataClassic` and not of the default errata.
 
 - Default output changes: boxes that touch before rounding touch after it.
 - 16 more bytes per node.
+- [react/yoga#2054](https://github.com/react/yoga/pull/2054) stays. Unrounded
+  edges cover a box rounded again from a cache, not a size whose float is more
+  than the tolerance away from a whole pixel: without the check its test
+  `keeps_whole_pixel_height_far_from_origin` gives 128.04 for 128.03.
 - The clone callback can be called by the rounding pass, and a pass walks the
   shared subtrees below the nodes it rounds. On a clone of a 2001-node tree with
   one leaf changed, a layout takes 779 thousand instructions against 141
