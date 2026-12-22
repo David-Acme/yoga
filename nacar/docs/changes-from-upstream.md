@@ -612,7 +612,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 
 - **Wrong:** a node answered from its layout cache when its own configuration
   had not changed, so a setter on the configuration of a node further down, with
-  a configuration of its own, did not show.
+  a configuration of its own, did not show. A point scale set to 0 there left the
+  values rounded at the old scale.
 - **Changed:** a setter counts the change if a layout has read the
   configuration, `LayoutResults::configVersion` holds the count a cached layout
   is current at, and the cache is asked below a node where the two differ. A new

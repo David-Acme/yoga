@@ -48,7 +48,8 @@ upstream `b38f9324`.
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
   `YGConfigSetUseWebDefaults` on the configuration of a node below a node with
   another one, and after `YGNodeSetConfig` with a configuration equal to a
-  changed one.
+  changed one. A point scale set to 0 that way now leaves unrounded values,
+  not those rounded at the old scale.
 - `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept

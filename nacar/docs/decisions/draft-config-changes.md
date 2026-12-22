@@ -9,7 +9,9 @@ changed. A setter such as `YGConfigSetErrata` knows no node, so a clean node
 above, with another configuration, answered from its cache and never reached
 the changed one. The layout then differed from that of a new tree, and stayed
 so until something else dirtied that path.
-[0029](0029-item-limits-in-the-cache-key.md) names the case as a limit.
+[0029](0029-item-limits-in-the-cache-key.md) names the case as a limit. A
+point scale set to 0 that way also left the values rounded at the old scale,
+which rounding does not rewrite at scale 0.
 
 React Native keeps a configuration in every node and calls its setters when it
 creates or clones one, before `YGNodeSetConfig`. So a change must not cost a
