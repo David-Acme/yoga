@@ -31,6 +31,8 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | Which style values are precomputed?           | [Style](reference/style.md)                                 |
 | What does a node store?                       | [Node storage](reference/node-storage.md)                   |
 | How does depth lay out?                       | [Depth](reference/depth.md)                                 |
+| How does `aspect-ratio` behave?               | [Aspect ratio](reference/aspect-ratio.md)                   |
+| What basis does `flex` give?                  | [The `flex` shorthand](reference/flex-shorthand.md)         |
 | Which errata bits exist?                      | [Errata registry](reference/errata.md)                      |
 | How do I build, and with which flags?         | [Build](reference/build.md)                                 |
 | What does CI check?                           | [Continuous integration](reference/ci.md)                   |

@@ -5,7 +5,9 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Seven of them add an [erratum](reference/errata.md):
+Nine of them add an [erratum](reference/errata.md): the
+[`flex` shorthand under web defaults](#the-flex-shorthand-under-web-defaults),
+[sizes an aspect ratio gives](#sizes-that-an-aspect-ratio-gives),
 [pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
 [flex basis](#the-flex-basis-comes-from-the-request),
 [auto margins](#auto-margins-in-the-items-direction), the
@@ -607,6 +609,36 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/node/NodeAtomic.h`.
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+
+### The `flex` shorthand under web defaults
+
+- **Wrong:** `flex: 1` got an `auto` basis under web defaults, so items started
+  at the width of their content.
+- **Changed:** the basis is `0%`, also with `WebFlexBasis`
+  ([reference](reference/flex-shorthand.md)). Erratum bit 13 restores `auto`.
+  `gentest` reads `data-web-defaults` on a fixture.
+- **Commits:** `b083d6f0`, test `62eae8ef`.
+- **Upstream:** react/yoga#1523.
+- **Effect:** fresh layouts under web defaults change. Of 4000 random trees
+  with web defaults, Chromium 159 agrees on 2880, 2197 before, and with
+  `WebFlexBasis` on 2900. Layouts without web defaults do not change.
+- **Decision:** [web defaults](decisions/draft-web-defaults-flex-shorthand.md).
+
+### Sizes that an aspect ratio gives
+
+- **Wrong:** a stretched border-box item came out short by its margin on the
+  side the ratio gives. A ratio near the float limits gave an infinite size,
+  which became NaN, or a cross size of 0 over a definite one.
+- **Changed:** the margin is added to the transferred size. A size past the
+  float range is bounded by the maximum, and what is still infinite is no size
+  ([reference](reference/aspect-ratio.md)). Erratum bit 18 keeps both old
+  results in flex and absolute layout.
+- **Commits:** `ee889962`, `1dc8eee2` and `974cc29b`, tests `575adb44`,
+  `beb31076` and `a1824df1`.
+- **Upstream:** none recorded.
+- **Effect:** fresh layouts change.
+- **Decision:**
+  [aspect ratio sizes](decisions/draft-aspect-ratio-transfer-sizes.md).
 
 ## Tools
 

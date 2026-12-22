@@ -8,9 +8,11 @@ every language. The policy for new bits is
 
 ## Bits
 
-Bits 0 to 12 come from upstream. The fork adds bits 16
+Bits 0 to 12 come from upstream. The fork adds bits 13
+([decision](../decisions/draft-web-defaults-flex-shorthand.md)), 16
 ([decision](../decisions/0024-pixel-rounding.md)), 17
-([decision](../decisions/0028-minimum-wins-over-maximum.md)), 21
+([decision](../decisions/0028-minimum-wins-over-maximum.md)), 18
+([decision](../decisions/draft-aspect-ratio-transfer-sizes.md)), 21
 ([decision](../decisions/0027-auto-margin-item-direction.md)), 22
 ([decision](../decisions/0022-cache-exact-sizes.md)), 24
 ([decision](../decisions/0026-flex-basis-from-the-request.md)), 27
@@ -33,8 +35,10 @@ configuration has the bit on (`yoga/config/Config.h`).
 | 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                                                               |
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                                                          |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                                                                     |
+| 13  | `FlexShorthandAutoBasisUnderWebDefaults`       | no      | Under web defaults, [`flex`](flex-shorthand.md) without a basis gives `auto`, not `0%`                                                       |
 | 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                                                                        |
 | 17  | `MaxDimensionOverridesMinDimension`            | no      | A [maximum below the minimum](layout-algorithm.md#size-limits) can still limit the size                                                      |
+| 18  | `FlexAspectRatioTransferDropsSizes`            | no      | An [aspect ratio](aspect-ratio.md#old-behaviour) drops the margin of a stretched border-box item and keeps a size past the float range       |
 | 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                                                         |
 | 22  | `CacheReusesNearbySizes`                       | no      | A cached result is reused for [nearby sizes, and past item limits and moved measurements](measurement-cache.md#under-cachereusesnearbysizes) |
 | 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                   |
