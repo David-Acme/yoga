@@ -418,17 +418,23 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 
 - **Wrong:** a change of display counted the `display: contents` children again
   for the owner of the node only. A clone that held the node, or a tree whose
-  child `YGNodeSetChildren` had given to another, kept the old count: its layout
-  ended the process (`availableWidth is indefinite ...`), and in a release
-  build the flex line was sized from the old count.
-- **Changed:** each such change takes a new number, also one made by
-  `Node::setStyle`, and a node with an older number counts again before it lays
-  out. `yoga/node/Node.{h,cpp}`,
-  `yoga/YGNodeStyle.cpp` and `yoga/algorithm/CalculateLayout.cpp`.
-- **Commits:** `588ad26f` and `11172439`, tests `19502775`, `dbf463cd`,
-  `c2340692`, `73df616a` and `7d567fd3`.
+  child `YGNodeSetChildren` or `YGNodeSwapChild` had given to another, kept the
+  old count: its layout ended the process (`availableWidth is indefinite ...`),
+  and in a release build the flex line was sized from the old count.
+- **Changed:** a node counts a shared child when the child becomes its own, and
+  takes only its own children from the count. A pass whose copies change its
+  number of layout children starts again. `Node::setStyle` also counts again.
+  `yoga/node/Node.{h,cpp}`, `yoga/YGNodeStyle.cpp` and
+  `yoga/algorithm/CalculateLayout.cpp`.
+- **Commits:** `8cda5663`, `718237cc`, `d454fda6`, `7e6a0e4b` and `3042fa7c`,
+  tests `19502775`, `dbf463cd`, `c2340692`, `73df616a`, `7d567fd3`, `0f94d2d1`,
+  `6cc1f5b9`, `35d1bbc3`, `0f076901` and `cc7f57cb`.
 - **Upstream:** `314274da` does the same; no issue or pull request recorded.
-- **Effect:** a walk of a node reads one global number. `Node` keeps its size.
+- **Effect:** no layout of a fresh tree changes: the oracle gives the same result
+  for each seed and `Node` keeps its size. Of 60000 random histories with
+  clones, 42 ended the process before and none does now. Of 67 bench scenarios,
+  41 take fewer instructions and none more than 0.07% more, a full layout of a
+  list.
 - **Decision:** [shared children](decisions/draft-shared-children-in-clones.md).
 
 ### Static position of a grid's absolute child

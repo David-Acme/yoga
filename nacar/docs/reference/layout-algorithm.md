@@ -136,17 +136,33 @@ change to a child it still shares:
 - To change what a clone holds, change a copy of the child and put it in the
   clone with `YGNodeSwapChild`. That dirties the clone.
 
-Each node counts its `display: contents` children. A change to or from
-`contents` counts again for the owner of the changed node only, and takes a new
-global change number. A clone, or a tree whose child another tree took, sees
-that its count is older and counts again before it lays out
-(`Node::countContentsChildrenIfStale`). `getLayoutChildren` reads the style of
-each child and not the count. A baseline walk can read the count of a node that
-answers from its cache: it walks the children that the cached positions are for.
+A node counts its `display: contents` children, so that a walk can take the
+children as they are when the count is zero. A change to or from `contents`
+counts again for the owner of the changed child only. Any other node that holds
+the child counts it when the child becomes its own:
 
-`YGNodeStyleSetDisplay`, `YGNodeCopyStyle` and `Node::setStyle` report such a
-change. A display written through the reference that `Node::style()` returns is
-not reported.
+- when it copies the child, before a layout or ahead of one. A pass whose
+  copies change its number of layout children starts again, since it had
+  already taken that number;
+- when `YGNodeInsertChild`, `YGNodeSwapChild` or `YGNodeSetChildren` gives it
+  the child;
+- when a node is moved: the new node owns every child and counts them.
+
+Only a child that a node owns is taken from its count. So the count is never
+below the number of its own `contents` children, and it can be above the number
+of its `contents` children. A walk that reads it too high asks each child and
+finds the same. Code whose result depends on holding such a child asks
+`Node::holdsContentsChild`, not `hasContentsChildren`.
+
+A copy of a node takes its count. A baseline walk can reach a node that a clone
+answers from its cache, without copying its children: it uses that count, and
+reads the current display, position type and alignment of the children.
+
+`YGNodeStyleSetDisplay`, `YGNodeCopyStyle` and `Node::setStyle` report a change
+of display. These are not seen:
+
+- a display written through the reference that `Node::style()` returns;
+- C++ code that gives a node a child with `Node::setOwner` alone.
 
 ## Flex-line storage
 
