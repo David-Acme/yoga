@@ -419,34 +419,37 @@ class YG_EXPORT Node : public ::YGNode {
 
  private:
   /**
-   * A value with relaxed atomic loads and stores. A node shared between trees
-   * can have its owner read by a layout pass on one thread while a clone of its
-   * previous owner, on another thread, writes it, and can be numbered by two
-   * clones at once. Copies read the value once, so Node keeps its defaulted copy
-   * operations.
+   * A value with atomic loads and stores, relaxed unless said otherwise. A node
+   * shared between trees can have its owner read by a layout pass on one thread
+   * while a clone of its previous owner, on another thread, writes it, and can
+   * be numbered by two clones at once. Copies read the value once, so Node keeps
+   * its defaulted copy operations.
    */
-  template <typename T>
-  class RelaxedAtomic {
+  template <
+      typename T,
+      std::memory_order LoadOrder = std::memory_order_relaxed,
+      std::memory_order StoreOrder = std::memory_order_relaxed>
+  class NodeAtomic {
    public:
-    RelaxedAtomic() = default;
-    RelaxedAtomic(const RelaxedAtomic& other) noexcept : value_(other.load()) {}
-    RelaxedAtomic& operator=(const RelaxedAtomic& other) noexcept {
+    NodeAtomic() = default;
+    NodeAtomic(const NodeAtomic& other) noexcept : value_(other.load()) {}
+    NodeAtomic& operator=(const NodeAtomic& other) noexcept {
       store(other.load());
       return *this;
     }
 
     T load() const noexcept {
-      return value_.load(std::memory_order_relaxed);
+      return value_.load(LoadOrder);
     }
 
     void store(T value) noexcept {
-      value_.store(value, std::memory_order_relaxed);
+      value_.store(value, StoreOrder);
     }
 
     // Leaves a value other than `expected` as it is
     void replace(T expected, T value) noexcept {
       value_.compare_exchange_strong(
-          expected, value, std::memory_order_relaxed);
+          expected, value, StoreOrder, std::memory_order_relaxed);
     }
 
    private:
@@ -467,8 +470,14 @@ class YG_EXPORT Node : public ::YGNode {
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
   // Given by YGNodeClone and taken away by dirtying, so that equal ones other
-  // than 0 mean clean copies
-  mutable RelaxedAtomic<uint32_t> cloneStamp_;
+  // than 0 mean clean copies. A thread that reads a number given on another one
+  // also has to see the count it came from, or it takes the number for an old
+  // one and gives the node a second
+  mutable NodeAtomic<
+      uint32_t,
+      std::memory_order_acquire,
+      std::memory_order_release>
+      cloneStamp_;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;
@@ -476,7 +485,7 @@ class YG_EXPORT Node : public ::YGNode {
   LayoutResults layout_;
   size_t lineIndex_ = 0;
   size_t contentsChildrenCount_ = 0;
-  RelaxedAtomic<Node*> owner_;
+  NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;
 };
