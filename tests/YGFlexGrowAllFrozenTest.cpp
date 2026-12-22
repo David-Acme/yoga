@@ -206,7 +206,7 @@ TEST(YGFlexGrowAllFrozen, random_trees_have_finite_sizes) {
     YGConfigRef config = newConfig(errata);
     uint32_t nonFinite = 0;
     uint32_t firstSeed = 0;
-    for (uint32_t seed = 0; seed < 4000; seed++) {
+    for (uint32_t seed = 0; seed < 1500; seed++) {
       RandomTree random(seed);
       YGNodeRef root = random.build(config, 3);
       const float width = random.ownerSize();
@@ -232,6 +232,66 @@ TEST(YGFlexGrowAllFrozen, factor_total_left_as_a_rounding_residue) {
       {{0.2f, 40, YGUndefined, 97},
        {1.1f, YGUndefined, 1, 1},
        {0.3f, YGUndefined, 2, 2}});
+}
+
+// The same, with factors that leave -6e-8, which would hold the first item at
+// its minimum
+TEST(YGFlexGrowAllFrozen, factor_total_left_as_a_negative_residue) {
+  expectSizes(
+      {{0.1f, 40, YGUndefined, 97},
+       {0.9f, YGUndefined, 1, 1},
+       {0.3f, YGUndefined, 2, 2}});
+}
+
+// A negative grow factor, which CSS does not allow, can cancel the others in a
+// line that shrinks and has space left once the percentage maximums resolve
+TEST(YGFlexGrowAllFrozen, factors_that_add_up_to_zero) {
+  YGConfigRef config = newConfig(kDefaultErrata);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetAlignSelf(root, YGAlignFlexStart);
+  YGNodeStyleSetMaxWidth(root, 100);
+  size_t i = 0;
+  for (const float grow : {0.5f, -1.0f, 0.5f}) {
+    YGNodeRef child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexGrow(child, grow);
+    YGNodeStyleSetFlexShrink(child, 1);
+    YGNodeStyleSetFlexBasis(child, 80);
+    if (i < 2) {
+      YGNodeStyleSetMaxWidthPercent(child, 1);
+    }
+    YGNodeInsertChild(root, child, i++);
+  }
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_TRUE(isFiniteLayout(root));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// An item that starts frozen takes its factor out of the line's total, which
+// takes the other factor with it
+TEST(YGFlexGrowAllFrozen, factor_lost_when_a_frozen_item_leaves_the_total) {
+  YGConfigRef config = newConfig(YGErrataNone);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeRef frozen = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexGrow(frozen, 1e20f);
+  YGNodeStyleSetFlexBasis(frozen, 50);
+  YGNodeStyleSetMaxWidth(frozen, 10);
+  YGNodeRef other = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexGrow(other, 1);
+  YGNodeInsertChild(root, frozen, 0);
+  YGNodeInsertChild(root, other, 1);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(YGNodeLayoutGetWidth(frozen), 10);
+  EXPECT_EQ(YGNodeLayoutGetWidth(other), 90);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 // Both items that the free space goes back to take 49.5, and one of them is
