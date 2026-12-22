@@ -586,6 +586,22 @@ TEST_P(YogaTest_HadOverflowHistory, grid_lanes_reports_items) {
   EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root));
 }
 
+// A clean item answered from the cache is not visited, and keeps the flag of
+// the layout it holds for its dirty parent to read
+TEST_P(YogaTest_HadOverflowHistory, clean_item_answered_from_the_cache) {
+  const auto made = boxes(80);
+  const auto sibling = node(made.root);
+  YGNodeStyleSetHeight(sibling, 10);
+  layout(made.root);
+  YGNodeSetHasNewLayout(made.content, false);
+  YGNodeStyleSetHeight(sibling, 20);
+  layout(made.root);
+
+  ASSERT_FALSE(YGNodeGetHasNewLayout(made.content));
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box));
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root));
+}
+
 // An absolute child is not an item: its container does not overflow with it
 TEST_P(YogaTest_HadOverflowHistory, absolute_child_does_not_climb) {
   const auto made = boxes(80);
@@ -651,6 +667,21 @@ TEST_P(YogaTest_HadOverflowHistory, line_alignment_gives_the_last_flag) {
   EXPECT_FALSE(YGNodeLayoutGetHadOverflow(root));
   YGNodeFreeRecursive(root);
   YGConfigFree(web);
+}
+
+// The same in a baseline container, whose line is as tall as the sibling
+TEST_P(YogaTest_HadOverflowHistory, baseline_alignment_gives_the_last_flag) {
+  const auto root = node();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  const auto box = node(root);
+  YGNodeSetMeasureFunc(node(box), measure100x300);
+  const auto sibling = node(root);
+  YGNodeStyleSetAlignSelf(sibling, YGAlignBaseline);
+  YGNodeSetMeasureFunc(sibling, measure100x300);
+  YGNodeCalculateLayout(root, YGUndefined, 0, YGDirectionLTR);
+
+  EXPECT_FALSE(YGNodeLayoutGetHadOverflow(box));
+  EXPECT_FALSE(YGNodeLayoutGetHadOverflow(root));
 }
 
 // Line alignment places an item with an aspect ratio and an auto margin apart
