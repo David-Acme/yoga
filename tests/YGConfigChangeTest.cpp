@@ -505,6 +505,67 @@ TEST_F(ConfigChangeTrees, a_point_scale_set_to_0_reports_unrounded_values) {
   YGNodeFreeRecursive(root);
 }
 
+// A layout that starts below the root reads a change and keeps the new values
+// there, while the nodes above still cache results of the old configuration
+TEST_F(ConfigChangeTrees, a_change_read_by_a_layout_below_the_root_shows) {
+  auto tree = [this] {
+    const YGNodeRef root = node(above, 200);
+    const YGNodeRef parent = append(append(root, node(above)), node(above));
+    const YGNodeRef middle = append(parent, node(above));
+    const YGNodeRef leaf = append(middle, node(changed, 70));
+    YGNodeStyleSetMinHeight(leaf, 60);
+    YGNodeStyleSetMaxHeight(leaf, 40);
+    return root;
+  };
+  auto layOutMiddle = [](YGNodeRef root) {
+    layOut(YGNodeGetChild(YGNodeGetChild(YGNodeGetChild(root, 0), 0), 0));
+  };
+  const YGNodeRef live = tree();
+  layOut(live);
+  YGConfigSetErrata(
+      changed,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(changed) |
+          YGErrataMaxDimensionOverridesMinDimension));
+  layOutMiddle(live);
+  layOut(live);
+
+  const YGNodeRef fresh = tree();
+  layOut(fresh);
+  expectSameLayout(live, fresh);
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+}
+
+// A display: contents node has no layout of its own only below another node. As
+// the root of a layout, it is laid out, and reads its configuration
+TEST_F(ConfigChangeTrees, a_display_contents_root_shows_its_configuration) {
+  auto tree = [this] {
+    const YGNodeRef root = node(changed, 100, 40);
+    YGNodeStyleSetDisplay(root, YGDisplayContents);
+    YGNodeStyleSetPadding(root, YGEdgeAll, 10);
+    const YGNodeRef item = append(root, node(above));
+    YGNodeStyleSetPositionType(item, YGPositionTypeAbsolute);
+    YGNodeStyleSetWidthPercent(item, 50);
+    YGNodeStyleSetHeightPercent(item, 50);
+    return root;
+  };
+  const YGNodeRef live = tree();
+  layOut(live);
+  YGConfigSetErrata(
+      changed,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(changed) |
+          YGErrataAbsolutePercentAgainstInnerSize));
+  layOut(live);
+
+  const YGNodeRef fresh = tree();
+  layOut(fresh);
+  expectSameLayout(live, fresh);
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+}
+
 // How many nodes pixel rounding visits in the next layout of `root`
 int roundedNodes(YGNodeRef root) {
   using facebook::yoga::Event;
