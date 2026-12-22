@@ -416,6 +416,46 @@ TEST_F(ConfigChangeTrees, a_new_configuration_equal_to_the_changed_one) {
   YGNodeFreeRecursive(fresh);
 }
 
+// An equal configuration that no layout has read keeps the cache, and a later
+// change of it has to show
+TEST_F(ConfigChangeTrees, a_later_change_of_a_new_configuration) {
+  const YGConfigRef equal = YGConfigNew();
+  const YGNodeRef live = laidOut(build(changed));
+  replaceConfig(live, changed, equal);
+  change(equal, Setting::Errata);
+  layOut(live);
+  const YGNodeRef fresh = laidOut(build(freshChanged));
+  expectSameLayout(live, fresh);
+
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+  YGConfigFree(equal);
+}
+
+// The automatic minimum of the item reads the min-content size that an earlier
+// layout memoized in the box, before the layout visits the box
+TEST_F(ConfigChangeTrees, a_memoized_min_content_size_above_a_changed_one) {
+  YGConfigSetErrata(above, YGErrataNone);
+  YGConfigSetErrata(changed, YGErrataMaxDimensionOverridesMinDimension);
+  const YGNodeRef root = node(above, 100, 100);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  const YGNodeRef item = append(root, node(above));
+  YGNodeStyleSetFlexBasis(item, 80);
+  YGNodeStyleSetFlexShrink(item, 1);
+  const YGNodeRef leaf = append(append(item, node(above)), node(changed));
+  // With the erratum a width above the maximum stops at it, else at the minimum
+  YGNodeStyleSetWidth(leaf, 70);
+  YGNodeStyleSetMinWidth(leaf, 60);
+  YGNodeStyleSetMaxWidth(leaf, 40);
+  append(root, node(above, 100, 10));
+  layOut(root);
+  EXPECT_EQ(YGNodeLayoutGetWidth(item), 40);
+  YGConfigSetErrata(changed, YGErrataNone);
+  layOut(root);
+  EXPECT_EQ(YGNodeLayoutGetWidth(item), 60);
+  YGNodeFreeRecursive(root);
+}
+
 TEST_F(ConfigChangeTrees, a_change_to_a_configuration_no_node_uses) {
   const YGNodeRef root = laidOut(build(above));
   YGNodeSetHasNewLayout(root, false);
