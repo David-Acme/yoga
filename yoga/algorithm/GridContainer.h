@@ -26,4 +26,21 @@ inline bool isGridContainer(const yoga::Node* const node) {
            ExperimentalFeature::GridLanes));
 }
 
+// Whether the items of a grid container make one row: grid lanes with one row
+// and no columns, or a grid that fills columns and states at most one row
+inline bool isOneRowGrid(const yoga::Node* const node) {
+  const Style& style = node->style();
+  const size_t rows = style.gridTemplateRows().size();
+  if (style.gridTemplateRowsRepeat().type != GridAutoRepeat::None ||
+      style.gridTemplateAreas().rowCount > 1) {
+    return false;
+  }
+  if (style.display() == Display::GridLanes) {
+    return rows == 1 && style.gridTemplateColumns().empty();
+  }
+  return rows <= 1 &&
+      (style.gridAutoFlow() == GridAutoFlow::Column ||
+       style.gridAutoFlow() == GridAutoFlow::ColumnDense);
+}
+
 } // namespace facebook::yoga
