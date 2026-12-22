@@ -33,6 +33,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A minimum size above the maximum size is the size, as in CSS. Before, the
+  result depended on the path the layout took. The
+  `MaxDimensionOverridesMinDimension` erratum, part of `Classic`, keeps the old
+  behaviour.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a

@@ -5,7 +5,8 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
+[erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -188,6 +189,28 @@ None of them adds an [erratum](reference/errata.md).
   goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
+
+### A minimum above the maximum
+
+- **Wrong:** bounding a size once gave the maximum, and bounding the result again
+  gave the minimum. A measured leaf of 200 with an automatic width, a minimum of
+  150 and a maximum of 100 got 100.
+- **Changed:** the minimum wins on every path
+  ([reference](reference/layout-algorithm.md#size-limits)). The new erratum
+  `MaxDimensionOverridesMinDimension`, bit 17, keeps the old behaviour.
+- **Commits:** `527bfcc5`, `ed74cb37`, `b02fc272`, `71963ff7`, tests
+  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327` and `0dc24662`, determinism
+  `109674ab`, oracle `da71d0f1`.
+- **Upstream:** none recorded.
+- **Effect:** only trees with a minimum above a maximum change. 318 of the 480
+  determinism trees are such trees, and Classic forced on all of them gives the
+  hash from before. Oracle, 10000 seeds: flex mismatch steps and seeds 14281 /
+  3513 to 14230 / 3499, grid 14887 / 3729 to 14799 / 3704, grid non-finite 15 /
+  5 to 10 / 4, extended mismatch 5208 / 1748 to 5207 / 1752. Some seeds that
+  passed now fail, on history bugs that a definite size reaches. 45 scenarios,
+  GCC, against `7a01af0d`: every one runs fewer instructions. The library text
+  grows by 1,560 bytes.
+- **Decision:** [draft](decisions/draft-minimum-wins-over-maximum.md).
 
 ## Tools
 

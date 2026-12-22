@@ -9,8 +9,9 @@ number, gets no bit.
 
 ## 1. Take a bit
 
-Bits 0 to 12 are used. Agree the next number with the auditor before you write
-code, because other open work may hold it. Never reuse a number.
+The [registry](../reference/errata.md) lists the bits that are used. Agree the
+next number with the auditor before you write code, because other open work may
+hold it. Never reuse a number.
 
 ## 2. Write the failing test
 

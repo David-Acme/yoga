@@ -6,10 +6,10 @@ every language. The policy for new bits is
 [decision 0003](../decisions/0003-errata-policy.md). To add one, follow the
 [guide](../guides/add-an-errata-bit.md).
 
-## Bits on `integrate`
+## Bits
 
-All come from upstream. "Default" means a new configuration has the bit on
-(`yoga/config/Config.h`).
+Bits 0 to 12 come from upstream, the others from the fork. "Default" means a new
+configuration has the bit on (`yoga/config/Config.h`).
 
 | Bit | Name                                           | Default | With the bit on                                                                                     |
 | --- | ---------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
@@ -26,6 +26,7 @@ All come from upstream. "Default" means a new configuration has the bit on
 | 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                      |
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                 |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                            |
+| 17  | `MaxDimensionOverridesMinDimension`            | no      | A [maximum below the minimum](layout-algorithm.md#size-limits) can still limit the size             |
 
 The exact wording of each bit is the comment in `enums.py`.
 
