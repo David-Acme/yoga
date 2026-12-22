@@ -10,7 +10,9 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/node/Node.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <random>
 
@@ -169,4 +171,101 @@ TEST(YogaTest, min_above_max_bounding_is_idempotent) {
     YGNodeFree(ref);
   }
   YGConfigFree(config);
+}
+
+static YGSize measureWrapping(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  float used = 200.0f;
+  if (widthMode == YGMeasureModeExactly) {
+    used = width;
+  } else if (widthMode == YGMeasureModeAtMost) {
+    used = std::min(width, used);
+  }
+  const float lines = std::ceil(200.0f / std::max(used, 1.0f));
+  return YGSize{
+      .width = used,
+      .height = heightMode == YGMeasureModeExactly ? height : 10.0f * lines};
+}
+
+enum class Limits { PercentAbovePoints, MaxContent };
+
+struct Tree {
+  YGNodeRef root;
+  YGNodeRef container;
+  YGNodeRef child;
+  YGNodeRef leaf;
+};
+
+static Tree makeTree(
+    Limits limits,
+    YGFlexDirection direction,
+    YGPositionType position) {
+  Tree tree{YGNodeNew(), YGNodeNew(), YGNodeNew(), YGNodeNew()};
+  YGNodeStyleSetWidth(tree.root, 600);
+  YGNodeStyleSetAlignItems(tree.root, YGAlignFlexStart);
+  YGNodeStyleSetFlexDirection(tree.container, direction);
+  YGNodeStyleSetPositionType(tree.child, position);
+  if (limits == Limits::PercentAbovePoints) {
+    YGNodeStyleSetMinWidthPercent(tree.child, 100);
+    YGNodeStyleSetMaxWidth(tree.child, 200);
+  } else {
+    YGNodeStyleSetWidthMaxContent(tree.child);
+    YGNodeStyleSetMinWidth(tree.child, 150);
+    YGNodeStyleSetMaxWidth(tree.child, 100);
+  }
+  YGNodeSetMeasureFunc(tree.leaf, measureWrapping);
+  YGNodeInsertChild(tree.child, tree.leaf, 0);
+  YGNodeInsertChild(tree.container, tree.child, 0);
+  YGNodeInsertChild(tree.root, tree.container, 0);
+  return tree;
+}
+
+static std::array<float, 4> box(YGNodeConstRef node) {
+  return {
+      YGNodeLayoutGetLeft(node),
+      YGNodeLayoutGetTop(node),
+      YGNodeLayoutGetWidth(node),
+      YGNodeLayoutGetHeight(node)};
+}
+
+// The percentage crosses the maximum in both directions as the container
+// changes, and every layout of the same tree gives what a new tree gives
+TEST(YogaTest, min_above_max_relayout_matches_a_fresh_tree) {
+  for (const auto limits : {Limits::PercentAbovePoints, Limits::MaxContent}) {
+    for (const auto direction : {YGFlexDirectionColumn, YGFlexDirectionRow}) {
+      for (const auto position :
+           {YGPositionTypeRelative, YGPositionTypeAbsolute}) {
+        const Tree live = makeTree(limits, direction, position);
+        for (const float width : {300.0f, 100.0f, 500.0f, 200.0f, 201.0f,
+                                  80.0f, 300.0f}) {
+          const Tree fresh = makeTree(limits, direction, position);
+          for (const Tree& tree : {live, fresh}) {
+            YGNodeStyleSetWidth(tree.container, width);
+            YGNodeCalculateLayout(
+                tree.root, YGUndefined, YGUndefined, YGDirectionLTR);
+          }
+          SCOPED_TRACE(
+              testing::Message()
+              << "limits " << static_cast<int>(limits) << " direction "
+              << direction << " position " << position << " width " << width);
+          const float result = YGNodeLayoutGetWidth(live.child);
+          if (limits == Limits::MaxContent) {
+            EXPECT_FLOAT_EQ(150, result);
+          } else {
+            EXPECT_GE(result, width);
+            EXPECT_LE(result, std::max(width, 200.0f));
+          }
+          EXPECT_EQ(box(fresh.container), box(live.container));
+          EXPECT_EQ(box(fresh.child), box(live.child));
+          EXPECT_EQ(box(fresh.leaf), box(live.leaf));
+          YGNodeFreeRecursive(fresh.root);
+        }
+        YGNodeFreeRecursive(live.root);
+      }
+    }
+  }
 }
