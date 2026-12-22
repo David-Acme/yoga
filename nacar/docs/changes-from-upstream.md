@@ -199,7 +199,8 @@ None of them adds an [erratum](reference/errata.md).
   copy of the replaced one
   ([when the cache holds](reference/measurement-cache.md#a-child-replaced-by-ygnodeswapchild)).
   `yoga/YGNode.{h,cpp}` and `yoga/node/Node.{h,cpp}`.
-- **Commits:** `f3d89b32`, test `05763c69`.
+- **Commits:** `f3d89b32`, `b8910907` and `151d42bf`, tests `05763c69`,
+  `23365604`, `11ab5591` and `51cc2333`.
 - **Upstream:** the code at `b38f9324` does both; no issue or pull request
   recorded.
 - **Effect:** EFFECT
@@ -227,6 +228,7 @@ These can conflict on an upstream merge.
 | Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                     |
 | Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                     |
 | `tests/`                                                            | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
-| new `tests/YGNodeSwapChildTest.cpp`                         | Children replaced by a swap                                        | `05763c69`                                     |
+| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                    | `7e4d421d`                                     |
+| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                        | `05763c69`, `23365604`, `11ab5591`, `51cc2333` |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)    |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |

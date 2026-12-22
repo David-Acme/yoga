@@ -32,21 +32,22 @@ the clone, with the flags of the benchmark, x86-64:
 
 TABLE
 
-- **A stamp that a layout gives a node when it cleans it (chosen).** A clone
-  takes the stamp of its original, so two clean nodes with one stamp are copies
-  of one laid out state. The check does not grow with the subtree.
+- **A stamp that a node is given when it is made or dirtied (chosen).**
+  `YGNodeClone` gives the copy of a clean node the same stamp, so two clean
+  nodes with one stamp are copies of one state. The check does not grow with the
+  subtree, and a layout writes nothing.
 - **Never mark the parent, as upstream.** Lost: wrong results.
 - **Always mark it when the child changes.** Lost: a cloned tree lays out every
   node with children again. Reopen if no caller clones whole trees.
 - **Compare the two subtrees: style, callbacks and results.** Lost: each level
   compares everything below it, so a clone costs the square of the depth, more
   than the layout it saves. Reopen if the stamp has to go.
-- **A 32-bit stamp.** Lost: it wraps within days in a busy process. 56 bits fit
-  in the same padding.
-- **A stamp given when a node is dirtied.** Lost: a clone of a dirty node would
-  share it, and both can change with no new one. `YGNodeClone` would have to
-  renew it, and a C++ copy would not. Reopen if the atomic add shows in a
-  benchmark.
+- **A stamp given when a layout cleans a node.** It needs nothing in
+  `YGNodeClone`. Lost: every layout pays, 10 instructions for each node laid
+  out, which put five benchmark scenarios above 0.1%. Reopen if a copy appears
+  that keeps the stamp of a dirty node and cannot renew it.
+- **A 32-bit stamp.** Lost: a busy process wraps it in days. 56 bits fit in the
+  same padding.
 
 ## Decision
 
@@ -63,8 +64,11 @@ lists the conditions.
 - A layout or a change of either node since the clone makes the swap mark the
   parent, also where the results would have been the same. That costs a layout,
   never a result.
-- `Node` keeps its size. Each node that a layout cleans takes one atomic add on a
-  counter that all threads share.
+- `Node` keeps its size. Each node made, dirtied or cloned while dirty takes one
+  atomic add on a counter that all threads share.
+- A C++ copy of a dirty node keeps its stamp. The swap refuses it while it is
+  dirty. Cleaned by the same layout as its source, to the same results, it would
+  be taken for it. React Native copies nodes this way and does not call the swap.
 - Below the new child, a context or function set on a laid out node without
   `YGNodeMarkDirty` goes unseen, as it does in place.
 - The Java object of a replaced child still returns its old owner. The binding
