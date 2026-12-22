@@ -3061,8 +3061,20 @@ bool calculateLayoutInternal(
     }
   }
 
+  // A measure pass leaves the edges of the last layout, which a layout answered
+  // from an ancestor's cache keeps. Its callbacks still read the edges of this
+  // pass. A baseline callback runs after the pass, even one answered from the
+  // cache, so a node that has one keeps the edges of the measure pass, and is
+  // visited again if they changed.
+  std::optional<LayoutResults::Edges> laidOutEdges;
+  if (!performLayout && node->style().hasOwnerDependentEdges() &&
+      (cachedResults == nullptr || node->hasBaselineFunc())) [[unlikely]] {
+    laidOutEdges = layout->edges();
+  }
+
   if (cachedResults != nullptr) {
-    if (performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
+    if (node->style().hasOwnerDependentEdges() &&
+        (performLayout || node->hasBaselineFunc())) [[unlikely]] {
       refreshLayoutEdges(node, ownerDirection, ownerWidth);
     }
     layout->setMeasuredDimension(
@@ -3077,15 +3089,6 @@ bool calculateLayoutInternal(
     // it
     float passWidth = availableWidth;
     auto passWidthMode = widthSizingMode;
-    // A measure pass leaves the edges of the last layout, which a layout
-    // answered from an ancestor's cache keeps. Its callbacks still read the
-    // edges of this pass. A baseline callback runs after the visit, so a node
-    // that has one keeps the edges of the measure pass, and is visited again if
-    // they changed.
-    std::optional<LayoutResults::Edges> laidOutEdges;
-    if (!performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
-      laidOutEdges = layout->edges();
-    }
     while (const auto exactWidth = calculateLayoutImpl(
                node,
                passWidth,
@@ -3103,13 +3106,6 @@ bool calculateLayoutInternal(
                generationCount)) {
       passWidth = *exactWidth;
       passWidthMode = SizingMode::StretchFit;
-    }
-    if (laidOutEdges.has_value()) [[unlikely]] {
-      if (!node->hasBaselineFunc()) {
-        layout->setEdges(*laidOutEdges);
-      } else if (layout->edges() != *laidOutEdges) {
-        invalidateOwnerLayouts(node);
-      }
     }
     layout->lastOwnerDirection = ownerDirection;
     layout->configVersion = node->getConfig()->getVersion();
@@ -3144,6 +3140,14 @@ bool calculateLayoutInternal(
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
     newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
+  }
+
+  if (laidOutEdges.has_value()) [[unlikely]] {
+    if (!node->hasBaselineFunc()) {
+      layout->setEdges(*laidOutEdges);
+    } else if (layout->edges() != *laidOutEdges) {
+      invalidateOwnerLayouts(node);
+    }
   }
 
   if (performLayout) {

@@ -178,26 +178,22 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     // measurers naturally answer with longest-word width. A min-content
     // height is the height the content takes at the box's width (css-sizing-3
     // §2.1), so the leaf is measured at its width with no limit on its height.
-    const float width = wantRow
-        ? 0.0f
-        : contentWidthUnderOwner(
-              node, node->resolveDirection(ownerDirection), ownerWidth);
+    const Direction direction = node->resolveDirection(ownerDirection);
+    const float width =
+        wantRow ? 0.0f : contentWidthUnderOwner(node, direction, ownerWidth);
     const MeasureMode widthMode =
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
-    // This probe is not a visit, so its callback gets the probe's edges and the
-    // laid out ones are put back.
-    std::optional<LayoutResults::Edges> laidOutEdges;
-    if (node->style().hasOwnerDependentEdges()) {
-      laidOutEdges = layout.edges();
-      refreshLayoutEdges(node, ownerDirection, ownerWidth);
-    }
+    // This probe is not a visit. Its callback still gets the direction and the
+    // edges of this call, and the laid out edges are put back. A node whose
+    // direction changes is visited again, so that needs no restore.
+    const LayoutResults::Edges laidOutEdges = layout.edges();
+    node->setLayoutDirection(direction);
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
-    if (laidOutEdges.has_value()) {
-      layout.setEdges(*laidOutEdges);
-    }
+    layout.setEdges(laidOutEdges);
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;
     layout.setMinContentResolvesAgainstOwnerWidth(
