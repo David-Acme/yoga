@@ -77,13 +77,17 @@ const History kHistories[] = {
        tree.layout();
        YGNodeStyleSetDisplay(tree.container, tree.grid);
      }},
-    {"the item was absolute, right to left",
+    {"the item had the other position type, right to left",
      [](Tree& tree) {
        const YGDirection direction = tree.direction;
-       YGNodeStyleSetPositionType(tree.item, YGPositionTypeAbsolute);
+       const YGPositionType type = YGNodeStyleGetPositionType(tree.item);
+       YGNodeStyleSetPositionType(
+           tree.item,
+           type == YGPositionTypeAbsolute ? YGPositionTypeRelative
+                                          : YGPositionTypeAbsolute);
        tree.direction = YGDirectionRTL;
        tree.layout();
-       YGNodeStyleSetPositionType(tree.item, YGPositionTypeRelative);
+       YGNodeStyleSetPositionType(tree.item, type);
        tree.direction = direction;
      }},
     {"the item had display: contents",
@@ -113,26 +117,34 @@ const History kHistories[] = {
 // `bottom` of an earlier layout
 TEST(YogaTest, grid_item_edges_do_not_depend_on_earlier_layouts) {
   for (const YGDisplay grid : {YGDisplayGrid, YGDisplayGridLanes}) {
-    for (const YGDirection direction : {YGDirectionLTR, YGDirectionRTL}) {
-      for (const History& history : kHistories) {
-        SCOPED_TRACE(
-            testing::Message() << "display " << grid << " direction "
-                               << direction << ", " << history.name);
-        Tree live{grid};
-        Tree fresh{grid};
-        live.direction = fresh.direction = direction;
-        history.run(live);
-        live.layout();
-        fresh.layout();
-        EXPECT_EQ(
-            YGNodeLayoutGetLeft(live.item), YGNodeLayoutGetLeft(fresh.item));
-        EXPECT_EQ(
-            YGNodeLayoutGetTop(live.item), YGNodeLayoutGetTop(fresh.item));
-        EXPECT_EQ(
-            YGNodeLayoutGetRight(live.item), YGNodeLayoutGetRight(fresh.item));
-        EXPECT_EQ(
-            YGNodeLayoutGetBottom(live.item),
-            YGNodeLayoutGetBottom(fresh.item));
+    for (const YGPositionType type :
+         {YGPositionTypeRelative, YGPositionTypeAbsolute}) {
+      for (const YGDirection direction : {YGDirectionLTR, YGDirectionRTL}) {
+        for (const History& history : kHistories) {
+          SCOPED_TRACE(
+              testing::Message()
+              << "display " << grid << " position " << type << " direction "
+              << direction << ", " << history.name);
+          Tree live{grid};
+          Tree fresh{grid};
+          for (Tree* tree : {&live, &fresh}) {
+            tree->direction = direction;
+            YGNodeStyleSetPositionType(tree->item, type);
+          }
+          history.run(live);
+          live.layout();
+          fresh.layout();
+          EXPECT_EQ(
+              YGNodeLayoutGetLeft(live.item), YGNodeLayoutGetLeft(fresh.item));
+          EXPECT_EQ(
+              YGNodeLayoutGetTop(live.item), YGNodeLayoutGetTop(fresh.item));
+          EXPECT_EQ(
+              YGNodeLayoutGetRight(live.item),
+              YGNodeLayoutGetRight(fresh.item));
+          EXPECT_EQ(
+              YGNodeLayoutGetBottom(live.item),
+              YGNodeLayoutGetBottom(fresh.item));
+        }
       }
     }
   }
