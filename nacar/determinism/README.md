@@ -195,8 +195,10 @@ FMA:
 All four non-FMA builds give the same output on every line, per tree and in
 total, and `unlaid-nodes` and `nan-or-inf` are 0 in each.
 
-The total of 2026-12-17 was the one now recorded. The table's last row is a library built without that option, measured before the
-library set it (2026-12-17).
+This comparison is of 2026-12-17, when the recorded total was `c542720f...`.
+Later changes to the layout moved the record; each one says which trees in
+[changes from upstream](../docs/changes-from-upstream.md). The table's last row
+is a library built without that option, before the library set it.
 
 With contraction on and FMA enabled, 105 of 480 trees differ: 72 of the first
 240 and 33 of trees 240 to 479. Within trees 240 to 479, the share of trees

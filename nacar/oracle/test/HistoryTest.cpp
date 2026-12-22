@@ -720,3 +720,47 @@ TEST(HistoryOracle, DisplayNoneCloneLayoutLeavesSourceDirty) {
   YGNodeFreeRecursive(clone);
   YGConfigFree(config);
 }
+
+TEST(HistoryOracle, DisplayContentsMeasuredThenLaidOutLeavesNoDirtyNode) {
+  // A display: contents node whose absolute descendant is restyled. The
+  // parent is measured measure-only for its flex basis, which clears the
+  // contents node's dirty flag before the descendant is laid out.
+  const auto build = [](YGConfigRef config, float top, YGNodeRef* absolute) {
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetWidth(root, 200.0F);
+    YGNodeStyleSetHeight(root, 100.0F);
+    YGNodeRef parent = YGNodeNewWithConfig(config);
+    YGNodeStyleSetHeight(parent, 40.0F);
+    YGNodeRef contents = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(contents, YGDisplayContents);
+    *absolute = YGNodeNewWithConfig(config);
+    YGNodeStyleSetPositionType(*absolute, YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(*absolute, YGEdgeTop, top);
+    YGNodeStyleSetWidth(*absolute, 10.0F);
+    YGNodeStyleSetHeight(*absolute, 10.0F);
+    YGNodeInsertChild(root, parent, 0);
+    YGNodeInsertChild(parent, contents, 0);
+    YGNodeInsertChild(contents, *absolute, 0);
+    return root;
+  };
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef absolute = nullptr;
+  YGNodeRef root = build(config, 10.0F, &absolute);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetPosition(absolute, YGEdgeTop, 20.0F);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  expectNoDirtyNodes(root, "measured then laid out");
+
+  YGNodeRef freshAbsolute = nullptr;
+  YGNodeRef fresh = build(config, 20.0F, &freshAbsolute);
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  nacar::oracle::expectSameLayout(root, fresh, "root");
+  nacar::oracle::expectSameLayout(
+      YGNodeGetChild(root, 0), YGNodeGetChild(fresh, 0), "parent");
+  nacar::oracle::expectSameLayout(absolute, freshAbsolute, "absolute");
+  YGNodeFreeRecursive(fresh);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}

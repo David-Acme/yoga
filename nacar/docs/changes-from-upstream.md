@@ -5,7 +5,9 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Two of them add an [erratum](reference/errata.md): the
+[static position of a grid's absolute child](#static-position-of-a-grids-absolute-child)
+and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
 
 ### Dirty flags under `display: none`
 
@@ -222,7 +224,7 @@ None of them adds an [erratum](reference/errata.md).
   ([build](reference/build.md#floating-point-contraction)).
 - **Upstream:** none recorded.
 - **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
-  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  goes from `0ab51582...` to `c542720f...`. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
 
@@ -277,6 +279,42 @@ None of them adds an [erratum](reference/errata.md).
   26, the definiteness of percentages 16, and no longer reading a stored basis
   the other 59. COSTLINE
 - **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
+
+### Static position of a grid's absolute child
+
+- **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
+  a static grid placed it in its padding box, and it kept edges from an earlier
+  right-to-left or flex layout, or from an earlier pass of the same one.
+- **Changed:** css-grid-1 §9.2, as browsers do
+  ([decision](decisions/0021-grid-absolute-static-position.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum keeps the old position of a new
+  tree.
+- **Commits:** `6a47a4ee`, `ee733d27`, merge of absolute-static-offset.
+- **Upstream:** not sent.
+- **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
+  tree 323 changes, through
+  [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
+  Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
+  3012, and no seed that passed now fails. Flex and extended do not change.
+
+### Reuse of nearby sizes
+
+- **Wrong:** a node with a measure function reused a cached result for available
+  sizes that round to the same pixel, or for owner sizes less than 0.0001 apart,
+  so a live tree differed from a fresh one.
+- **Changed:** those sizes must be the same. The erratum
+  `CacheReusesNearbySizes` (bit 22, part of `Classic` and `All`) restores the
+  old comparisons ([measurement cache](reference/measurement-cache.md)).
+- **Commits:** merge of cache-gaps, squashed.
+- **Upstream:** the open issue
+  [react/yoga#2085](https://github.com/react/yoga/issues/2085) describes the
+  pixel rounding. The fix is not sent.
+- **Effect:** oracle, 10000 seeds: flex mismatch steps and seeds 12267 / 2952 to
+  12180 / 2929, grid 12091 / 3012 to 12023 / 2984, extended 4184 / 1280 to 4159 /
+  1266, and no seed that passed now fails. Trees with text run 1.7% to 11.6%
+  fewer instructions. Four trees of the determinism program change, 81, 254, 440
+  and 464, and none with `Classic` forced.
+- **Decision:** [0022](decisions/0022-cache-exact-sizes.md).
 
 ## Tools
 

@@ -78,7 +78,9 @@ YG_ENUM_DECL(
     YGErrataFlexAspectRatioUsesBorderBox = 1024,
     YGErrataFlexAspectRatioOverridesCrossSize = 2048,
     YGErrataFlexFactorSumBelowOneIgnored = 4096,
+    YGErrataCacheReusesNearbySizes = 4194304,
     YGErrataFlexBasisKeptBetweenPasses = 16777216,
+    YGErrataGridAbsoluteLegacyStaticPosition = 134217728,
     YGErrataAll = 2147483647,
     YGErrataClassic = 2147483646)
 YG_DEFINE_ENUM_FLAG_OPERATORS(YGErrata)
