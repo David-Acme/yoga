@@ -8,7 +8,8 @@
 #pragma once
 
 #include <cstdint>
-#include <forward_list>
+#include <iterator>
+#include <type_traits>
 #include <utility>
 
 #include <yoga/enums/Display.h>
@@ -56,6 +57,57 @@ class LayoutableChildren {
     }
 
    private:
+    // The parents of the display: contents subtrees being walked, innermost
+    // first. Not a std::forward_list: MSVC's debug STL allocates a proxy for
+    // every container it constructs, and every iterator holds one of these.
+    class Backtrack {
+     public:
+      using Entry = std::pair<const T*, size_t>;
+
+      Backtrack() = default;
+      // Delegates so that the destructor frees a partial copy if new throws
+      Backtrack(const Backtrack& other) : Backtrack() {
+        copyFrom(other);
+      }
+      Backtrack(Backtrack&& other) noexcept
+          : top_(std::exchange(other.top_, nullptr)) {}
+      Backtrack& operator=(const Backtrack& other) {
+        return *this = Backtrack{other};
+      }
+      Backtrack& operator=(Backtrack&& other) noexcept {
+        clear();
+        top_ = std::exchange(other.top_, nullptr);
+        return *this;
+      }
+      ~Backtrack() {
+        clear();
+      }
+
+      bool empty() const {
+        return top_ == nullptr;
+      }
+      const Entry& front() const {
+        return top_->entry;
+      }
+      void push_front(const Entry& entry) {
+        top_ = new Link{top_, entry};
+      }
+      void pop_front() {
+        delete std::exchange(top_, top_->next);
+      }
+
+     private:
+      struct Link {
+        Link* next;
+        Entry entry;
+      };
+
+      void clear() noexcept;
+      void copyFrom(const Backtrack& other);
+
+      Link* top_{nullptr};
+    };
+
     void next() {
       if (childIndex_ + 1 >= node_->getChildCount()) {
         // if the current node has no more children, try to backtrack and
@@ -112,7 +164,7 @@ class LayoutableChildren {
 
     const T* node_{nullptr};
     size_t childIndex_{0};
-    std::forward_list<std::pair<const T*, size_t>> backtrack_;
+    Backtrack backtrack_;
 
     friend LayoutableChildren;
   };
@@ -144,5 +196,24 @@ class LayoutableChildren {
  private:
   const T* node_;
 };
+
+// Out of class so that, like the members of a standard container, they are not
+// implicitly inline: they only do work inside a display: contents subtree.
+template <typename T>
+void LayoutableChildren<T>::Iterator::Backtrack::clear() noexcept {
+  while (top_ != nullptr) {
+    pop_front();
+  }
+}
+
+template <typename T>
+void LayoutableChildren<T>::Iterator::Backtrack::copyFrom(
+    const Backtrack& other) {
+  Link** tail = &top_;
+  for (const Link* link = other.top_; link != nullptr; link = link->next) {
+    *tail = new Link{nullptr, link->entry};
+    tail = &(*tail)->next;
+  }
+}
 
 } // namespace facebook::yoga
