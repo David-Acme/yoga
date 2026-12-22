@@ -774,22 +774,35 @@ TEST(YogaTest, depth_of_a_clone_with_shared_children) {
   }
 }
 
-// The depth layout takes the children of every node with a record, also under
-// display: none, where a 2D layout answered from its cache leaves them shared
-TEST(YogaTest, depth_of_a_clone_takes_hidden_children) {
+// Nothing is written under display: none, so shared children stay shared
+// there. Shown again, they are taken before they are written
+TEST(YogaTest, depth_of_a_clone_that_shows_a_hidden_subtree_again) {
   Tree tree;
   YGNodeRef hidden = Tree::add(tree.root);
   YGNodeStyleSetDisplay(hidden, YGDisplayNone);
-  YGNodeStyleSetDepth(Tree::add(hidden), 10);
+  YGNodeRef leaf = Tree::add(hidden);
+  YGNodeStyleSetDepth(leaf, 10);
+  YGNodeRef flat = Tree::add(hidden);
   tree.layout();
   tree.layout();
 
   YGNodeRef clone = YGNodeClone(tree.root);
   YGNodeCalculateLayout3D(clone, 200, 100, YGUndefined, YGDirectionLTR);
-  YGNodeRef copy = YGNodeGetChild(clone, 0);
-  EXPECT_NE(copy, hidden);
-  EXPECT_EQ(YGNodeGetParent(YGNodeGetChild(copy, 0)), copy);
-  EXPECT_DEPTH(YGNodeGetChild(copy, 0), 0, 0);
+  YGNodeRef shown = YGNodeGetChild(clone, 0);
+  ASSERT_NE(shown, hidden);
+  YGNodeStyleSetDisplay(shown, YGDisplayFlex);
+  YGNodeStyleSetDepthAlignItems(shown, YGDepthAlignFront);
+  YGNodeCalculateLayout3D(clone, 200, 100, YGUndefined, YGDirectionLTR);
+
+  EXPECT_DEPTH(YGNodeGetChild(shown, 0), 10, 0);
+  EXPECT_DEPTH(YGNodeGetChild(shown, 1), 0, 10);
+  for (size_t i = 0; i < 2; i++) {
+    EXPECT_EQ(YGNodeGetParent(YGNodeGetChild(shown, i)), shown);
+  }
+  for (const auto original : {leaf, flat}) {
+    EXPECT_EQ(YGNodeGetParent(original), hidden);
+    EXPECT_DEPTH(original, 0, 0);
+  }
   YGNodeFreeRecursive(clone);
 }
 

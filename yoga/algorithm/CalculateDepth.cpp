@@ -95,17 +95,6 @@ void cloneDepthChildren(Node* node) {
   }
 }
 
-// Under display: none every result is 0 already, but the children of a node
-// with a record are still this tree's after a 3D layout
-void cloneHiddenChildren(Node* node) {
-  node->cloneChildrenIfNeeded();
-  for (Node* child : node->getChildren()) {
-    if (child->getDepth() != nullptr) {
-      cloneHiddenChildren(child);
-    }
-  }
-}
-
 // From the leaves up: the depth of the contents of each node, and the depth it
 // gives its parent's, where no percentage has anything to resolve against
 float sizeFromContent(Node* node) {
@@ -211,13 +200,11 @@ Placement place(
 void placeChildren(Node* node, bool definite, Containing containing) {
   const DepthLayout& parent = node->getDepth()->layout;
   for (Node* child : node->getLayoutChildren()) {
-    NodeDepth* const record = child->getDepth();
+    // Nothing under it is written: the 2D layout zeroed it
     if (child->style().display() == Display::None) {
-      if (record != nullptr) {
-        cloneHiddenChildren(child);
-      }
       continue;
     }
+    NodeDepth* const record = child->getDepth();
     const PositionType positionType = child->style().positionType();
     if (record == nullptr) {
       child->getLayout().setDepthSource(
