@@ -190,6 +190,15 @@ binding, keeps its cache. Below the new child, a changed context or function mus
 be followed by `YGNodeMarkDirty`, as after changing it in place. Why this
 condition: [decision record](../decisions/0018-swap-child-and-the-cache.md).
 
+## The list set by `YGNodeSetChildren`
+
+The parent is marked dirty unless the new list has as many children as the old
+one and each child lays out as the one at its index, with the conditions above.
+So setting the same clean list again, or a clone of each child, keeps the cache.
+A child of the list that this node owns stays as it is. A child that only this
+node owned and that is not in the list is taken out as by `YGNodeRemoveChild`.
+Why: [decision record](../decisions/draft-set-children.md).
+
 ## Other values kept between layouts
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
