@@ -143,6 +143,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "pixel-grid-rounding-feeds-layout";
     case YGErrataCacheReusesNearbySizes:
       return "cache-reuses-nearby-sizes";
+    case YGErrataFlexBasisKeptBetweenPasses:
+      return "flex-basis-kept-between-passes";
     case YGErrataGridAbsoluteLegacyStaticPosition:
       return "grid-absolute-legacy-static-position";
     case YGErrataGridIgnoresOrder:

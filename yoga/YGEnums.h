@@ -80,6 +80,7 @@ YG_ENUM_DECL(
     YGErrataFlexFactorSumBelowOneIgnored = 4096,
     YGErrataPixelGridRoundingFeedsLayout = 65536,
     YGErrataCacheReusesNearbySizes = 4194304,
+    YGErrataFlexBasisKeptBetweenPasses = 16777216,
     YGErrataGridAbsoluteLegacyStaticPosition = 134217728,
     YGErrataGridIgnoresOrder = 536870912,
     YGErrataAll = 2147483647,

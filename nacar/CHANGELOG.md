@@ -23,6 +23,10 @@ upstream `b38f9324`.
 
 ### Changed
 
+- A [flex basis](docs/reference/percentage-flex-basis.md) comes from the size the
+  container is laid out for. In a column sized to fit its content, a percentage
+  basis and `flex: <number>` take the item's content, not its `height`, as
+  browsers do. The erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
@@ -41,6 +45,8 @@ upstream `b38f9324`.
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept
   what the call had written.
+- A relayout no longer reuses a flex basis from an earlier layout, so a resized
+  tree matches a fresh one.
 - Grid and grid lanes place their items by `order`, as browsers do. The
   `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which

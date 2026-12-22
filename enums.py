@@ -124,8 +124,8 @@ ENUMS = {
         # shrink its items to fit (CSS Sizing 3 §2.1). A row that is an item of
         # a row then has its max-content width as its flex base size.
         ("FitContentRowKeepsMaxContentWidth", 1 << 5),
-        # Resolve a child's percentage height, min-height, max-height or
-        # column flex basis against the height available to its owner even
+        # Resolve a child's percentage height, min-height or max-height
+        # against the height available to its owner even
         # when the owner's height is indefinite, where CSS has the percentage
         # behave as `auto` (CSS 2.1 §10.5, §10.7). The owner's config decides. Set by
         # default on new configs to preserve the previous geometry. Clear this
@@ -178,6 +178,14 @@ ENUMS = {
         # by default, where both must be the same. Set by Classic and All to
         # keep the legacy reuse.
         ("CacheReusesNearbySizes", 1 << 22),
+        # Keep the flex basis a pass stored for an item and read it in later
+        # passes and layouts, so that a layout depends on the ones before it.
+        # A percentage basis of a column then resolves against an indefinite
+        # height, and `flex: <number>` stands for a basis of 0px, where CSS has
+        # the item's content and 0% (css-flexbox-1 §7.1.1, §9.8). The config of
+        # the container decides. Clear this bit for a basis that comes from the
+        # request its container is laid out for.
+        ("FlexBasisKeptBetweenPasses", 1 << 24),
         # Keep Yoga's legacy position of an absolutely positioned child of a
         # grid container: it follows flex-direction and flex-wrap, which do not
         # apply to a grid (css-flexbox-1 §5.1, §5.2), so a reverse direction

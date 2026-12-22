@@ -9,8 +9,9 @@ number, gets no bit.
 
 ## 1. Take a bit
 
-Bits 0 to 12, 16, 22, 27 and 29 are used. Agree the next number with the auditor before you write
-code, because other open work may hold it. Never reuse a number.
+Bits 0 to 12, 16, 22, 24, 27 and 29 are used. Agree the next number with the
+auditor before you write code, because other open work may hold it. Never reuse a
+number.
 
 ## 2. Write the failing test
 
@@ -61,7 +62,8 @@ fixture, use `data-errata="MyOldBehavior"`.
 
 - The extended oracle pass draws bits 0 to 22, 27 and 29
   (`CONFIG_ERRATA_MASK` in `nacar/oracle/src/Model.h`). Another bit needs a
-  wider mask.
+  wider mask, unless the behaviour it restores depends on earlier layouts, as
+  that of bit 24 does: a live tree then differs from a fresh one by design.
 - Run the [oracle](../../oracle/README.md). Counts must not rise.
 - Run the [determinism program](../../determinism/README.md). A spec fix may
   change its hash. Name every tree that changes and say why.

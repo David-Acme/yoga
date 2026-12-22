@@ -5,11 +5,11 @@ means that only care prevents it.
 
 ## Layout
 
-| Mistake                                                                            | What prevents it now                                                                          | Source                                                                                                                    |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| A zeroed hidden subtree was skipped although a node in it was dirty                | The oracle counts layouts that leave a dirty node, and requires 0 in the flex and grid passes | `5d9aa7db`, `d8db357a`                                                                                                    |
-| A flex basis kept from an earlier layout is reused at another size. **Still open** | Nothing fixes it yet. A disabled test holds the case, and the ratchets stop it from spreading | [root causes](spikes/2026-12-17-oracle-root-causes.md#rc-1-stale-length-flex-basis-survives-a-relayout-webflexbasis-gate) |
-| A smaller cache looked like a safe memory saving, and it changed results           | The oracle fingerprints                                                                       | [experiments](spikes/experiments.md#four-measurement-cache-entries)                                                       |
+| Mistake                                                                  | What prevents it now                                                                                                                  | Source                                                              |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| A zeroed hidden subtree was skipped although a node in it was dirty      | The oracle counts layouts that leave a dirty node, and requires 0 in the flex and grid passes                                         | `5d9aa7db`, `d8db357a`                                              |
+| A flex basis kept from an earlier layout was reused at another size      | A basis comes from the request alone. Chains of boxes are laid out at every order of sizes and compared bit for bit with a fresh tree | [decision 0026](decisions/0026-flex-basis-from-the-request.md)      |
+| A smaller cache looked like a safe memory saving, and it changed results | The oracle fingerprints                                                                                                               | [experiments](spikes/experiments.md#four-measurement-cache-entries) |
 
 ## Tests and gates
 
