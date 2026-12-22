@@ -20,9 +20,13 @@ float roundValueToPixelGrid(
     bool forceCeil,
     bool forceFloor);
 
-// Round the layout results of a root node, but not its subtree, to the pixel
-// grid. Adds the nodes it computes to roundedNodes, as below.
-void roundNodeToPixelGrid(yoga::Node* node, int& roundedNodes);
+// Round a root that was answered from its cache and given its position again,
+// which `moved` says changed. Adds the nodes it computes to roundedNodes, as
+// below.
+void roundCachedRootToPixelGrid(
+    yoga::Node* node,
+    bool moved,
+    int& roundedNodes);
 
 // Round the layout results of a root node, and of the nodes below it whose
 // public values can have changed since they were last rounded, to the pixel

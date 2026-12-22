@@ -269,10 +269,6 @@ void Node::setLayoutLastOwnerDirection(Direction direction) {
   layout_.lastOwnerDirection = direction;
 }
 
-void Node::setLayoutPosition(float position, PhysicalEdge edge) {
-  layout_.setPosition(edge, position);
-}
-
 void Node::setLayoutMeasuredDimension(
     float measuredDimension,
     Dimension dimension) {

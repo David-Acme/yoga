@@ -352,7 +352,9 @@ class YG_EXPORT Node : public ::YGNode {
   void setLayoutMargin(float margin, PhysicalEdge edge);
   void setLayoutBorder(float border, PhysicalEdge edge);
   void setLayoutPadding(float padding, PhysicalEdge edge);
-  void setLayoutPosition(float position, PhysicalEdge edge);
+  void setLayoutPosition(float position, PhysicalEdge edge) {
+    layout_.setPosition(edge, position);
+  }
   void setPosition(Direction direction, float ownerWidth, float ownerHeight);
 
   // Other methods

@@ -19,7 +19,10 @@ namespace facebook::yoga {
 namespace {
 
 // Rounds a coordinate in physical pixels to a whole one
-double
+#if __has_cpp_attribute(gnu::always_inline)
+[[gnu::always_inline]]
+#endif
+inline double
 roundPixel(double scaledValue, const bool forceCeil, const bool forceFloor) {
   // We want to calculate `fractional` such that `floor(scaledValue) =
   // scaledValue
@@ -80,6 +83,17 @@ double roundValueToPixelGridDouble(
   return (std::isnan(scaledValue) || std::isnan(pointScaleFactor))
       ? YGUndefined
       : scaledValue / pointScaleFactor;
+}
+
+// std::round, the same bits for every value, without the call into libm that
+// spills the pass's registers
+double roundHalfAway(const double value) {
+  return std::trunc(value + std::copysign(0.49999999999999994, value));
+}
+
+// Which NaN arithmetic gives depends on the processor, so only one is written
+float canonical(const float value) {
+  return std::isnan(value) ? YGUndefined : value;
 }
 
 bool isSameValue(const float a, const float b) {
@@ -171,8 +185,11 @@ Rounded roundChildren(
         child->setHasNewLayout(true);
       }
     }
-    const Rounded rounded =
-        roundLayoutResults<true, write, skip>(child, frame, pass);
+    // A node without children has no frame and nothing to skip: the pass for
+    // one node does it, without what the recursion needs
+    const Rounded rounded = child->getChildren().empty()
+        ? roundLayoutResults<false, write, skip>(child, frame, pass)
+        : roundLayoutResults<true, write, skip>(child, frame, pass);
     result.uniform &= rounded.uniform;
     if constexpr (!write) {
       if (rounded.differs) {
@@ -205,7 +222,10 @@ Rounded roundLayoutResults(
   const auto scale =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
   const bool sameScale = scale == parent.scale;
-  const double factor = scale == 0 ? 1 : scale;
+  double factor = scale;
+  if (scale == 0) [[unlikely]] {
+    factor = 1;
+  }
 
   const double nodeLeft = layout.unroundedPosition(PhysicalEdge::Left);
   const double nodeTop = layout.unroundedPosition(PhysicalEdge::Top);
@@ -264,14 +284,14 @@ Rounded roundLayoutResults(
       // float nearest to one: its float error can exceed the tolerance once
       // scaled (128.03 at a scale of 100).
       const double scaledNodeWidth = nodeWidth * scale;
-      const double wholeNodeWidth = round(scaledNodeWidth);
+      const double wholeNodeWidth = roundHalfAway(scaledNodeWidth);
       const bool hasFractionalWidth =
           !yoga::inexactEquals(wholeNodeWidth, scaledNodeWidth) &&
           static_cast<float>(wholeNodeWidth / scale) !=
               static_cast<float>(nodeWidth);
 
       const double scaledNodeHeight = nodeHeight * scale;
-      const double wholeNodeHeight = round(scaledNodeHeight);
+      const double wholeNodeHeight = roundHalfAway(scaledNodeHeight);
       const bool hasFractionalHeight =
           !yoga::inexactEquals(wholeNodeHeight, scaledNodeHeight) &&
           static_cast<float>(wholeNodeHeight / scale) !=
@@ -310,6 +330,14 @@ Rounded roundLayoutResults(
       height = static_cast<float>((bottom - edgeTop) / scale);
     }
 
+    // One test for the four: a sum with a NaN in it is a NaN
+    if (std::isnan(left + top + width + height)) [[unlikely]] {
+      left = canonical(left);
+      top = canonical(top);
+      width = canonical(width);
+      height = canonical(height);
+    }
+
     if constexpr (write) {
       layout.setRoundedPosition(left, PhysicalEdge::Left);
       layout.setRoundedPosition(top, PhysicalEdge::Top);
@@ -325,11 +353,8 @@ Rounded roundLayoutResults(
   }
 
   if constexpr (!withSubtree) {
-    return {false, true};
+    return {false, sameScale};
   } else {
-    if (node->getChildren().empty()) {
-      return {false, sameScale};
-    }
 
     PixelFrame frame{scale, 0, 0, x, y, edgeLeft, edgeTop};
     if (scale != 0) {
@@ -484,6 +509,13 @@ void roundLayoutResultsLegacy(
   }
 }
 
+void roundRootOnly(yoga::Node* const node, int& roundedNodes) {
+  // A root that was just given its position and size again: the two passes
+  // round it alike, so no erratum applies.
+  RoundingPass pass{roundingEpoch(), roundedNodes};
+  roundLayoutResults<false, true, false>(node, rootFrame(node), pass);
+}
+
 } // namespace
 
 float roundValueToPixelGrid(
@@ -493,13 +525,6 @@ float roundValueToPixelGrid(
     const bool forceFloor) {
   return static_cast<float>(roundValueToPixelGridDouble(
       value, pointScaleFactor, forceCeil, forceFloor));
-}
-
-void roundNodeToPixelGrid(yoga::Node* const node, int& roundedNodes) {
-  // A root that was just given its position and size again: the two passes
-  // round it alike, so no erratum applies.
-  RoundingPass pass{roundingEpoch(), roundedNodes};
-  roundLayoutResults<false, true, false>(node, rootFrame(node), pass);
 }
 
 void roundLayoutResultsToPixelGrid(yoga::Node* const node, int& roundedNodes) {
@@ -513,6 +538,20 @@ void roundLayoutResultsToPixelGrid(yoga::Node* const node, int& roundedNodes) {
   roundLayoutResults<true, true, true>(node, rootFrame(node), pass);
   if (pass.wroteShared) {
     invalidateRounding();
+  }
+}
+
+void roundCachedRootToPixelGrid(
+    yoga::Node* const node,
+    const bool moved,
+    int& roundedNodes) {
+  // Nothing was laid out. The legacy pass rounds only what it laid out. For the
+  // other, an unmoved root with a current stamp has nothing below to write
+  if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout) ||
+      (!moved && node->getLayout().roundingEpoch() == roundingEpoch())) {
+    roundRootOnly(node, roundedNodes);
+  } else {
+    roundLayoutResultsToPixelGrid(node, roundedNodes);
   }
 }
 

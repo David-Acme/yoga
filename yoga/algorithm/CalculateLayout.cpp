@@ -3141,6 +3141,8 @@ bool calculateLayoutInternal(
     if (performLayout) {
       // Use the single layout cache entry.
       newCacheEntry = &layout->cachedLayout;
+      // Laying out a node writes its children, which rounding must see
+      layout->markRoundingStale();
     } else {
       // Allocate a new measurement cache entry.
       newCacheEntry =
@@ -3170,10 +3172,6 @@ bool calculateLayoutInternal(
 
     node->setHasNewLayout(true);
     node->setDirty(false);
-    // Laying out a node writes its children, which rounding must see
-    if (cachedResults == nullptr) {
-      layout->markRoundingStale();
-    }
   }
 
   layout->generationCount = generationCount;
@@ -3400,13 +3398,18 @@ void calculateLayout(
   } else if (node->getOwner() == nullptr) {
     // A node with an owner that was answered from its cache keeps the position
     // its owner's layout gave it.
+    const float previousLeft =
+        node->getLayout().unroundedPosition(PhysicalEdge::Left);
+    const float previousTop =
+        node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    // The earlier pass rounds only what it laid out
-    if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
-      roundNodeToPixelGrid(node, markerData.roundedNodes);
-    } else {
-      roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
-    }
+    roundCachedRootToPixelGrid(
+        node,
+        previousLeft !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
+            previousTop !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Top),
+        markerData.roundedNodes);
   }
 
   Event::publish<Event::LayoutPassEnd>(node, {&markerData});
