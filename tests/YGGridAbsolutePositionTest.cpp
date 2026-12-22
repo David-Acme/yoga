@@ -167,7 +167,7 @@ TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
   }
 }
 
-// css-grid-1 §9.4 places a child without insets as the only item of an area
+// css-grid-1 §9.2 places a child without insets as the only item of an area
 // with the content edges of the grid, or its padding edges when the grid is the
 // containing block. Bit 1, of the padding edge of flex containers, has no say
 TEST(YogaTest, grid_absolute_child_static_position_edges) {

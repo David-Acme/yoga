@@ -34,7 +34,7 @@ static bool followsFlexFlow(const yoga::Node* const parent) {
 
 // Whether a child without insets is placed inside the padding of its parent. A
 // grid places it in its content box, or in its padding box when the grid is the
-// containing block (css-grid-1 §9.4)
+// containing block (css-grid-1 §9.2)
 static bool isPlacedInsidePadding(
     const yoga::Node* const containingNode,
     const yoga::Node* const parent,

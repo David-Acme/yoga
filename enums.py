@@ -173,7 +173,7 @@ ENUMS = {
         # measures the child from the far edge, over its insets, and
         # wrap-reverse swaps the ends of its alignment. Without insets the child
         # is placed in the padding box of a grid that is not its containing
-        # block, where css-grid-1 §9.4 takes the content box.
+        # block, where css-grid-1 §9.2 takes the content box.
         ("GridAbsoluteLegacyStaticPosition", 1 << 27),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
