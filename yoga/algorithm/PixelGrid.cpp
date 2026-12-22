@@ -247,7 +247,6 @@ bool roundLayoutResults(
 // The pass as it was before the fix: it reads the layout the previous pass
 // rounded, so a cached subtree keeps the pixel relation of its old position.
 // Kept for configs that set Errata::PixelGridRoundingFeedsLayout.
-template <bool withSubtree>
 void roundLayoutResultsLegacy(
     yoga::Node* const node,
     const double absoluteLeft,
@@ -322,13 +321,11 @@ void roundLayoutResultsLegacy(
                       absoluteNodeTop, pointScaleFactor, false, textRounding)));
   }
 
-  if constexpr (withSubtree) {
-    for (yoga::Node* child : node->getChildren()) {
-      if (child->getOwner() != node) {
-        continue;
-      }
-      roundLayoutResultsLegacy<true>(child, absoluteNodeLeft, absoluteNodeTop);
+  for (yoga::Node* child : node->getChildren()) {
+    if (child->getOwner() != node) {
+      continue;
     }
+    roundLayoutResultsLegacy(child, absoluteNodeLeft, absoluteNodeTop);
   }
 }
 
@@ -344,10 +341,8 @@ float roundValueToPixelGrid(
 }
 
 void roundNodeToPixelGrid(yoga::Node* const node) {
-  if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
-    roundLayoutResultsLegacy<false>(node, 0.0, 0.0);
-    return;
-  }
+  // A root that was just given its position and size again: the two passes
+  // round it alike, so no erratum applies.
   roundLayoutResults<false, true>(node, 0.0, 0.0, 0.0, 0.0);
 }
 
@@ -356,22 +351,12 @@ void roundLayoutResultsToPixelGrid(
     const double absoluteLeft,
     const double absoluteTop) {
   if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
-    roundLayoutResultsLegacy<true>(node, absoluteLeft, absoluteTop);
+    roundLayoutResultsLegacy(node, absoluteLeft, absoluteTop);
     return;
   }
-  const auto pointScaleFactor =
-      static_cast<double>(node->getConfig()->getPointScaleFactor());
-  // An unscaled root has no pixel grid, so its edges stay unrounded.
-  const double roundedAbsoluteLeft = pointScaleFactor == 0.0
-      ? absoluteLeft
-      : roundValueToPixelGridDouble(
-            absoluteLeft, pointScaleFactor, false, false);
-  const double roundedAbsoluteTop = pointScaleFactor == 0.0
-      ? absoluteTop
-      : roundValueToPixelGridDouble(
-            absoluteTop, pointScaleFactor, false, false);
+  // The origin the root is placed in is its own public edge. Layout passes 0.
   roundLayoutResults<true, true>(
-      node, absoluteLeft, absoluteTop, roundedAbsoluteLeft, roundedAbsoluteTop);
+      node, absoluteLeft, absoluteTop, absoluteLeft, absoluteTop);
 }
 
 } // namespace facebook::yoga
