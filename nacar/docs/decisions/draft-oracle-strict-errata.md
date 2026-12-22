@@ -11,8 +11,8 @@ errata keep, on purpose, a layout that depends on earlier ones:
 `FlexBasisKeptBetweenPasses`. Most of the failing seeds came from the first two,
 so a new defect of a few seeds looked like noise
 ([study](../spikes/2026-12-22-remaining-seeds.md#how-the-extended-pass-should-report)).
-The mask of the drawn errata was a hand-written number that missed the bits of
-later fixes.
+The mask of the drawn errata was a number written by hand, to be widened for
+each new flag. It missed `FlexBasisKeptBetweenPasses`.
 
 The grid pass drew no grid lanes, so no history check ran
 `GridLanesLayout.cpp`.

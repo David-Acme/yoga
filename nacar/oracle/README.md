@@ -91,8 +91,8 @@ by looking for `yoga/YGNodeDepth.h`.
 fingerprint with their baseline file: `nacar/oracle/flex-baseline.txt`,
 `nacar/oracle/grid-baseline.txt` and `nacar/oracle/grid-lanes-baseline.txt`.
 The counts are mismatch steps, mismatch seeds, non-finite steps, non-finite
-seeds, and the fingerprint over every compared bit. The seed count and the steps come from the baseline, so the counts only mean
-something at the recorded values.
+seeds, and the fingerprint over every compared bit. The seed count and the steps
+come from the baseline, so the counts only mean something at the recorded values.
 
 Any difference fails the test, higher or lower. The message names the count,
 its baseline value and the measured value, and it states that a fix must lower
