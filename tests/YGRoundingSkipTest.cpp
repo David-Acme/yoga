@@ -809,8 +809,9 @@ class History {
   History(const History&) = delete;
   History& operator=(const History&) = delete;
   ~History() {
+    // The copies that a layout of the clone made are its own
     if (clone_ != nullptr) {
-      YGNodeFree(clone_);
+      YGNodeFreeRecursive(clone_);
     }
     YGNodeFreeRecursive(nodes_[0]);
     for (YGConfigRef config : configs_) {
