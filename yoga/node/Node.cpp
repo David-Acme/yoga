@@ -27,6 +27,7 @@ Node::Node() : Node{&Config::getDefault()} {}
 Node::Node(const yoga::Config* config) : config_{config} {
   yoga::assertFatal(
       config != nullptr, "Attempting to construct Node with null config");
+  renewStamp();
 
   if (config->useWebDefaults()) {
     useWebDefaults();
@@ -213,12 +214,16 @@ void Node::setDirty(bool isDirty) {
   }
   isDirty_ = isDirty;
   if (isDirty) {
+    // Written here and not by layouts, which would pay for it on every node
+    renewStamp();
     if (const auto dirtiedFunc = getDirtiedFunc()) {
       dirtiedFunc(this);
     }
-  } else {
-    stamp_ = nextStamp.fetch_add(1, std::memory_order_relaxed) + 1;
   }
+}
+
+void Node::renewStamp() {
+  stamp_ = nextStamp.fetch_add(1, std::memory_order_relaxed);
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
@@ -481,12 +486,10 @@ void Node::cloneContentsChildrenIfNeeded() {
 }
 
 bool Node::laysOutAs(const Node& other) const {
-  if (this == &other) {
-    return true;
-  }
   // Every other change dirties the node or one above it. A layout since the copy
-  // may have left the subtree with other results, so it has to be the same one
-  if (isDirty_ || other.isDirty_ || stamp_ != other.stamp_ ||
+  // may have left the subtree with other results, so it has to be the same one.
+  // A C++ copy of a dirty node shares its stamp until one is cleaned
+  if (isDirty_ || stamp_ != other.stamp_ ||
       layout_.generationCount != other.layout_.generationCount ||
       nodeType_ != other.nodeType_ ||
       alwaysFormsContainingBlock_ != other.alwaysFormsContainingBlock_ ||

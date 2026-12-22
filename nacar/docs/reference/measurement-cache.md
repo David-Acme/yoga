@@ -55,8 +55,9 @@ The parent is marked dirty unless the new child lays out as the replaced one
 (`Node::laysOutAs`), which means all of this:
 
 - both are clean;
-- both carry the same stamp. A layout gives a node a new stamp when it cleans it,
-  and a clone takes the stamp of its original;
+- both carry the same stamp. A node gets one when it is made and a new one when
+  it is dirtied. `YGNodeClone` gives the copy of a clean node the same stamp, and
+  the copy of a dirty node a new one;
 - the same layout visited both last;
 - both have the same node type, context, measure, min-content measure and
   baseline functions and `alwaysFormsContainingBlock`, which can be set without
