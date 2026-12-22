@@ -484,6 +484,19 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   and results, so `YGNodeInsertChild` refuses it. Fresh layouts do not change.
   No erratum bit: none is left, and the old result was a destroyed tree.
 
+### Trees shared between threads
+
+- **Wrong:** which calls may run at once on trees that share nodes was not said,
+  and taking a shared node reset its depth record, a bit field, while another
+  thread could be copying the node. Upstream has no depth record.
+- **Changed:** the record moved from `LayoutResults` to an atomic byte of
+  `Node`, in padding it had, so the reset and the copy do not race. The sizes and
+  the plain memory copy of `LayoutResults` stay. The
+  [reference page](reference/threads.md) lists the calls. `yoga/node/Node.h`,
+  `yoga/node/NodeAtomic.h`.
+- **Effect:** none on layouts. `Node::setLayout` resets the record.
+- **Decision:** [the depth record's byte](decisions/draft-depth-record-byte.md).
+
 ## Tools
 
 `nacar/bench/` also measures
