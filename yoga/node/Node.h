@@ -352,6 +352,12 @@ class YG_EXPORT Node : public ::YGNode {
     }
   }
 
+  // setOwner without the depth records above it, so it never allocates. The
+  // caller sees to them
+  void storeOwner(Node* owner) noexcept {
+    owner_.store(owner);
+  }
+
   // Absent unless this node or one below it has had a depth style set.
   NodeDepth* getDepth() const {
     return rareData_.depth();
@@ -369,6 +375,8 @@ class YG_EXPORT Node : public ::YGNode {
 
   void setDirty(bool isDirty);
   void setChildren(const std::vector<Node*>& children);
+  // setChildren without the copy
+  void takeChildren(std::vector<Node*>&& children);
   void setLayoutLastOwnerDirection(Direction direction);
   void setLayoutComputedFlexBasis(FloatOptional computedFlexBasis) {
     layout_.computedFlexBasis = computedFlexBasis;
@@ -467,6 +475,7 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
+  void countContentsChildren();
   void uncountLeavingChild(const Node* child);
 
   // Used to allow resetting the node

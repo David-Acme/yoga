@@ -277,9 +277,17 @@ void Node::expireCloneStamps() {
 
 void Node::setChildren(const std::vector<Node*>& children) {
   children_ = children;
+  countContentsChildren();
+}
 
+void Node::takeChildren(std::vector<Node*>&& children) {
+  children_ = std::move(children);
+  countContentsChildren();
+}
+
+void Node::countContentsChildren() {
   contentsChildrenCount_ = 0;
-  for (const auto& child : children) {
+  for (const auto& child : children_) {
     if (child->style().display() == Display::Contents) {
       contentsChildrenCount_++;
     }
