@@ -488,7 +488,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   states one row and no more, and one column otherwise. A grid in a row is
   measured without the row's width, as a flex row is. `yoga/algorithm/MinContent.h`,
   `FlexBasis.h` and `GridContainer.h`.
-- **Commits:** `e2e12d9a` and `0933f926`, test `3613e5f0`.
+- **Commits:** `e2e12d9a` and `0933f926`, tests `3613e5f0` and `bb8f9666`.
 - **Effect:** the measurement changes only without the errata `StretchFlexBasis`
   and `FitContentRowKeepsMaxContentWidth`. The walk runs without
   `MinSizeUndefinedInsteadOfAuto` or `FitContentRowKeepsMaxContentWidth`, and
