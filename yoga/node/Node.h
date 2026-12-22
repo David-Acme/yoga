@@ -335,10 +335,7 @@ class YG_EXPORT Node : public ::YGNode {
     depthSource_.store(depthSource);
   }
 
-  void setLayout(const LayoutResults& layout) {
-    layout_ = layout;
-    depthSource_.store(DepthSource::None);
-  }
+  void setLayout(const LayoutResults& layout);
 
   void setLineIndex(size_t lineIndex) {
     lineIndex_ = lineIndex;
@@ -412,11 +409,13 @@ class YG_EXPORT Node : public ::YGNode {
     if (getOwner() == nullptr) {
       return 0.0;
     }
-    if (style_.flexGrow().isDefined()) {
-      return style_.flexGrow().unwrap();
+    const FloatOptional flexGrow = style_.flexGrow();
+    if (flexGrow.isDefined()) {
+      return flexGrow.unwrap();
     }
-    if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-      return style_.flex().unwrap();
+    const FloatOptional flex = style_.flex();
+    if (flex.isDefined() && flex.unwrap() > 0.0f) {
+      return flex.unwrap();
     }
     return Style::DefaultFlexGrow;
   }
@@ -425,15 +424,18 @@ class YG_EXPORT Node : public ::YGNode {
     if (getOwner() == nullptr) {
       return 0.0;
     }
-    if (style_.flexShrink().isDefined()) {
-      return style_.flexShrink().unwrap();
+    const FloatOptional flexShrink = style_.flexShrink();
+    if (flexShrink.isDefined()) {
+      return flexShrink.unwrap();
     }
-    if (!config_->useWebDefaults() && style_.flex().isDefined() &&
-        style_.flex().unwrap() < 0.0f) {
-      return -style_.flex().unwrap();
+    if (config_->useWebDefaults()) {
+      return Style::WebDefaultFlexShrink;
     }
-    return config_->useWebDefaults() ? Style::WebDefaultFlexShrink
-                                     : Style::DefaultFlexShrink;
+    const FloatOptional flex = style_.flex();
+    if (flex.isDefined() && flex.unwrap() < 0.0f) {
+      return -flex.unwrap();
+    }
+    return Style::DefaultFlexShrink;
   }
 
   bool isNodeFlexible() {

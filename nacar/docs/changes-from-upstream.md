@@ -43,6 +43,20 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   on nested trees (12,675 to 19,780 on `nested-2000 full`), while estimated
   cycles still fell. The library text grew by 6,966 bytes.
 
+### Flex factors read once
+
+- **Slow:** `Node::resolveFlexGrow` and `resolveFlexShrink` looked up a style
+  value to see if it was set and again to use it, up to three times.
+- **Changed:** each value is read once. The web default of `flex-shrink` is
+  returned before `flex` is read. `Node::setLayout` moved to `Node.cpp`: inlined
+  into the layout file, it changed what GCC inlined there. `yoga/node/Node.h` and
+  `Node.cpp`.
+- **Upstream:** none.
+- **Effect:** no layout change. Of 67 bench scenarios against `fbe4245b`, with
+  the [depth record](#trees-shared-between-threads) in the same library, 58 take
+  fewer instructions and none takes more: full layouts 0.14% (flat) to 1.9%
+  (lists) fewer.
+
 ### Flex-line items in an inline buffer
 
 - **Slow:** every flex line of every container allocated a list.
