@@ -30,6 +30,7 @@
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/LayoutEdges.h>
 #include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/MinContent.h>
@@ -2210,11 +2211,7 @@ std::optional<float> calculateLayoutImpl(
   const auto childCount = node->getLayoutChildCount();
   // A grid or grid lanes container without children still has the size of its
   // tracks
-  if (const Display display = node->style().display(); childCount == 0 &&
-      ((display != Display::Grid && display != Display::GridLanes) ||
-       (display == Display::GridLanes &&
-        !node->getConfig()->isExperimentalFeatureEnabled(
-            ExperimentalFeature::GridLanes)))) {
+  if (childCount == 0 && !isGridContainer(node)) {
     measureNodeWithoutChildren(
         node,
         direction,
@@ -2279,9 +2276,7 @@ std::optional<float> calculateLayoutImpl(
   // current node as they will not be traversed
   cleanupContentsNodesRecursively(node, performLayout);
 
-  if (node->style().display() == Display::GridLanes &&
-      node->getConfig()->isExperimentalFeatureEnabled(
-          ExperimentalFeature::GridLanes)) {
+  if (node->style().display() == Display::GridLanes && isGridContainer(node)) {
     calculateGridLanesLayoutInternal(
         node,
         availableWidth,
