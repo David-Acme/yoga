@@ -278,7 +278,21 @@ class YG_EXPORT Node : public ::YGNode {
 
   void setOwner(Node* owner) {
     owner_.store(owner);
+    if (owner != nullptr && getDepth() != nullptr) {
+      owner->ensureDepth();
+    }
   }
+
+  // Absent unless this node or one below it has had a depth style set.
+  NodeDepth* getDepth() const {
+    return rareData_.depth();
+  }
+
+  // The record of this node, allocating it and that of each ancestor.
+  NodeDepth& ensureDepth();
+
+  const DepthStyle& getDepthStyle() const;
+  void setDepthStyle(const DepthStyle& style);
 
   // TODO: rvalue override for setChildren
 

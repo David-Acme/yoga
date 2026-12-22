@@ -10,7 +10,8 @@ Usage:
   check.py flags <compile_commands.json> <repository root>
   check.py hash <nacar_determinism> <expected-sha256.txt>
 
-hash fails unless the program's total is the recorded one. flags fails unless
+hash fails unless the program prints the recorded hashes: the file holds that of
+the 2D layout and then that of the depth axis. flags fails unless
 every library source is compiled with contraction and fast math off, as the last
 such options of its command, and unless the builds that do not use
 yoga/CMakeLists.txt (javascript/ and Package.swift) pass them too.
@@ -41,6 +42,8 @@ RULES = (
     ("fast math", FAST_MATH, {"-fno-fast-math"} | MSVC_OFF),
 )
 OTHER_BUILDS = ("javascript/CMakeLists.txt", "Package.swift")
+# The program's lines, in the order expected-sha256.txt records them
+HASHES = ("total", "depth")
 
 
 def flag_problems(commands: Path, root: Path) -> List[str]:
@@ -71,18 +74,24 @@ def flag_problems(commands: Path, root: Path) -> List[str]:
 
 
 def hash_problems(program: str, expected_file: Path) -> List[str]:
-    expected = expected_file.read_text().strip()
+    expected = expected_file.read_text().split()
+    if len(expected) != len(HASHES):
+        return [f"{expected_file.name} records {len(expected)} hashes, not {len(HASHES)}"]
     result = subprocess.run([program], capture_output=True, text=True)
-    total = re.search(r"^total sha256 ([0-9a-f]{64})\r?$", result.stdout, re.M)
-    if result.returncode != 0 or total is None:
+    if result.returncode != 0:
         return [f"{program} failed: {result.stderr.strip()}"]
-    if total.group(1) != expected:
-        return [
-            f"the layout hash is {total.group(1)}, and {expected_file.name} "
-            f"records {expected}. See nacar/determinism/README.md before "
-            "changing that file."
-        ]
-    return []
+    problems = []
+    for name, recorded in zip(HASHES, expected):
+        found = re.search(rf"^{name} sha256 ([0-9a-f]{{64}})\r?$", result.stdout, re.M)
+        if found is None:
+            problems.append(f"{program} prints no {name} sha256")
+        elif found.group(1) != recorded:
+            problems.append(
+                f"the {name} hash is {found.group(1)}, and {expected_file.name} "
+                f"records {recorded}. See nacar/determinism/README.md before "
+                "changing that file."
+            )
+    return problems
 
 
 def main(argv: List[str]) -> int:

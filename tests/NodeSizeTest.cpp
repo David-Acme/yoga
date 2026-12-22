@@ -25,7 +25,7 @@ static_assert(
     sizeof(LayoutResults) == 396,
     "LayoutResults changed size. Was this intended?");
 static_assert(
-    sizeof(NodeRareData) == 32,
+    sizeof(NodeRareData) == 40,
     "NodeRareData changed size. Was this intended?");
 // The debug libstdc++ vector has a different layout
 #if !defined(_GLIBCXX_DEBUG)

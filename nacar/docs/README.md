@@ -27,6 +27,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)             |
 | Which style values are precomputed?   | [Style](reference/style.md)                         |
 | What does a node store?               | [Node storage](reference/node-storage.md)           |
+| How does depth lay out?               | [Depth](reference/depth.md)                         |
 | Which errata bits exist?              | [Errata registry](reference/errata.md)              |
 | How do I build, and with which flags? | [Build](reference/build.md)                         |
 | What does CI check?                   | [Continuous integration](reference/ci.md)           |
@@ -43,6 +44,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | The oracle reports a seed            | [Investigate a failing seed](guides/investigate-a-failing-seed.md)     |
 | Show what a change costs             | [Measure a performance change](guides/measure-a-performance-change.md) |
 | Take upstream's changes              | [Merge upstream](guides/merge-upstream.md)                             |
+| Give a tree a third axis             | [Lay out depth](guides/lay-out-depth.md)                               |
 
 ## Past: studies
 

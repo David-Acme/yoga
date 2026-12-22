@@ -49,6 +49,7 @@ struct Options {
   bool magnitudes = false;
   bool perSeed = false;
   bool extended = false;
+  bool depth = false;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
   bool hasReproSeed = false;
@@ -77,6 +78,8 @@ struct SeedSummary {
   std::uint32_t mismatchVisibleSteps = 0;
   std::uint32_t nonFiniteVisibleSteps = 0;
   std::uint32_t dirtySteps = 0;
+  std::uint32_t depthSteps = 0;
+  std::array<char, KEY_SIZE> depthMessage{};
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -100,7 +103,8 @@ nacar::oracle::RunOptions runOptions(const Options& options) {
   return {
       .checkModel = options.checkModel,
       .layoutEveryStep = !options.finalLayoutOnly,
-      .magnitudes = options.magnitudes};
+      .magnitudes = options.magnitudes,
+      .depth = options.depth};
 }
 
 nacar::oracle::Scenario scenarioOf(std::uint64_t seed, const Options& options) {
@@ -122,6 +126,8 @@ SeedSummary summarize(
   summary.mismatchSteps = static_cast<std::uint32_t>(report.mismatchSteps());
   summary.nonFiniteSteps = static_cast<std::uint32_t>(report.nonFiniteSteps());
   summary.dirtySteps = static_cast<std::uint32_t>(report.dirtySteps);
+  summary.depthSteps = static_cast<std::uint32_t>(report.depthSteps);
+  copyText(summary.depthMessage, report.depthDetail);
   for (const auto& failure : report.failures) {
     summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
     if (failure.mismatch && failure.visible) {
@@ -249,6 +255,8 @@ Options parse(int argc, char** argv) {
       options.steps = std::stoull(value());
     } else if (arg == "--grid") {
       options.grid = true;
+    } else if (arg == "--depth") {
+      options.depth = true;
     } else if (arg == "--no-isolate") {
       options.isolate = false;
     } else if (arg == "--check-model") {
@@ -296,6 +304,10 @@ int printDetail(const Options& options, std::uint64_t seed) {
       nacar::oracle::generate(seed, options.grid, options.steps);
   const auto report = nacar::oracle::runScenario(scenario, runOptions(options));
   std::cout << "seed " << seed << " steps " << report.stepsRun << "\n";
+  if (report.depthSteps != 0) {
+    std::cout << "depth_steps " << report.depthSteps << " first "
+              << report.depthDetail << "\n";
+  }
   for (const auto& failure : report.failures) {
     std::cout << "step " << failure.step << " " << failure.label;
     if (failure.mismatch) {
@@ -458,6 +470,8 @@ int runExtendedPass(const Options& options) {
   const auto started = std::chrono::steady_clock::now();
   std::uint64_t seedsRun = 0;
   std::uint64_t stepsRun = 0;
+  std::uint64_t depthSteps = 0;
+  std::uint64_t depthSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -496,6 +510,13 @@ int runExtendedPass(const Options& options) {
       addCluster(
           clusters[index], summary.kindKeys[index].data(), seed, false, 0.0);
     }
+    if (summary.depthSteps != 0) {
+      depthSteps += summary.depthSteps;
+      depthSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " depth " +
+          summary.depthMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -526,6 +547,10 @@ int runExtendedPass(const Options& options) {
     std::cout << nacar::oracle::failureKindName(static_cast<FailureKind>(index))
               << "_steps " << classSteps[index] << " seeds "
               << classSeeds[index] << "\n";
+  }
+  if (options.depth) {
+    std::cout << "depth_steps " << depthSteps << " seeds " << depthSeeds
+              << "\n";
   }
   std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
@@ -574,8 +599,11 @@ int runExtendedPass(const Options& options) {
       std::cout << "  " << notes[index] << "\n";
     }
   }
-  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds == 0 ? 0
-                                                                            : 1;
+  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds +
+              depthSeeds ==
+          0
+      ? 0
+      : 1;
 }
 
 } // namespace
@@ -602,6 +630,10 @@ int main(int argc, char** argv) {
   if (options.hasTraceSeed) {
     return printTrace(options, options.traceSeed);
   }
+  if (options.depth && !NACAR_ORACLE_HAS_DEPTH) {
+    std::cerr << "--depth needs a Yoga with the depth API\n";
+    return 2;
+  }
   if (options.grid && !nacar::oracle::HAS_GRID) {
     std::cerr << "--grid needs a Yoga with the grid API\n";
     return 2;
@@ -618,6 +650,8 @@ int main(int argc, char** argv) {
   std::uint64_t nonFiniteSteps = 0;
   std::uint64_t dirtySteps = 0;
   std::uint64_t nonFiniteSeeds = 0;
+  std::uint64_t depthSteps = 0;
+  std::uint64_t depthSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -686,6 +720,13 @@ int main(int argc, char** argv) {
           visible,
           summary.maxDelta);
     }
+    if (summary.depthSteps != 0) {
+      depthSteps += summary.depthSteps;
+      depthSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " depth " +
+          summary.depthMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -717,8 +758,12 @@ int main(int argc, char** argv) {
             << "\n"
             << "nonfinite_steps " << nonFiniteSteps << " seeds "
             << nonFiniteSeeds << "\n"
-            << "dirty_steps " << dirtySteps << "\n"
-            << "assert_seeds " << assertSeeds << "\n"
+            << "dirty_steps " << dirtySteps << "\n";
+  if (options.depth) {
+    std::cout << "depth_steps " << depthSteps << " seeds " << depthSeeds
+              << "\n";
+  }
+  std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"
             << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
@@ -781,6 +826,9 @@ int main(int argc, char** argv) {
       std::cout << "  " << notes[index] << "\n";
     }
   }
-  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds == 0 ? 0
-                                                                            : 1;
+  return crashSeeds + assertSeeds + nondeterministicSeeds + modelSeeds +
+              depthSeeds ==
+          0
+      ? 0
+      : 1;
 }

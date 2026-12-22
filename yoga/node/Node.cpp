@@ -279,6 +279,27 @@ void Node::setLayoutHadOverflow(bool hadOverflow) {
   layout_.setHadOverflow(hadOverflow);
 }
 
+NodeDepth& Node::ensureDepth() {
+  NodeDepth& depth = rareData_.ensureDepth();
+  for (Node* node = getOwner(); node != nullptr && node->getDepth() == nullptr;
+       node = node->getOwner()) {
+    node->rareData_.ensureDepth();
+  }
+  return depth;
+}
+
+const DepthStyle& Node::getDepthStyle() const {
+  static const DepthStyle kDefault;
+  const NodeDepth* depth = getDepth();
+  return depth == nullptr ? kDefault : depth->style;
+}
+
+void Node::setDepthStyle(const DepthStyle& style) {
+  if (getDepthStyle() != style) {
+    ensureDepth().style = style;
+  }
+}
+
 void Node::setLayoutDimension(float lengthValue, Dimension dimension) {
   layout_.setDimension(dimension, lengthValue);
   layout_.setRawDimension(dimension, lengthValue);
