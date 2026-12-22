@@ -25,6 +25,10 @@ upstream `b38f9324`.
 
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- Pixel rounding works from unrounded absolute edges, so boxes that touch stay
+  touching. A rounding pass can call the clone callback, and sets the
+  new-layout flag on the nodes it changes. The erratum
+  `PixelGridRoundingFeedsLayout` restores the old results.
 - An out-of-range child or grid track index is a fatal error
   ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
   [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
@@ -33,6 +37,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
+  tree would, rounded, and the next layout of the root lays it out again. Before,
+  a second call could give it an unrounded or outdated size, and the root kept
+  what the call had written.
 - Grid and grid lanes place their items by `order`, as browsers do. The
   `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
@@ -48,6 +56,8 @@ upstream `b38f9324`.
   grew with every pass, under `Classic` too.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
+- A cached or cloned subtree is rounded like a new tree, and a node type change
+  is applied by the next layout.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a
   library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
@@ -71,6 +81,10 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Pixel rounding visits only what can have changed, not the whole tree. After one
+  leaf changes it visits the leaf's path and the siblings along it, and rows that
+  move by whole pixels are not visited. A relayout of a large tree with one
+  change takes down to a fifth of the instructions.
 - A relayout no longer allocates for flex lines of up to 16 items.
 - A layout no longer allocates for up to 16 children out of `order`, and
   walking children no longer allocates with MSVC's debug standard library.

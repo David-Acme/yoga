@@ -69,6 +69,12 @@ struct Report {
   std::uint64_t fingerprint = 0;
   /** Layout steps after which the live tree still has a dirty node. */
   std::size_t dirtySteps = 0;
+  /** Layouts after which some public value of the live tree, or of the
+   * original in a clone session, was not the one that rounding the whole tree
+   * would write, or following hasNewLayout missed a changed box, and the first
+   * of them. */
+  std::size_t roundingSteps = 0;
+  std::string roundingDetail;
   /** With RunOptions::depth: layouts after which a depth or z differs between
    * the trees, is not finite, or changed on the original of a clone session,
    * and the first of them. */
@@ -102,6 +108,9 @@ struct RunOptions {
   bool magnitudes = false;
   /** Also edits depth styles, lays out in 3D and compares depth and z. */
   bool depth = false;
+  /** With a value above 0, the point scale of every config in place of the
+   * scenario's own. The unrounded reference keeps scale 0. */
+  float scale = 0.0F;
 };
 
 /** Runs one scenario: after each step, lays out the live tree and compares it

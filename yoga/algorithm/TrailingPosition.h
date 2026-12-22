@@ -32,7 +32,7 @@ inline void setChildTrailingPosition(
     const FlexDirection axis) {
   child->setLayoutPosition(
       getPositionOfOppositeEdge(
-          child->getLayout().position(flexStartEdge(axis)), axis, node, child),
+          child->layoutPosition(flexStartEdge(axis)), axis, node, child),
       flexEndEdge(axis));
 }
 

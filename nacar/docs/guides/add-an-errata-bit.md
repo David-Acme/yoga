@@ -9,7 +9,7 @@ number, gets no bit.
 
 ## 1. Take a bit
 
-Bits 0 to 12, 22, 27 and 29 are used. Agree the next number with the auditor before you write
+Bits 0 to 12, 16, 22, 27 and 29 are used. Agree the next number with the auditor before you write
 code, because other open work may hold it. Never reuse a number.
 
 ## 2. Write the failing test

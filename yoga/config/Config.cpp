@@ -8,6 +8,7 @@
 #include <yoga/config/Config.h>
 #include <yoga/debug/Log.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/RoundingEpoch.h>
 
 namespace facebook::yoga {
 
@@ -65,6 +66,7 @@ void Config::setPointScaleFactor(float pointScaleFactor) {
   if (pointScaleFactor_ != pointScaleFactor) {
     pointScaleFactor_ = pointScaleFactor;
     version_++;
+    invalidateRounding();
   }
 }
 
