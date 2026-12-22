@@ -16,6 +16,8 @@
 
 namespace facebook::yoga {
 
+// For a node that has an owner, call showConfigChangesToOwners (Cache.h) first,
+// as YGNodeCalculateLayout does: every binding and the 3D layout go through it
 void calculateLayout(
     yoga::Node* node,
     float ownerWidth,
