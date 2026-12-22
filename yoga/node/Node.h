@@ -130,7 +130,7 @@ class YG_EXPORT Node : public ::YGNode {
   // Lets a walk take the children as they are when false. It can be true with
   // no display: contents child left, on a node that copied shared children
   bool hasContentsChildren() const {
-    return contentsChildrenCount_.value != 0;
+    return contentsChildrenCount_ != 0;
   }
 
   // For a caller whose result, not only its walk, depends on such a child
@@ -206,7 +206,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   size_t getLayoutChildCount() const {
-    if (!hasContentsChildren()) {
+    if (contentsChildrenCount_ == 0) {
       return children_.size();
     } else {
       size_t count = 0;
@@ -495,43 +495,6 @@ class YG_EXPORT Node : public ::YGNode {
     std::atomic<T> value_{};
   };
 
-  /**
-   * The number of display: contents children. A layout that copies a child can
-   * count it while another thread copies the node, so the copy's read and that
-   * write are atomic. Every other access stays a plain one, which the compiler
-   * folds. std::atomic_ref is not in every libc++ that Yoga builds with
-   */
-  struct ContentsCount {
-    ContentsCount() = default;
-    ContentsCount(const ContentsCount& other) noexcept
-        : value(load(other.value)) {}
-    ContentsCount& operator=(const ContentsCount&) noexcept = default;
-
-    // For a layout that copied a display: contents child
-    void addCopied() noexcept {
-      store(value, value + 1);
-    }
-
-    static size_t load(const size_t& from) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
-      return __atomic_load_n(&from, __ATOMIC_RELAXED);
-#else
-      return std::atomic_ref<size_t>(const_cast<size_t&>(from))
-          .load(std::memory_order_relaxed);
-#endif
-    }
-
-    static void store(size_t& to, size_t count) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
-      __atomic_store_n(&to, count, __ATOMIC_RELAXED);
-#else
-      std::atomic_ref<size_t>(to).store(count, std::memory_order_relaxed);
-#endif
-    }
-
-    size_t value{0};
-  };
-
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
 
@@ -561,7 +524,7 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  ContentsCount contentsChildrenCount_;
+  size_t contentsChildrenCount_ = 0;
   NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;
