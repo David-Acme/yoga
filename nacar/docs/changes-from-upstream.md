@@ -5,7 +5,8 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only the [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child)
+adds an [erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -206,6 +207,21 @@ None of them adds an [erratum](reference/errata.md).
   goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
+
+### Static position of a grid's absolute child
+
+- **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
+  a static grid placed it in its padding box, and it kept edges from an earlier
+  right-to-left or flex layout, or from an earlier pass of the same one.
+- **Changed:** css-grid-1 §9.2, as browsers do
+  ([decision](decisions/draft-grid-absolute-static-position.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum keeps the old position of a new
+  tree.
+- **Commits:** `6a47a4ee`, `ee733d27`.
+- **Upstream:** not sent.
+- **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
+  tree 323 changes, through
+  [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
 
 ## Tools
 
