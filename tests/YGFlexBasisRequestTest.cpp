@@ -1054,3 +1054,24 @@ TEST(YogaTest, percent_flex_basis_in_grid_lanes_without_the_feature) {
 
   YGNodeFreeRecursive(column);
 }
+
+TEST(YogaTest, grid_lanes_without_the_feature_are_a_flex_container) {
+  YGNodeRef row = YGNodeNew();
+  YGNodeStyleSetDisplay(row, YGDisplayGridLanes);
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(row, 100);
+  for (size_t i = 0; i < 2; i++) {
+    YGNodeRef box = YGNodeNew();
+    YGNodeStyleSetWidth(box, 30);
+    YGNodeStyleSetHeight(box, 10);
+    YGNodeInsertChild(row, box, i);
+  }
+
+  YGNodeCalculateLayout(row, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(30.0f, YGNodeLayoutGetLeft(YGNodeGetChild(row, 1)));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetTop(YGNodeGetChild(row, 1)));
+  EXPECT_EQ(10.0f, YGNodeLayoutGetHeight(row));
+
+  YGNodeFreeRecursive(row);
+}
