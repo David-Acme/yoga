@@ -63,16 +63,8 @@ FlexLine calculateFlexLine(
     }
 
     if (child->style().hasAutoMargin()) {
-      const Direction autoMarginDirection =
-          node->hasErrata(Errata::FlexAutoMarginUsesContainerDirection)
-          ? ownerDirection
-          : child->resolveDirection(direction);
-      if (child->style().flexStartMarginIsAuto(mainAxis, autoMarginDirection)) {
-        numberOfAutoMargins++;
-      }
-      if (child->style().flexEndMarginIsAuto(mainAxis, autoMarginDirection)) {
-        numberOfAutoMargins++;
-      }
+      numberOfAutoMargins +=
+          countAutoMargins(node, child, mainAxis, direction, ownerDirection);
     }
 
     child->setLineIndex(lineCount);
@@ -463,6 +455,22 @@ FloatOptional crossAxisAutoMarginOffset(
   }
   const float space = yoga::maxOrDefined(0.0f, freeSpace);
   return FloatOptional{autoStart ? (autoEnd ? space / 2 : space) : 0.0f};
+}
+
+size_t countAutoMargins(
+    const yoga::Node* const node,
+    const yoga::Node* const child,
+    const FlexDirection mainAxis,
+    const Direction direction,
+    const Direction ownerDirection) {
+  const Direction autoMarginDirection =
+      node->hasErrata(Errata::FlexAutoMarginUsesContainerDirection)
+      ? ownerDirection
+      : child->resolveDirection(direction);
+  return static_cast<size_t>(child->style().flexStartMarginIsAuto(
+             mainAxis, autoMarginDirection)) +
+      static_cast<size_t>(
+             child->style().flexEndMarginIsAuto(mainAxis, autoMarginDirection));
 }
 
 } // namespace facebook::yoga

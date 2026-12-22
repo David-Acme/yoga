@@ -107,6 +107,15 @@ struct FlexLine {
   FlexLineRunningLayout layout{};
 };
 
+// How many of the item's main-axis margins are auto, read in the direction
+// that places them
+size_t countAutoMargins(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    FlexDirection mainAxis,
+    Direction direction,
+    Direction ownerDirection);
+
 // Calculates where a line starting at a given child should break, returning
 // information about the collective children on the line and leaving the
 // iterator at the first child of the next line.

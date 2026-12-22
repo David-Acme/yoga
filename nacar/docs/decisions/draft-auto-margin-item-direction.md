@@ -43,8 +43,9 @@ direction.
   container's from its owner's.
 - Items without an auto margin do not do the lookup. With Clang no benchmark
   scenario runs more instructions than `e98df37d`. With GCC nested trees run up
-  to 1.3% more, over the limit of
-  [decision 0006](0006-instruction-counts-as-the-performance-gate.md).
+  to 0.8% more, over the limit of
+  [decision 0006](0006-instruction-counts-as-the-performance-gate.md); their
+  cycles over 40 link orders show no rise beyond the error.
 - The cross-axis offset lives in `FlexLine.cpp`, outside
   `calculateLayoutImpl`. See
   [the cost experiment](../spikes/2026-12-21-auto-margin-cost.md).

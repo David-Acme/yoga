@@ -57,6 +57,28 @@ Sixteen forms of the stretch test and of `justifyMainAxis` cost +0.33% to
 +1.36% on the same scenario. Marking `justifyMainAxis` as not inline cost
 +1.9%.
 
+## Counting out of line, 2026-12-22
+
+With GCC, counting the auto margins inside the loop of `calculateFlexLine` cost
+nested trees more instructions, because GCC compiled that function differently.
+The variant counts them in a function of their own, `countAutoMargins`.
+
+Cycles against `45542072` over 40 link orders, paired and trimmed, measured as
+[decision 0013](../decisions/0013-measure-cycles-over-several-links.md) says:
+
+| Scenario                     | Counted in the loop | Counted out of line |
+| ---------------------------- | ------------------: | ------------------: |
+| `nested` 10,000, root-resize |      +1.29% +- 0.64 |      +0.52% +- 0.62 |
+| `nested` 10,000, full        |      +0.29% +- 0.57 |      -0.67% +- 0.53 |
+| `nested` 2,000, root-resize  |      +0.53% +- 0.48 |      -0.19% +- 0.71 |
+| `flat` 2,000, full           |          about -10% |          about -10% |
+
+In instructions, against `e98df37d` with GCC, 6 nested scenarios stay over 0.1%
+with the variant (worst +0.80%), against 7 (worst +1.27%) without it. With Clang
+no scenario rises.
+
+The engine counts out of line.
+
 ## Verdict
 
 Keep per-item work behind a test of the style, and keep rarely used branches

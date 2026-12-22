@@ -278,10 +278,10 @@ Only the last one adds an [erratum](reference/errata.md).
   With the pending rounding fix on both sides the first two rises go away; the
   clone seed fails the same way without this change.
 - **Cost:** 46 scenarios against `e98df37d`. Clang: flat trees 8% to 10% fewer
-  instructions, text trees 1% to 5% fewer, nested trees up to 0.3% fewer, and
+  instructions, text trees 1% to 5% fewer, nested trees up to 0.4% fewer, and
   none more. GCC: flat trees 9% to 12% fewer, text trees 1% to 5% fewer, nested
-  trees up to 1.3% more, mostly in `calculateFlexLine`, which GCC compiles
-  differently with the count in it.
+  trees up to 0.8% more, with no rise in their cycles beyond the error
+  ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
 - **Decision:** [draft](decisions/draft-auto-margin-item-direction.md).
 
 ## Tools
