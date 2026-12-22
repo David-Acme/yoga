@@ -64,40 +64,45 @@ including the ones that the cache skips here.
 ## Seeds that the replacement turns
 
 The basis from the request changes fresh layouts, so some seeds that were clean
-on `integrate` fail, or fail earlier. Figures: `e98df37d` against the
-replacement, 10000 seeds of 30 steps, first failing step of each kind. Flex and
-grid: `mismatch`. Extended: the ten kinds of `FailureKind`.
+on `integrate` fail, or fail earlier. Figures: 10000 seeds of 30 steps, first
+failing step of each kind. Flex and grid: `mismatch`. Extended: the ten kinds of
+`FailureKind`. The other kinds have no such seed.
 
-| Kind             | Clean before, failing after | Failing earlier        |
-| ---------------- | --------------------------- | ---------------------- |
-| `mismatch`       | 842, 4038, 5442, 6482, 7801 | 2066, 2088, 4030, 6637 |
-| `grid`           | none                        | 754, 4262, 7635        |
-| `clone-mismatch` | 5614                        | none                   |
-| `clone-grid`     | 9782                        | 3831                   |
-| The other six    | none                        | none                   |
+Against `integrate` `45542072`:
 
-An earlier comparison script for these figures left out the `dirty` kind, which
-is the third of the ten. Every kind after it was read one column off: it
-reported 5614 as `clone-nonfinite` and 754, 4262 and 7635 as `clone-mismatch`,
-and it never compared `clone-grid`, so 9782 and 3831 were missed. Take the names
-from the order of `FailureKind` in `nacar/oracle/src/Engine.h`, and check the
-number of columns.
+| Run, kind                | Clean before, failing after | Failing earlier                               |
+| ------------------------ | --------------------------- | --------------------------------------------- |
+| flex, `mismatch`         | 2999, 8218                  | 207, 1682, 2229, 2749, 3684, 7745, 9221, 9456 |
+| grid, `mismatch`         | 87, 1039, 3319, 6793        | 207, 1471, 2113, 2229, 5358, 8054, 9221       |
+| extended, `mismatch`     | 842, 4038, 5442, 6482, 7801 | 2066, 2088, 4030, 6637                        |
+| extended, `grid`         | none                        | 754, 4262, 7635, 8903                         |
+| extended, clone mismatch | 5614                        | none                                          |
+| extended, clone grid     | 9782                        | 3831, 7897                                    |
 
-A seed counts as old behaviour when the tree that the shrinker makes from it
-fails on `integrate` too. That holds for every seed above but 6637 and 7635.
+With the branch `rounding-final` (`19396ce3`) merged into both sides, flex goes
+from 10910 failing steps on 2449 seeds to 161 on 105, and grid from 10561 on
+2391 to 189 on 100. What is left of the table:
 
-With the branch `rounding-final` (`cef5c181`) merged into both sides:
+| Run, kind                | Clean before, failing after | Failing earlier        |
+| ------------------------ | --------------------------- | ---------------------- |
+| flex and grid            | none                        | 2229                   |
+| extended, `mismatch`     | 842, 6482                   | 2088, 4030, 6637, 9073 |
+| extended, clone mismatch | 5614                        | none                   |
 
-- 7635, 754, 4262, 9782 and 3831 pass.
-- 6637 still fails five steps earlier. Its configs set
-  `PixelGridRoundingFeedsLayout`, the erratum of that branch that keeps the old
-  rounding pass, which reads what an earlier pass rounded. A clean box answered
-  from its cache keeps those values. `integrate` takes the same cached result at
-  the same step; the box is 0 high there and 17 now, so only now do the snapped
-  edges differ. Without the bit the reduced tree passes. 842 and 4030 are the
-  same case.
-- Flex seed 6205 appears, which `integrate` alone fails at the same step for
-  another reason. A leaf measured at a width of 71 is answered with the result
-  for 71.5, which snap to the same pixel at scale 1.5
-  (`yoga/algorithm/Cache.cpp`). With the branch `cache-gaps` the reduced tree
-  passes.
+Each of those is one of two things:
+
+- 842, 6482, 5614, 2088, 9073 and 2229 are older faults: the tree that the
+  shrinker makes from the seed fails without this change too.
+- 4030 and 6637 need `PixelGridRoundingFeedsLayout`, the erratum of
+  `rounding-final` that keeps the old rounding pass, which reads what an earlier
+  pass rounded. A clean box answered from its cache keeps those values. Both
+  sides take the same cached result, but the box has another size now, so only
+  now do the snapped edges differ. With that bit cleared, the reduced trees pass
+  on both sides.
+
+An earlier comparison script left out the `dirty` kind, which is the third of
+the ten. Every kind after it was read one column off: it reported 5614 as
+`clone-nonfinite` and 754, 4262 and 7635 as `clone-mismatch`, and it never
+compared `clone-grid`, so 9782 and 3831 were missed. Take the names from the
+order of `FailureKind` in `nacar/oracle/src/Engine.h`, and check the number of
+columns.

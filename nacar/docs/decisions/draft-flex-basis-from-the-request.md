@@ -98,9 +98,9 @@ which only `Classic` and `All` have.
 
 ## Consequences
 
-- Against `integrate` `e98df37d`: flex mismatch steps and seeds go from 12267 /
-  2952 to 1718 / 854, grid from 12441 / 3053 to 2258 / 1025 and extended from
-  4184 / 1280 to 667 / 424.
+- Against `integrate` `45542072`: flex mismatch steps and seeds go from 12180 /
+  2929 to 1606 / 812, grid from 12023 / 2984 to 1805 / 930 and extended from
+  4159 / 1266 to 643 / 407.
 - Fresh layouts change. A percentage basis in a column sized to fit, and
   `flex: <number>` there, take the content into account.
 - With the erratum `ContentSizedPercentWidthUnresolved` and without the new one,
