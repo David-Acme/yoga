@@ -455,8 +455,9 @@ TEST(YogaTest, edge_stamp_baseline_callback_reads_padding_in_measure_pass) {
   const auto row = YGNodeNew();
   YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
   YGNodeStyleSetAlignItems(row, YGAlignBaseline);
+  YGNodeStyleSetWidth(row, 200.0F);
   const auto text = YGNodeNew();
-  YGNodeStyleSetPadding(text, YGEdgeTop, 20.0F);
+  YGNodeStyleSetPaddingPercent(text, YGEdgeTop, 10.0F);
   YGNodeStyleSetHeight(text, 30.0F);
   YGNodeStyleSetWidth(text, 10.0F);
   YGNodeSetBaselineFunc(text, [](YGNodeConstRef node, float, float) {
