@@ -16,9 +16,10 @@ of `LayoutResults`, so the reset and the copy raced
 1. Write the record only when it changes. Lost: in a tree with depth the value
    does change, so the race stays.
 2. A relaxed atomic byte inside `LayoutResults`. Lost: the class is no longer
-   copied as plain memory, and with Clang nine benchmark rows that clone nodes
-   ran 0.14% to 0.18% more instructions, or 0.08% to 0.10% for the rest. It
-   would be reopened if the compiler copied the other members as one block.
+   copied as plain memory, and with Clang the twelve benchmark rows that lay out
+   a clone ran 0.08% to 0.18% more instructions than `f1255c32`, nine of them
+   over the limit of 0.1%. It would be reopened if the compiler copied the other
+   members as one block.
 3. A relaxed atomic byte of `Node`, in the padding beside its shared mark.
    Chosen.
 
