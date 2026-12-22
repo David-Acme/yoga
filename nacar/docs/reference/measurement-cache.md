@@ -54,8 +54,8 @@ must hold:
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
   keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
 - The min-content sizes, tagged with the generation that computed them.
-- The rounded layout of a subtree that was not laid out again, see
-  [rounding](rounding.md).
+- The public layout of a subtree that rounding skips. It is what a new pass
+  would write, see [rounding](rounding.md).
 
 ## Known limit
 

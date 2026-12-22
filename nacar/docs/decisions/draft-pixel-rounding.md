@@ -14,7 +14,7 @@ cases differ from Chromium
 
 ## Decision
 
-Keep the unrounded `left`, `top`, `width` and `height`, and round from them. A
+Keep the unrounded `left` and `top`, and round from them and the raw size. A
 position is relative to the parent's public edge and a size runs between rounded
 absolute edges. The rules are in
 [the reference page](../reference/rounding.md).
@@ -31,13 +31,10 @@ part of `YGErrataClassic` and not of the default errata.
   than the tolerance away from a whole pixel: without the check its test
   `keeps_whole_pixel_height_far_from_origin` gives 128.04 for 128.03.
 - The clone callback can be called by the rounding pass, and a pass walks the
-  shared subtrees below the nodes it rounds. On a clone of a 2001-node tree with
-  one leaf changed, a layout takes 795 thousand instructions against 138
-  thousand before (GCC, `-O3`). The same change on the tree without a clone takes
-  752 thousand, and took 848 thousand before. Nothing changed: 707 against 786.
-- Text layouts take 0.1 % to 4.6 % more instructions: the pass reads unrounded
-  values and keeps each node's public edge, and it applies react/yoga#2054's
-  check, which is about half of the worst case.
+  shared subtrees below the nodes it rounds.
+- The pass reads unrounded values and keeps each node's public edge. What it
+  costs, and how it came to visit only what changed, is in
+  [round only the subtrees that changed](draft-round-only-changed-subtrees.md).
 
 ## Options considered
 

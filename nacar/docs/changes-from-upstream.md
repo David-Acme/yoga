@@ -193,11 +193,27 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   14887 / 3729 to 13505 / 3256, non-finite unchanged. No seed that passed now
   fails; flex seed 2893, which fails on both, first fails one step earlier
   because of a flex basis kept from an earlier layout, which rounding used to
-  hide. Extended pass `grid` 14498 / 2294 to 1332 / 394 (against `7a01af0d`, both with the present rule). Bench, 45
-  scenarios against `7a01af0d`, GCC: 33 take fewer instructions
-  (`flat-2000-full` -2.1 %, `nested-2000-leaf-style` -19.3 %) and the 12 text
-  scenarios take 0.1 % to 4.6 % more. `Node` grows by 16 bytes.
+  hide. Extended pass `grid` 14498 / 2294 to 1332 / 394 (against `7a01af0d`, both with the present rule). `Node`
+  grows by 16 bytes. The instructions are in the next entry.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
+
+### Round only the subtrees that changed
+
+- **Missing:** rounding visited every node on every layout.
+- **Changed:** each node keeps the part of a pixel it was last rounded at and a
+  stamp, and the pass skips a subtree that would come out the same
+  ([when it runs](reference/rounding.md#when-it-runs)). New files
+  `yoga/node/RoundingEpoch.h` and `SharedMark.h`. Also edited:
+  `AbsoluteLayout.cpp`, `CalculateLayout.cpp`, `grid/TrackSizing.cpp`,
+  `Config.cpp`, `Node.{h,cpp}`, `YGNode.cpp` and `LayoutResults.{h,cpp}`.
+- **Commits:** from `fb730ba2` on `rounding-final`.
+- **Upstream:** none.
+- **Effect:** same results. `LayoutData::roundedNodes` counts the nodes a pass
+  computed. Bench, 66 scenarios against `27af0062`, which has neither this nor
+  the entry above, GCC: none more than 0.1 % above, 65 fewer, down to
+  -78 % (`nested-10000-leaf-style`)
+  ([study](spikes/2026-12-22-round-only-what-changed.md)).
+- **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 
 ### An optional depth axis
 

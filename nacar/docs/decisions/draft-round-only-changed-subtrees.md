@@ -1,0 +1,80 @@
+# Draft: round only the subtrees that changed
+
+Status: Proposed
+
+## Context
+
+The rounding pass visited every node on every layout. With one leaf changed in a
+tree of 2001 nodes, rounding was most of the instructions of the layout, and an
+interface framework does that on every frame. After
+[pixel rounding from unrounded edges](draft-pixel-rounding.md) a skip is
+possible: a pass reads only values that layout wrote, so a subtree that was not
+laid out and starts at the same part of a pixel gets the values it has.
+
+## Decision
+
+The pass computes each node in physical pixels counted from the whole pixel its
+parent's leading edge is in. Each node keeps the part of a pixel its own leading
+edge was at, as two floats, and a 32-bit stamp. A subtree is skipped when the
+stamp is the current one and the part of a pixel is the same. The rules are in
+[the reference page](../reference/rounding.md#when-it-runs).
+
+The stamp is cleared by what writes a layout: a performed layout of the node, an
+absolute child placed below static boxes, a grid item laid out while its grid is
+only measured, and a change of parent. A count shared by the process makes every
+tree visit again after a change that alters rounding with no layout.
+
+A full pass over the tree stays as the check: `isRoundedAsByFullPass` runs the
+same code without writing and without skipping.
+
+## Consequences
+
+- After one leaf changes, the pass visits the leaf's path and the siblings along
+  it. A row that grows by whole pixels moves the rows below without visiting
+  them. The figures are in the
+  [study](../spikes/2026-12-22-round-only-what-changed.md).
+- The public results and the has-new-layout flags are those of a full pass.
+- Always visited: a `Text` node with children, and every node above a descendant
+  that has another point scale factor.
+- A `Node` stays 680 bytes: the unrounded size is the raw size, which frees the
+  room for the key and the stamp.
+- A config change makes the next layout of every tree a full pass, not only of
+  the trees that use that config.
+- New code that writes a layout outside a performed layout of the node must
+  clear the stamps above it. The history oracle fails when it does not.
+
+## Options considered
+
+1. Keep the absolute origin of the last rounding, two doubles. Exact and simple.
+   Lost: a subtree that moves is visited again, so a list whose row grows takes
+   37 % to 46 % more instructions than the chosen design, and a `Node` is 8
+   bytes larger. Reopen if a public value comes to depend on the absolute
+   position.
+2. Carry "an ancestor moved" down the pass and compare each node's position with
+   the one it had. Same size. Lost for the same reason: it cannot tell a move by
+   whole pixels from any other. A shared node makes it harder, since an original
+   laid out again must not fool its clones.
+3. Use `hasNewLayout` as the sign of a change. Lost: it is the embedder's flag,
+   and it may clear it, or not, at any time.
+4. Round each node when a getter first reads it. Lost: getters are `const` and
+   may be called from several threads, and every getter would pay.
+5. Use the generation count of the layout. Lost: a node that was not visited
+   keeps an old count whether or not an ancestor moved, and the count does not
+   see a change of scale, config or parent.
+6. Compare the unrounded values with those of the last pass. Lost: finding what
+   changed would visit every node, which is what has to be avoided.
+
+## Confirmation
+
+`tests/YGRoundingSkipTest.cpp` counts the nodes a pass computes and checks each
+case against a full pass. The history oracle does that check after every layout,
+for flex, grid and the extended pass with clones, also at point scale factors 1,
+1.5, 2, 3 and 100 (`HistoryOracle.SkippedRoundingMatchesFullPass`). The bench
+scenarios `list … grow-whole`, `list … grow-fraction` and `… clone-leaf` hold the
+instruction counts.
+
+## Sources
+
+- [CSS Values 4, rounding](https://www.w3.org/TR/css-values-4/#round-func).
+- Upstream's pass, which visits every node:
+  [`PixelGrid.cpp`](https://github.com/react/yoga/blob/main/yoga/algorithm/PixelGrid.cpp).

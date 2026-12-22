@@ -18,6 +18,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [`max-content` hot path](2026-12-21-max-content-hot-path.md) | Can layouts without the new features keep their cost?                      |
 | 2026-12-21 | [Debug STL allocations](2026-12-21-debug-stl-allocations.md) | Why does a layout allocate under MSVC Debug, and how is it walked without? |
 | 2026-12-21 | [Pixel snapping](2026-12-21-pixel-snapping.md)               | What else would bring Yoga closer to Chromium, at what cost?               |
+| 2026-12-22 | [Round only what changed](2026-12-22-round-only-what-changed.md) | How can rounding skip what did not change and give the same bits?      |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in

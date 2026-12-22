@@ -38,28 +38,71 @@ before rounding.
 
 ## When it runs
 
-- After a root layout that did work, the whole tree is walked and rounded.
-- When the root was answered from its cache, only the root is rounded, unless it
-  moved. Then the whole tree is.
+After a root layout the pass starts at the root. It visits a node and its
+children, and skips a subtree whose public values cannot have changed: nothing
+in it was laid out or moved between trees since it was last rounded, and the
+leading edge of its root is at the same part of a pixel. So a layout rounds the
+path to what changed and the siblings along it, not the whole tree.
+
+- A row that grows by a whole number of pixels moves the rows below without
+  visiting them. By a fraction of a pixel, they are visited.
+- A root answered from its cache that did not move is rounded alone.
+- The result is bit for bit that of a pass over the whole tree.
+
+Some subtrees are always visited: a `Text` node with children, and every node
+above a descendant that has another point scale factor.
+
+A change that alters rounding without a layout makes the next pass visit again:
+
+| Change                                                               | What is visited again      |
+| -------------------------------------------------------------------- | -------------------------- |
+| Point scale factor or errata of a config                             | Every tree, once           |
+| `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out  | Every tree, once           |
+| `YGNodeSwapChild`                                                    | The node and its owners    |
+| A child that another tree may hold is removed or replaced            | Every tree, once           |
+| A layout started on a node that has an owner                         | Its owners                 |
+| A pass with the erratum `PixelGridRoundingFeedsLayout`               | Every tree, once           |
+
+Adding and removing children also marks the tree dirty, so it is laid out
+again. `layoutData->roundedNodes` of the `LayoutPassEnd` event counts the nodes
+a pass computed.
+
+## How a skip stays exact
+
+A node's values are computed in physical pixels counted from the whole pixel
+that its parent's leading edge is in, so they depend on the unrounded layout
+below the parent and on the part of a pixel the parent starts at, not on how far
+from the origin it is. Each node keeps that part, as two floats that must hold
+it exactly, else the node is visited again. A value that is not a number is
+written as `YGUndefined`, whatever processor computed it.
 
 ## Cloned trees
 
 The pass never writes into a node that another tree still shares (see
-`YGNodeClone`). If a value in a shared subtree would change, the pass clones the
-node, which calls the clone callback, and sets the has-new-layout flag on the
-clone. Checking this costs a walk over the shared subtree on each pass that
-rounds its parent.
+`YGNodeClone`). It checks a shared node without writing. If a value in it would
+change, the pass clones the node, which calls the clone callback, and sets the
+has-new-layout flag on the clone. A node that the pass skips keeps its flags.
+
+A node remembers that another tree may hold it or its children: copying a node
+marks the source. When the pass writes below such a node, every tree is visited
+again once, since the other tree sees the write.
+
+The count that makes every tree visit again is shared by the process and
+atomic. A config change on one thread costs a tree on another thread one full
+pass, never a wrong value.
 
 ## Memory
 
-Each node keeps the unrounded left, top, width and height beside the public
-ones: 16 bytes.
+Each node keeps the unrounded left and top beside the public ones, the part of a
+pixel it was last rounded at, and a count: 20 bytes. The unrounded size is the
+raw size that `YGNodeLayoutGetRawWidth` reads. A `Node` is 680 bytes on x86-64.
 
 ## Old behaviour
 
 The erratum `PixelGridRoundingFeedsLayout`, part of `Classic` and `All`, restores
 the earlier pass. It rounds positions relative to the parent, reads its own
-rounded values again for a subtree that was not laid out. See
+rounded values again for a subtree that was not laid out, and visits every node
+it owns on each layout. See
 [the decision](../decisions/draft-pixel-rounding.md).
 
 ## Differences from Chromium

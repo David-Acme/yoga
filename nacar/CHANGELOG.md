@@ -56,6 +56,10 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Pixel rounding visits only what can have changed, not the whole tree. After one
+  leaf changes it visits the leaf's path and the siblings along it, and rows that
+  move by whole pixels are not visited. A relayout of a large tree with one
+  change takes down to a fifth of the instructions.
 - A relayout no longer allocates for flex lines of up to 16 items.
 - A layout no longer allocates for up to 16 children out of `order`, and
   walking children no longer allocates with MSVC's debug standard library.
