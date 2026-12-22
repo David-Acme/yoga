@@ -9,11 +9,11 @@ The tools are in `nacar/bench/`. Build them with
 `nacar-bench <shape> <nodes> <operation>` runs one scenario in one process.
 Instructions are counted only around the layout, not the tree build.
 
-| Part      | Values                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------ |
-| Shape     | `flat`, `nested` (fan-out 8), `text` (nested, with measured leaves), `list` (rows of 7 leaves in a column)    |
-| Nodes     | 200, 2000, 10000                                                                                             |
-| Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`, `clone-leaf`; `list`: see below               |
+| Part      | Values                                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| Shape     | `flat`, `nested` (fan-out 8), `text` (nested, with measured leaves), `list` (rows of 7 leaves in a column) |
+| Nodes     | 200, 2000, 10000                                                                                           |
+| Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`, `clone-leaf`; `list`: see below             |
 
 `clone-leaf` changes a leaf's size on a new root and a new path down to it, with
 every other node shared with the tree before. `list` runs `full`, `clone-leaf`,

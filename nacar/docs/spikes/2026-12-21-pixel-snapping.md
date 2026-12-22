@@ -27,12 +27,12 @@ it. Which further change would, and at what cost?
 
 Whole-pixel mismatches with Chromium out of 43512 rows at each scale:
 
-| Variant                            | 1  | 1.25 | 1.5  | 2 | 3  |
-| ---------------------------------- | -- | ---- | ---- | - | -- |
-| Earlier pass                       | 4  | 863  | 539  | 4 | 8  |
-| Unrounded edges (chosen)           | 1  | 761  | 498  | 2 | 9  |
-| Chosen, plus 1/64 truncation       | 0  | 761  | 496  | 2 | 6  |
-| Earlier pass, ties to even         | 59 | 7132 | 1420 | 8 | 57 |
+| Variant                      | 1   | 1.25 | 1.5  | 2   | 3   |
+| ---------------------------- | --- | ---- | ---- | --- | --- |
+| Earlier pass                 | 4   | 863  | 539  | 4   | 8   |
+| Unrounded edges (chosen)     | 1   | 761  | 498  | 2   | 9   |
+| Chosen, plus 1/64 truncation | 0   | 761  | 496  | 2   | 6   |
+| Earlier pass, ties to even   | 59  | 7132 | 1420 | 8   | 57  |
 
 - 1/64 truncation fixes 6 of 1271 rows. Applied where lengths resolve, 16 of 45
   scenarios go over the margin, `text-10000-full` by 5.74 %. Applied when a style
