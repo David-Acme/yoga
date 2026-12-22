@@ -25,6 +25,13 @@ static bool isGridContainer(const yoga::Node* const node) {
            ExperimentalFeature::GridLanes));
 }
 
+// flex-direction and flex-wrap do not apply to a grid container, which places an
+// absolute child on its inline and block axes
+static bool followsFlexFlow(const yoga::Node* const parent) {
+  return !isGridContainer(parent) ||
+      parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);
+}
+
 static inline void setFlexStartLayoutPosition(
     const yoga::Node* const parent,
     yoga::Node* child,
@@ -148,8 +155,8 @@ static void alignAbsoluteChild(
     const FlexDirection crossAxis,
     const float containingBlockWidth) {
   Align itemAlign = resolveChildAlignment(parent, child);
-  const Wrap parentWrap = parent->style().flexWrap();
-  if (parentWrap == Wrap::WrapReverse) {
+  if (followsFlexFlow(parent) &&
+      parent->style().flexWrap() == Wrap::WrapReverse) {
     if (itemAlign == Align::FlexEnd) {
       itemAlign = Align::FlexStart;
     } else if (itemAlign != Align::Center) {
@@ -280,6 +287,18 @@ void layoutAbsoluteChild(
       ? FlexDirection::Column
       : resolveCrossDirection(mainAxis, direction);
   const bool isMainAxisRow = isRow(mainAxis);
+
+  // A flex container's layout writes all four edges of its children. A grid's
+  // writes none here, and the edges of an earlier layout would stay
+  if (isGridContainer(node)) {
+    for (const PhysicalEdge edge :
+         {PhysicalEdge::Left,
+          PhysicalEdge::Top,
+          PhysicalEdge::Right,
+          PhysicalEdge::Bottom}) {
+      child->setLayoutPosition(0.0f, edge);
+    }
+  }
 
   float childWidth = YGUndefined;
   float childHeight = YGUndefined;
@@ -579,10 +598,13 @@ bool layoutAbsoluteDescendants(
        * offset is complicated since the two nodes can have different main/cross
        * axes.
        */
+      const bool flexFlow = followsFlexFlow(currentNode);
       const FlexDirection parentMainAxis = resolveDirection(
-          currentNode->style().flexDirection(), currentNodeDirection);
-      const FlexDirection parentCrossAxis =
-          resolveCrossDirection(parentMainAxis, currentNodeDirection);
+          flexFlow ? currentNode->style().flexDirection() : FlexDirection::Row,
+          currentNodeDirection);
+      const FlexDirection parentCrossAxis = flexFlow
+          ? resolveCrossDirection(parentMainAxis, currentNodeDirection)
+          : FlexDirection::Column;
 
       const bool horizontalInsetsDefined =
           child->style().horizontalInsetsDefined();
