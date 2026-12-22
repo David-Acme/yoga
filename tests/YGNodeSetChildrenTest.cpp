@@ -284,6 +284,39 @@ TEST(YogaTest, set_children_keeps_the_depth_of_the_children_it_keeps) {
   EXPECT_EQ(YGNodeLayoutGetZ(tree.children[0]), 2);
 }
 
+// A clone still says that it reads its z from its owner and has none, so the
+// owner it is given must make it forget that before it lays out
+TEST(YogaTest, set_children_forgets_the_depth_a_clone_read) {
+  const Tree tree;
+  const YGNodeRef owner = YGNodeNew();
+  YGNodeStyleSetDepthPadding(owner, YGDepthEdgeBack, 5);
+  YGNodeCalculateLayout3D(owner, 100, 100, YGUndefined, YGDirectionLTR);
+  const YGNodeRef clone = YGNodeClone(tree.children[0]);
+
+  YGNodeSetChildren(owner, &clone, 1);
+
+  EXPECT_EQ(YGNodeLayoutGetZ(clone), 0);
+  YGNodeFreeRecursive(owner);
+}
+
+// A display: contents child hands its own children to the owner's layout
+TEST(YogaTest, set_children_lays_out_the_children_of_a_contents_child) {
+  const YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 100);
+  const YGNodeRef contents = YGNodeNew();
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  const YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetHeight(item, 10);
+  YGNodeInsertChild(contents, item, 0);
+
+  YGNodeSetChildren(root, &contents, 1);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(YGNodeLayoutGetHeight(root), 10);
+  EXPECT_EQ(YGNodeLayoutGetWidth(item), 100);
+  YGNodeFreeRecursive(root);
+}
+
 // The C++ Node::setChildren changes the list alone, so a child that left it
 // that way still names the node as its owner. It is not listed twice
 TEST(YogaTest, set_children_takes_back_a_child_the_cpp_list_let_go) {
