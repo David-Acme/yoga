@@ -62,8 +62,7 @@ inline bool isColumnStretchEdge(
   const auto& ownerStyle = owner->style();
   const auto& childStyle = child->style();
   const auto childWidth = child->getProcessedDimension(Dimension::Width);
-  return ownerStyle.display() == Display::Flex &&
-      isColumn(ownerStyle.flexDirection()) &&
+  return isFlexContainer(owner) && isColumn(ownerStyle.flexDirection()) &&
       ownerStyle.flexWrap() == Wrap::NoWrap &&
       childStyle.positionType() != PositionType::Absolute &&
       !childStyle.aspectRatio().isDefined() &&
@@ -223,9 +222,8 @@ inline bool isHeightFitContentIndependent(const yoga::Node& node) {
       !hasNonZeroFlex(node) && style.boxSizing() == BoxSizing::BorderBox &&
       !style.aspectRatio().isDefined() &&
       style.positionType() != PositionType::Absolute &&
-      style.overflow() != Overflow::Scroll &&
-      style.display() == Display::Flex && isColumn(style.flexDirection()) &&
-      style.alignItems() == Align::Stretch &&
+      style.overflow() != Overflow::Scroll && isFlexContainer(&node) &&
+      isColumn(style.flexDirection()) && style.alignItems() == Align::Stretch &&
       (style.alignSelf() == Align::Auto ||
        style.alignSelf() == Align::Stretch) &&
       style.justifyContent() <= Justify::FlexStart &&

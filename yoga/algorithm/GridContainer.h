@@ -26,6 +26,14 @@ inline bool isGridContainer(const yoga::Node* const node) {
            ExperimentalFeature::GridLanes));
 }
 
+// Whether `node` lays out its items as a flex container: a flex box, or grid
+// lanes without their experimental feature
+inline bool isFlexContainer(const yoga::Node* const node) {
+  const Display display = node->style().display();
+  return display == Display::Flex ||
+      (display == Display::GridLanes && !isGridContainer(node));
+}
+
 // Whether the items of a grid container make one row: grid lanes with one row
 // and no columns, or a grid that fills columns and states at most one row
 inline bool isOneRowGrid(const yoga::Node* const node) {

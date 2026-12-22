@@ -10,6 +10,7 @@
 #include <yoga/Yoga.h>
 
 #include <yoga/algorithm/FlexDirection.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/node/Node.h>
 
 namespace facebook::yoga {
@@ -21,7 +22,7 @@ inline Align resolveChildAlignment(
       ? node->style().alignItems()
       : child->style().alignSelf();
 
-  if (node->style().display() == Display::Flex && align == Align::Baseline &&
+  if (isFlexContainer(node) && align == Align::Baseline &&
       isColumn(node->style().flexDirection())) {
     return Align::FlexStart;
   }
