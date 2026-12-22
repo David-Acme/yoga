@@ -9,13 +9,18 @@ The tools are in `nacar/bench/`. Build them with
 `nacar-bench <shape> <nodes> <operation>` runs one scenario in one process.
 Instructions are counted only around the layout, not the tree build.
 
-| Part      | Values                                                              |
-| --------- | ------------------------------------------------------------------- |
-| Shape     | `flat`, `nested` (fan-out 8), `text` (nested, with measured leaves) |
-| Nodes     | 200, 2000, 10000                                                    |
-| Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`       |
+| Part      | Values                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| Shape     | `flat`, `nested` (fan-out 8), `text` (nested, with measured leaves), `list` (rows of 7 leaves in a column)    |
+| Nodes     | 200, 2000, 10000                                                                                             |
+| Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`, `clone-leaf`; `list`: see below               |
 
-That is 45 scenarios. `run_scenarios.py` runs them under cachegrind:
+`clone-leaf` changes a leaf's size on a new root and a new path down to it, with
+every other node shared with the tree before. `list` runs `full`, `clone-leaf`,
+`grow-whole` and `grow-fraction`: the last two make a leaf taller by 20 and by
+20.5 points, so the rows below move by a whole number of pixels or not.
+
+That is 66 scenarios. `run_scenarios.py` runs them under cachegrind:
 
 ```sh
 python3 nacar/bench/run_scenarios.py scenarios \
