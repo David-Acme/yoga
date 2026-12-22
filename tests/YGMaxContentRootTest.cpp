@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <yoga/node/Node.h>
 
 // These tests lay out a root with an owner size, which gentest cannot pass to
 // YGNodeCalculateLayout. With no owner size, `max-content` on a root sizes it
@@ -335,4 +336,105 @@ TEST(MaxContentBound, a_bound_alone_leaves_the_layout_unchanged) {
     YGNodeFreeRecursive(root);
     YGConfigFree(config);
   }
+}
+
+// Layout gives a box the size it resolved for `max-content` only for its
+// owner's pass, so the stored processed dimensions match the style afterwards
+TEST(MaxContent, processed_dimensions_match_the_style_after_layout) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 500);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetWidthMaxContent(item);
+  YGNodeStyleSetFlexBasisMaxContent(item);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetWidth(content, 50);
+  YGNodeStyleSetHeight(content, 30);
+  YGNodeInsertChild(item, content, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(item), 50);
+  EXPECT_TRUE(
+      facebook::yoga::resolveRef(item)
+          ->getProcessedDimension(facebook::yoga::Dimension::Width)
+          .isMaxContent());
+
+  YGNodeStyleSetWidth(content, 80);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(item), 80);
+
+  YGNodeFreeRecursive(root);
+}
+
+// A column holding a box with a `max-content` width, whose flex line resolves
+// its cross size, above a sibling
+static YGNodeRef columnWithMaxContentItem(float contentWidth, float sibling) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 500);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetWidthMaxContent(item);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetWidth(content, contentWidth);
+  YGNodeStyleSetHeight(content, 30);
+  YGNodeInsertChild(item, content, 0);
+  YGNodeRef other = YGNodeNew();
+  YGNodeStyleSetHeight(other, sibling);
+  YGNodeInsertChild(root, other, 1);
+  return root;
+}
+
+static bool hasStyledMaxContentWidth(YGNodeRef node) {
+  return facebook::yoga::resolveRef(node)
+      ->getProcessedDimension(facebook::yoga::Dimension::Width)
+      .isMaxContent();
+}
+
+TEST(MaxContent, a_dirty_sibling_leaves_a_live_tree_equal_to_a_fresh_one) {
+  YGNodeRef live = columnWithMaxContentItem(50, 10);
+  YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetHeight(YGNodeGetChild(live, 1), 40);
+  YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  YGNodeRef fresh = columnWithMaxContentItem(50, 40);
+  YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+  for (size_t i = 0; i < 2; i++) {
+    EXPECT_EQ(
+        YGNodeLayoutGetWidth(YGNodeGetChild(live, i)),
+        YGNodeLayoutGetWidth(YGNodeGetChild(fresh, i)));
+    EXPECT_EQ(
+        YGNodeLayoutGetTop(YGNodeGetChild(live, i)),
+        YGNodeLayoutGetTop(YGNodeGetChild(fresh, i)));
+  }
+  EXPECT_TRUE(hasStyledMaxContentWidth(YGNodeGetChild(live, 0)));
+
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+}
+
+TEST(MaxContent, a_clone_lays_out_its_own_copy_of_a_shared_child) {
+  YGNodeRef root = columnWithMaxContentItem(50, 10);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeRef item = YGNodeGetChild(root, 0);
+
+  YGNodeRef first = YGNodeClone(root);
+  YGNodeRef second = YGNodeClone(root);
+  YGNodeStyleSetWidth(first, 200);
+  YGNodeStyleSetWidth(second, 100);
+  YGNodeCalculateLayout(first, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(second, YGUndefined, YGUndefined, YGDirectionRTL);
+
+  EXPECT_NE(YGNodeGetChild(first, 0), item);
+  EXPECT_NE(YGNodeGetChild(second, 0), item);
+  EXPECT_TRUE(hasStyledMaxContentWidth(item));
+  EXPECT_TRUE(hasStyledMaxContentWidth(YGNodeGetChild(first, 0)));
+  EXPECT_EQ(YGNodeLayoutGetWidth(item), 50);
+  EXPECT_EQ(YGNodeLayoutGetWidth(YGNodeGetChild(second, 0)), 50);
+  EXPECT_EQ(YGNodeLayoutGetLeft(YGNodeGetChild(second, 0)), 50);
+  // Frees the clones' own copies and leaves what they share with `root`
+  YGNodeFreeRecursive(first);
+  YGNodeFreeRecursive(second);
+  YGNodeFreeRecursive(root);
 }
