@@ -281,6 +281,10 @@ TEST(YogaTest, rounding_sees_a_node_given_to_another_parent) {
   YGNodeRemoveAllChildren(other);
   YGNodeFree(other);
   YGNodeFreeRecursive(original);
+  // The row no longer owns the cells it listed, so it does not free them
+  for (YGNodeRef cell : cells) {
+    YGNodeFree(cell);
+  }
 }
 
 TEST(YogaTest, rounding_sees_a_swapped_child_without_a_relayout) {
