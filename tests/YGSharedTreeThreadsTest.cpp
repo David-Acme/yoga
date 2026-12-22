@@ -324,7 +324,7 @@ void expectSourceKept(
     const Edit& edit,
     bool takes,
     std::initializer_list<Shape> shapes = {Shape::Built, Shape::Cloned}) {
-  for (const auto [depth, shape] : cases(shapes)) {
+  for (const auto& [depth, shape] : cases(shapes)) {
     SCOPED_TRACE(testing::Message() << depth << ' ' << static_cast<int>(shape));
     const Source source{depth, shape};
     const std::vector<float> results = source.results();
