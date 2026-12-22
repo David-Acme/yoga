@@ -335,8 +335,11 @@ void verify(
     for (std::size_t field = 0; field < LAYOUT_FIELD_COUNT; ++field) {
       report.fingerprint = fold(report.fingerprint, bitsOf(actual[field]));
       report.fingerprint = fold(report.fingerprint, bitsOf(expected[field]));
-      const std::string where =
-          "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
+      // Built only for a text that is kept: this loop runs for every field of
+      // every node after every layout
+      const auto where = [&] {
+        return "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
+      };
       if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
           std::isfinite(actual[field]) && std::isfinite(expected[field])) {
         failure.maxDelta = std::max(
@@ -347,7 +350,7 @@ void verify(
       }
       if (options.trace) {
         report.trace.push_back(
-            "step " + std::to_string(step) + " " + label + " " + where +
+            "step " + std::to_string(step) + " " + label + " " + where() +
             " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]));
       }
@@ -359,7 +362,7 @@ void verify(
         failure.nonFinite = true;
         failure.nonFiniteKey = std::string{"nonfinite "} + origin + " " +
             LAYOUT_FIELD_NAMES[field] + " " + label;
-        failure.nonFiniteDetail = where + " live=" + describe(actual[field]) +
+        failure.nonFiniteDetail = where() + " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]);
       }
       if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
@@ -367,7 +370,7 @@ void verify(
         failure.mismatch = true;
         failure.mismatchKey =
             std::string{"mismatch "} + LAYOUT_FIELD_NAMES[field] + " " + label;
-        failure.mismatchDetail = where + " live=" + describe(actual[field]) +
+        failure.mismatchDetail = where() + " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]);
       }
     }
