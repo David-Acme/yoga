@@ -66,12 +66,63 @@ Related code:
 - `MinContent.h`: min-content sizes, used by the automatic minimum size when the
   `MinSizeUndefinedInsteadOfAuto` erratum is off.
 
+## Walking children
+
+Layout reads a node's children through two views.
+
+- `getLayoutChildren` (`yoga/node/LayoutableChildren.h`): document order, with
+  each `display: contents` child replaced by its own children.
+- `OrderedChildren` (`yoga/algorithm/OrderedChildren.h`): the same children
+  sorted by `order`, with equal values in document order. Flex layout collects
+  its lines in this order, and baseline alignment uses it too. Grid layout does
+  not read `order`.
+
+The iterator of `getLayoutChildren` keeps the parents of the
+`display: contents` subtrees it is inside in a linked stack of its own. It does
+not use `getOwner()`: a clone shares its children, and their owner stays the
+original node.
+
+`OrderedChildren` is a view of the node's child vector when the children are in
+order. It sorts up to 16 children in an inline array, and copies them only for
+more than 16 out of order or for `display: contents`. Sorting and flattening are
+separate functions, so a container that needs neither does not save the
+registers they use.
+
 ## Flex-line storage
 
-One flex pass uses one buffer for the items of its current line. It holds 16
-items inline and allocates once for more
-(`FlexLineItems` in `FlexLine.h`). A line is used up before the next one is
-collected.
+One flex pass uses one buffer for the items of its current line
+(`FlexLineItems` in `FlexLine.h`). It holds 16 items inline. A line is used up
+before the next one is collected.
+
+## Allocations
+
+A layout of a built tree allocates nothing, except in these cases.
+
+| Case                                 | What is allocated                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| A flex line of more than 16 items    | One buffer for each flex pass                                                   |
+| More than 16 children out of `order` | A copy of the children and a sort buffer, on each ordered walk                  |
+| A `display: contents` child          | A stack entry for each level entered, on each walk; an ordered walk also copies |
+| A grid or grid-lanes container       | Its track and item lists, on each layout                                        |
+| A shared child of a cloned tree      | The child's own copy (copy-on-write)                                            |
+
+The default grid style is built once, on first use. MSVC's debug standard library
+allocates for every container object, even an empty one, so the ordinary layout
+path builds no container. `tests/YGAllocationTest.cpp` holds the exact counts.
+
+## Stack
+
+Layout recurses once for each level of the tree. A chain of single-child
+containers uses these bytes of stack per level:
+
+| Build             | Flex  | Grid  |
+| ----------------- | ----- | ----- |
+| GCC 16.2, `-O2`   | 1,472 | 2,768 |
+| Clang 23.1, `-O2` | 1,312 | 2,576 |
+| GCC 16.2, Debug   | 1,792 | 3,216 |
+
+MSVC was not measured. The method is in the
+[study](../spikes/2026-12-21-debug-stl-allocations.md#stack-per-level).
 
 ## Hidden subtrees
 
