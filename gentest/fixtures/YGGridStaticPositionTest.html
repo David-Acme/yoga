@@ -1,0 +1,62 @@
+<!-- An absolutely positioned child of a grid container. css-grid-1 §9.2 places it
+     as the only item of an area with the content edges of the grid, or its
+     padding edges when the grid is the containing block. flex-direction and
+     flex-wrap do not apply to a grid. -->
+
+<div id="grid_absolute_ignores_row_reverse"
+  style="display: grid; flex-direction: row-reverse; width: 101px; height: 83px; padding: 5px 7px 9px 11px; border-style: solid; border-width: 1px 2px 3px 4px;">
+  <div style="position: absolute; width: 11px; height: 21px;"></div>
+</div>
+
+<div id="grid_absolute_ignores_column_reverse"
+  style="display: grid; flex-direction: column-reverse; width: 101px; height: 83px; padding: 5px 7px 9px 11px;">
+  <div style="position: absolute; width: 11px; height: 21px;"></div>
+</div>
+
+<div id="grid_absolute_ignores_wrap_reverse"
+  style="display: grid; flex-wrap: wrap-reverse; width: 101px; height: 83px;">
+  <div style="position: absolute; width: 11px; height: 21px; justify-self: center; align-self: start;"></div>
+  <div style="position: absolute; width: 11px; height: 21px; justify-self: end; align-self: end;"></div>
+</div>
+
+<div id="grid_absolute_keeps_insets_in_reverse_flow"
+  style="display: grid; flex-direction: row-reverse; flex-wrap: wrap-reverse; width: 101px; height: 83px; border-width: 4px;">
+  <div style="position: absolute; width: 11px; height: 21px; left: 30px; top: 40px;"></div>
+  <div style="position: absolute; width: 11px; height: 21px; right: 30px; bottom: 40px;"></div>
+</div>
+
+<div id="static_grid_absolute_starts_at_content_edge" style="width: 200px; height: 200px; padding: 5px 0 0 7px;">
+  <div
+    style="position: static; display: grid; width: 101px; height: 83px; padding: 5px 7px 9px 11px; border-style: solid; border-width: 1px 2px 3px 4px;">
+    <div style="position: absolute; width: 11px; height: 21px;"></div>
+  </div>
+</div>
+
+<div id="static_grid_absolute_aligns_in_content_box" style="width: 200px; height: 200px;">
+  <div
+    style="position: static; display: grid; justify-items: center; align-items: end; width: 101px; height: 83px; padding: 5px 7px 9px 11px;">
+    <div style="position: absolute; width: 11px; height: 21px;"></div>
+    <div style="position: absolute; width: 11px; height: 21px; justify-self: end; align-self: center;"></div>
+  </div>
+</div>
+
+<div id="static_grid_absolute_with_one_inset" style="width: 200px; height: 200px; padding: 5px 0 0 7px;">
+  <div
+    style="position: static; display: grid; flex-direction: column-reverse; width: 101px; height: 83px; padding: 5px 7px 9px 11px;">
+    <div style="position: absolute; width: 11px; height: 21px; left: 30px;"></div>
+    <div style="position: absolute; width: 11px; height: 21px; top: 40px;"></div>
+    <div style="position: absolute; width: 11px; height: 21px; right: 30px;"></div>
+    <div style="position: absolute; width: 11px; height: 21px; bottom: 40px;"></div>
+  </div>
+</div>
+
+<div id="static_grid_absolute_below_static_containers" style="width: 200px; height: 200px;">
+  <div style="position: static; width: 200px; height: 200px; padding: 6px; border-width: 1px;">
+    <div style="display: contents; padding: 8px;">
+      <div
+        style="position: static; display: grid; flex-direction: row-reverse; width: 101px; height: 83px; padding: 5px 7px 9px 11px; border-width: 4px;">
+        <div style="position: absolute; width: 11px; height: 21px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
