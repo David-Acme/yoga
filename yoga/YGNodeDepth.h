@@ -80,4 +80,28 @@ YG_EXPORT void YGNodeStyleSetDepthAlignSelf(
 /** Defaults to YGDepthAlignAuto, the parent's align items. */
 YG_EXPORT YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node);
 
+/**
+ * Lays out the tree as YGNodeCalculateLayout does, then finds the depth and z
+ * of every node. `availableDepth` is the depth of the box around the root,
+ * YGUndefined when there is none; a root with an auto depth takes it, as it
+ * takes the height.
+ *
+ * Depth edits leave the 2D tree clean, so YGNodeIsDirty does not report them:
+ * call this after them. YGNodeCalculateLayout leaves depth and z as they are.
+ */
+YG_EXPORT void YGNodeCalculateLayout3D(
+    YGNodeRef node,
+    float availableWidth,
+    float availableHeight,
+    float availableDepth,
+    YGDirection ownerDirection);
+
+/** The depth of the node, along z, not rounded to pixels. */
+YG_EXPORT float YGNodeLayoutGetDepth(YGNodeConstRef node);
+/**
+ * The distance from the back face of the parent to that of the node, towards
+ * the viewer, not rounded to pixels.
+ */
+YG_EXPORT float YGNodeLayoutGetZ(YGNodeConstRef node);
+
 YG_EXTERN_C_END

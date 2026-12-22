@@ -6,6 +6,7 @@
  */
 
 #include <yoga/Yoga.h>
+#include <yoga/algorithm/CalculateDepth.h>
 #include <yoga/node/Node.h>
 
 using namespace facebook;
@@ -174,4 +175,22 @@ void YGNodeStyleSetDepthAlignSelf(YGNodeRef node, YGDepthAlign alignSelf) {
 
 YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node) {
   return depthStyle(node).alignSelf;
+}
+
+void YGNodeCalculateLayout3D(
+    YGNodeRef node,
+    float availableWidth,
+    float availableHeight,
+    float availableDepth,
+    YGDirection ownerDirection) {
+  YGNodeCalculateLayout(node, availableWidth, availableHeight, ownerDirection);
+  calculateDepthLayout(resolveRef(node), availableWidth, availableDepth);
+}
+
+float YGNodeLayoutGetDepth(YGNodeConstRef node) {
+  return depthLayoutOf(resolveRef(node)).depth;
+}
+
+float YGNodeLayoutGetZ(YGNodeConstRef node) {
+  return depthLayoutOf(resolveRef(node)).z;
 }
