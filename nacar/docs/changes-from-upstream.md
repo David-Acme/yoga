@@ -272,7 +272,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   part of `Classic`.
 - **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
   `313b2ffe`, `a8908222`, `45eb731d`, `bb111e30` and `5568b516`, tests
-  `51582ccb` and `1c8fe20f`.
+  `51582ccb`, `1c8fe20f`, `31a9e91e` and `ec473636`.
 - **Upstream:** none has a fix for both issues.
 - **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 12180 / 2929 to
   1606 / 812, grid 12022 / 2984 to 1804 / 930, extended 4159 / 1266 to
@@ -286,8 +286,10 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   26, the definiteness of percentages 12, and no longer reading a stored basis
   the other 58.
   Every bench row costs 0.6% to 3.2% more instructions, with the same results,
-  measure calls and allocations: a full layout of nested nodes 2.7%, and
-  `no-change` 26 instructions.
+  measure calls and allocations: a full layout of nested nodes 2.7%, and `no-change` 26 instructions.
+  In cycles, over 40 function orders, full layouts of nested nodes cost 0.9% to
+  1.4% more, and a root resize 1.5%. A flat full layout shows no difference
+  beyond the noise (0.7% ± 1.3).
 - **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
 
 ### Static position of a grid's absolute child
