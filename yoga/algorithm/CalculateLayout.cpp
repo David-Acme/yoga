@@ -1682,13 +1682,6 @@ static bool resolveFlexGrowWithoutTotal(
       (hasUnfrozen && flexLine.layout.totalFlexGrowFactors != 0)) {
     return false;
   }
-  // Only factors that cancel leave a shrinking line without a total, and such a
-  // line does not grow
-  if (flexLine.layout.flexFactorInUse != FlexFactorInUse::Grow) {
-    flexLine.layout.remainingFreeSpace = 0;
-    return true;
-  }
-
   for (const auto child : flexLine.itemsInFlow) {
     child->getLayout().setFlexFreeze(FlexFreeze::None);
   }
@@ -1698,7 +1691,7 @@ static bool resolveFlexGrowWithoutTotal(
         child,
         mainAxis,
         direction,
-        FlexFactorInUse::Grow,
+        flexLine.layout.flexFactorInUse,
         itemOwnerMainSize,
         itemOwnerWidth);
   };
