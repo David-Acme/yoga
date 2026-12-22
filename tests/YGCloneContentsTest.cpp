@@ -453,3 +453,47 @@ TEST(CloneContents, set_style_counts_again_for_the_owner_and_a_clone) {
   YGNodeFreeRecursive(root);
   YGNodeFreeRecursive(fresh);
 }
+
+// A row with a display: contents child is sized from its flex bases, and one
+// without takes its items' contributions. A node that no longer shares a child
+// must not be taken for the first kind
+TEST(CloneContents, row_without_shared_children_left_takes_contributions) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  const auto item = [config] {
+    const YGNodeRef node = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasis(node, 0);
+    YGNodeStyleSetFlexGrow(node, 1);
+    YGNodeStyleSetWidth(node, 60);
+    YGNodeStyleSetHeight(node, 10);
+    return node;
+  };
+  // Cloned while empty and then filled, or cloned with a child that a swap
+  // replaces: no layout has a child to copy
+  for (const bool swap : {false, true}) {
+    SCOPED_TRACE(testing::Message() << "swap " << swap);
+    const YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetMaxWidth(row, 200);
+    const YGNodeRef replaced = item();
+    if (swap) {
+      append(row, replaced);
+    }
+    const YGNodeRef copy = YGNodeClone(row);
+    if (swap) {
+      YGNodeSwapChild(copy, item(), 0);
+    } else {
+      append(copy, item());
+    }
+    YGNodeCalculateLayout(copy, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_EQ(YGNodeLayoutGetWidth(copy), 60);
+
+    YGNodeFreeRecursive(copy);
+    YGNodeFreeRecursive(row);
+    if (!swap) {
+      YGNodeFree(replaced);
+    }
+  }
+  YGConfigFree(config);
+}
