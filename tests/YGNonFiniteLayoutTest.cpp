@@ -169,3 +169,31 @@ TEST(YGFlexAutoMarginErrataTest, OpposedOwnerAutoMarginDoesNotStopTheLayout) {
     YGConfigFree(config);
   }
 }
+
+// Right to left, `margin-start` takes the right side and the left margin stays
+// auto. Legacy counted auto margins in the owner's direction, where `Start`
+// hides the left one, so `justify-content` still places the item. Counting it
+// in the item's direction while legacy fills it in the container's would leave
+// the free space unused
+TEST(YGFlexAutoMarginErrataTest, LegacyCountReadsTheOwnerDirection) {
+  for (const YGErrata errata :
+       {YGErrataNone, YGErrataFlexAutoMarginUsesContainerDirection}) {
+    const YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    const YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetJustifyContent(root, YGJustifyFlexEnd);
+    YGNodeStyleSetWidth(root, 100);
+    const YGNodeRef child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDirection(child, YGDirectionRTL);
+    YGNodeStyleSetWidth(child, 20);
+    YGNodeStyleSetHeight(child, 10);
+    YGNodeStyleSetMarginAuto(child, YGEdgeLeft);
+    YGNodeStyleSetMargin(child, YGEdgeStart, 5);
+    YGNodeInsertChild(root, child, 0);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(child), 75.0f);
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
