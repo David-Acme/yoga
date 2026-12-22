@@ -1,6 +1,6 @@
 # Lay out depth after the 2D layout, and leave the 2D tree alone
 
-Status: Proposed, 2026-12-21.
+Status: Accepted, 2026-12-21 (auditor).
 
 ## Context
 

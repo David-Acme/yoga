@@ -16,7 +16,7 @@ What can still change:
 - What a 3D layout costs, and when it recomputes.
 
 Why the rules are these:
-[decision record](../decisions/draft-depth-axis.md). A worked example:
+[decision record](../decisions/0015-depth-after-the-2d-layout.md). A worked example:
 [lay out depth](../guides/lay-out-depth.md).
 
 ## Calls

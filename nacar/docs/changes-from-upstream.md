@@ -109,7 +109,7 @@ None of them adds an [erratum](reference/errata.md).
   for depth. A node with a block of rarely used data has 8 more bytes in it.
 - **Checked:** the [determinism program](../determinism/README.md) records a
   second hash, of depth and z, and CI compares it between platforms.
-- **Decision:** [draft](decisions/draft-depth-axis.md).
+- **Decision:** [0015](decisions/0015-depth-after-the-2d-layout.md).
 
 ### Floating-point contraction off in the library's build
 

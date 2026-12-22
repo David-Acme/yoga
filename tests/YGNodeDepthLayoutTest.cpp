@@ -375,6 +375,28 @@ TEST(YogaTest, depth_insets_of_an_absolute_node_are_from_its_containing_block) {
   EXPECT_DEPTH(stretched, 40, 0);
 }
 
+TEST(YogaTest, depth_insets_pass_through_nested_static_parents) {
+  Tree tree;
+  YGNodeStyleSetDepth(tree.root, 100);
+  YGNodeRef outer = Tree::add(tree.root);
+  YGNodeRef inner = Tree::add(outer);
+  for (const auto node : {outer, inner}) {
+    YGNodeStyleSetPositionType(node, YGPositionTypeStatic);
+    YGNodeStyleSetDepthAlignSelf(node, YGDepthAlignFront);
+  }
+  YGNodeStyleSetDepth(outer, 40);
+  YGNodeStyleSetDepth(inner, 10);
+  YGNodeRef pinned = Tree::add(inner);
+  YGNodeStyleSetPositionType(pinned, YGPositionTypeAbsolute);
+  YGNodeStyleSetDepth(pinned, 5);
+  YGNodeStyleSetDepthPosition(pinned, YGDepthEdgeBack, 0);
+  tree.layout();
+  EXPECT_DEPTH(outer, 40, 60);
+  EXPECT_DEPTH(inner, 10, 30);
+  // At the back face of the root, 60 and then 30 behind that of its parent
+  EXPECT_DEPTH(pinned, 5, -90);
+}
+
 TEST(YogaTest, depth_of_display_none_and_contents) {
   Tree tree;
   YGNodeStyleSetDepth(tree.root, 100);
@@ -611,6 +633,16 @@ TEST(YogaTest, depth_getters_change_only_with_a_layout) {
   YGNodeStyleSetDepthPadding(flat, YGDepthEdgeBack, 1);
   YGNodeStyleSetDepth(positioned, 3);
   expectResults("giving flat nodes a depth style");
+}
+
+TEST(YogaTest, depth_of_a_flat_node_laid_out_as_a_root) {
+  Tree tree;
+  YGNodeStyleSetDepthPadding(tree.root, YGDepthEdgeBack, 5);
+  YGNodeRef flat = Tree::add(tree.root);
+  tree.layout();
+  EXPECT_DEPTH(flat, 0, 5);
+  YGNodeCalculateLayout3D(flat, 200, 100, YGUndefined, YGDirectionLTR);
+  EXPECT_DEPTH(flat, 0, 0);
 }
 
 // As in 2D, YGNodeRemoveChild and YGNodeSwapChild clear the results of the
