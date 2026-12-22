@@ -4,8 +4,10 @@ The oracle checks one property of Yoga's layout: after any sequence of edits,
 the layout of the live tree must bit-match a fresh tree built from the final
 state. Each run is a seeded scenario of edits (style changes, insert, remove,
 move, measure-function leaves, layout calls). At every layout the oracle
-compares, for every alive node, the bit patterns of left, top, width, height,
-padding, border and margin with `std::bit_cast<uint32_t>`.
+compares, for every alive node, the bit patterns of left, top, right, bottom,
+width, height, padding, border and margin with `std::bit_cast<uint32_t>`.
+Rounding to the pixel grid does not touch `right` and `bottom`, so they also
+show differences in unrounded sizes that the rounded box hides.
 
 It uses only Yoga's public C API (`yoga/YGNode.h` and its style, layout and
 config headers). It never edits Yoga.
