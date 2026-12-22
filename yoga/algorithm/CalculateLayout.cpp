@@ -1622,7 +1622,7 @@ static void justifyMainAxis(
 
     if (performLayout) {
       child->setLayoutPosition(
-          child->layoutPosition(flexStartEdge(mainAxis)) +
+          childLayout.position(flexStartEdge(mainAxis)) +
               flexLine.layout.mainDim,
           flexStartEdge(mainAxis));
     }
@@ -2623,7 +2623,7 @@ std::optional<float> calculateLayoutImpl(
         }
         // And we apply the position
         child->setLayoutPosition(
-            child->layoutPosition(flexStartEdge(crossAxis)) +
+            child->getLayout().position(flexStartEdge(crossAxis)) +
                 totalLineCrossDim + leadingCrossDim,
             flexStartEdge(crossAxis));
       }
@@ -2785,7 +2785,7 @@ std::optional<float> calculateLayoutImpl(
             crossAxis, direction, availableInnerCrossDim);
         child->setLayoutPosition(
             node->getLayout().measuredDimension(dimension(crossAxis)) -
-                child->layoutPosition(flexStartEdge(crossAxis)) -
+                child->getLayout().position(flexStartEdge(crossAxis)) -
                 child->getLayout().measuredDimension(dimension(crossAxis)) +
                 marginStart - marginEnd + 2 * relativeOffset +
                 leadingPaddingAndBorderCross - trailingPaddingAndBorderCross,
