@@ -48,6 +48,9 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- Reported margins, borders and paddings that depend on the owner (percentages,
+  start and end edges) no longer keep values from an earlier layout or from a
+  measurement.
 
 ### Performance
 

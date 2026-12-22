@@ -14,6 +14,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/FlexBasis.h>
+#include <yoga/algorithm/LayoutEdges.h>
 
 namespace facebook::yoga {
 
@@ -183,10 +184,20 @@ inline MinContentSize measureOrWalkMinContentMainSize(
               node, node->resolveDirection(ownerDirection), ownerWidth);
     const MeasureMode widthMode =
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
+    // This probe is not a visit, so its callback gets the probe's edges and the
+    // laid out ones are put back.
+    std::optional<LayoutResults::Edges> laidOutEdges;
+    if (node->style().hasOwnerDependentEdges()) {
+      laidOutEdges = layout.edges();
+      refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    }
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
+    if (laidOutEdges.has_value()) {
+      layout.setEdges(*laidOutEdges);
+    }
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;
     layout.setMinContentResolvesAgainstOwnerWidth(

@@ -169,6 +169,7 @@ class YG_EXPORT Style {
     pool_.store(margin_[yoga::to_underlying(edge)], value);
     hasMargin_ = std::any_of(
         margin_.begin(), margin_.end(), [](auto h) { return h.isDefined(); });
+    updateOwnerDependentEdges();
   }
 
   Style::Length position(Edge edge) const {
@@ -188,6 +189,7 @@ class YG_EXPORT Style {
     pool_.store(padding_[yoga::to_underlying(edge)], value);
     hasPadding_ = std::any_of(
         padding_.begin(), padding_.end(), [](auto h) { return h.isDefined(); });
+    updateOwnerDependentEdges();
   }
 
   Style::Length border(Edge edge) const {
@@ -197,6 +199,7 @@ class YG_EXPORT Style {
     pool_.store(border_[yoga::to_underlying(edge)], value);
     hasBorder_ = std::any_of(
         border_.begin(), border_.end(), [](auto h) { return h.isDefined(); });
+    updateOwnerDependentEdges();
   }
 
   Style::Length gap(Gutter gutter) const {
@@ -460,6 +463,12 @@ class YG_EXPORT Style {
 
   bool hasPercentPadding() const {
     return hasPadding_ && anyIsPercent(padding_);
+  }
+
+  // Whether a margin, padding or border depends on the owner: a percentage
+  // resolves against its width, and a start or end edge against its direction.
+  bool hasOwnerDependentEdges() const {
+    return hasOwnerDependentEdges_;
   }
 
   bool hasPercentHorizontalPosition() const {
@@ -925,6 +934,18 @@ class YG_EXPORT Style {
         });
   }
 
+  template <size_t N>
+  static inline bool anyLogical(
+      const std::array<StyleValueHandle, N>& handles) {
+    return handles[yoga::to_underlying(Edge::Start)].isDefined() ||
+        handles[yoga::to_underlying(Edge::End)].isDefined();
+  }
+
+  void updateOwnerDependentEdges() {
+    hasOwnerDependentEdges_ = anyIsPercent(margin_) || anyLogical(margin_) ||
+        anyIsPercent(padding_) || anyLogical(padding_) || anyLogical(border_);
+  }
+
   static inline bool numbersEqual(
       const StyleValueHandle& lhsHandle,
       const StyleValuePool& lhsPool,
@@ -1174,6 +1195,7 @@ class YG_EXPORT Style {
   BoxSizing boxSizing_ : bitCount<BoxSizing>() = BoxSizing::BorderBox;
   // Placed after the other bitfields so that they keep their bit offsets
   bool hasMaxContentSize_ : 1 = false;
+  bool hasOwnerDependentEdges_ : 1 = false;
 
   StyleValueHandle flex_{};
   StyleValueHandle flexGrow_{};

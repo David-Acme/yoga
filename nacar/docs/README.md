@@ -25,6 +25,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How does a layout run?                | [Layout algorithm](reference/layout-algorithm.md)           |
 | When is a result reused?              | [Measurement cache](reference/measurement-cache.md)         |
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)                     |
+| Which edges does a layout report?     | [Layout edges](reference/layout-edges.md)                   |
 | Which style values are precomputed?   | [Style](reference/style.md)                                 |
 | What does a node store?               | [Node storage](reference/node-storage.md)                   |
 | How does depth lay out?               | [Depth](reference/depth.md)                                 |
