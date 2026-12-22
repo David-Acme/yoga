@@ -1,6 +1,6 @@
 # Layout overrides a processed dimension for max-content
 
-Status: Proposed
+Status: Proposed, 2026-12-21
 
 ## Context
 

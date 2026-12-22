@@ -1,6 +1,6 @@
 # Changes that Classic does not undo
 
-Status: Proposed
+Status: Proposed, 2026-12-21
 
 ## Context
 
