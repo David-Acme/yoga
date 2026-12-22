@@ -503,15 +503,14 @@ inline bool computeFlexBasisForChild(
 
   if (useResolvedFlexBasis) {
     // The basis comes from this request, never from one an earlier pass
-    // stored. `WebFlexBasis` keeps its own within a layout. The erratum keeps
-    // a stored one, as a container sized by its content then does with the
-    // content an earlier pass measured.
-    const bool keepsStoredFlexBasis =
+    // stored. The erratum keeps a stored one, as a container sized by its
+    // content then does with the content an earlier pass measured; under
+    // `WebFlexBasis` only one from this layout.
+    const bool keepsStoredFlexBasis = keepsFlexBasis &&
         child->getLayout().computedFlexBasis.isDefined() &&
-        (webFlexBasis ? !hasExactMainSize &&
-                 child->getLayout().computedFlexBasisGeneration ==
-                     generationCount
-                      : keepsFlexBasis);
+        (!webFlexBasis ||
+         (!hasExactMainSize &&
+          child->getLayout().computedFlexBasisGeneration == generationCount));
     if (!keepsStoredFlexBasis) {
       const FloatOptional paddingAndBorder = FloatOptional(
           paddingAndBorderForAxis(child, mainAxis, direction, ownerWidth));

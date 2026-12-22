@@ -483,3 +483,37 @@ TEST(YogaTest, flex_one_children_of_a_scroll_content_column) {
     YGNodeFreeRecursive(root);
   }
 }
+
+// The max-content pass stores the content of an item with a percentage basis;
+// with the errata that keep a stored basis, the layout at the width it gives
+// still resolves the percentage
+TEST(YogaTest, classic_errata_resolve_a_percent_basis_at_a_max_content_width) {
+  for (const YGErrata errata : {YGErrataNone, YGErrataClassic}) {
+    YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(root, 500);
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetWidthMaxContent(row);
+    YGNodeInsertChild(root, row, 0);
+    std::array<YGNodeRef, 2> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+      items[i] = YGNodeNewWithConfig(config);
+      YGNodeRef content = YGNodeNewWithConfig(config);
+      YGNodeStyleSetWidth(content, i == 0 ? 100 : 20);
+      YGNodeStyleSetHeight(content, 10);
+      YGNodeInsertChild(items[i], content, 0);
+      YGNodeInsertChild(row, items[i], i);
+    }
+    YGNodeStyleSetFlexBasisPercent(items[0], 50);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_FLOAT_EQ(120.0f, YGNodeLayoutGetWidth(row)) << errata;
+    EXPECT_FLOAT_EQ(60.0f, YGNodeLayoutGetWidth(items[0])) << errata;
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
