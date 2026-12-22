@@ -451,7 +451,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   says whether a box is laid out as a grid, `yoga/algorithm/GridContainer.h`.
   The flex line loop no longer reads again the item that ended a line.
 - **Commits:** `aae4dbca`, `19264b64`, `4f4340ee`, `04f73923` and `46b10e00`, tests
-  `303ee7fa`, `050eebd6` and `262256ff`.
+  `303ee7fa`, `050eebd6`, `262256ff` and `427e7a77`.
 - **Effect:** new trees change only where such an item was taken for a column
   item. Determinism tree 365 changes: a `max-height` of 14% in a lanes item
   resolves now, as in Chrome 159. No oracle seed changes in the flex, grid or
