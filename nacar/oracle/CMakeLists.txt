@@ -24,8 +24,10 @@ nacar_oracle_feature(YGNodeStyle.h YGNodeStyleSetGridArea NACAR_ORACLE_HAS_GRID)
 nacar_oracle_feature(YGEnums.h YGJustifyAuto NACAR_ORACLE_HAS_CSS_NORMAL)
 nacar_oracle_feature(YGNodeStyle.h "YGValue +YGNodeStyleGetGap" NACAR_ORACLE_HAS_GAP_VALUE)
 nacar_oracle_feature(algorithm/PixelGrid.h isRoundedAsByFullPass NACAR_ORACLE_HAS_ROUNDING_CHECK)
+set(NACAR_ORACLE_HAS_DEPTH_LEAVES 0)
 if(EXISTS ${NACAR_ORACLE_SOURCE_ROOT}/yoga/YGNodeDepth.h)
   set(NACAR_ORACLE_HAS_DEPTH 1)
+  nacar_oracle_feature(YGNodeDepth.h YGNodeSetMeasureFunc3D NACAR_ORACLE_HAS_DEPTH_LEAVES)
 else()
   set(NACAR_ORACLE_HAS_DEPTH 0)
 endif()
@@ -56,6 +58,7 @@ target_compile_definitions(nacar_oracle PUBLIC
   NACAR_ORACLE_HAS_GAP_VALUE=${NACAR_ORACLE_HAS_GAP_VALUE}
   NACAR_ORACLE_HAS_EXTENDED=${NACAR_ORACLE_HAS_EXTENDED}
   NACAR_ORACLE_HAS_DEPTH=${NACAR_ORACLE_HAS_DEPTH}
+  NACAR_ORACLE_HAS_DEPTH_LEAVES=${NACAR_ORACLE_HAS_DEPTH_LEAVES}
   NACAR_ORACLE_HAS_ROUNDING_CHECK=${NACAR_ORACLE_HAS_ROUNDING_CHECK})
 
 add_executable(nacar_oracle_run src/Cli.cpp)

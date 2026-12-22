@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #if NACAR_ORACLE_HAS_ROUNDING_CHECK
 #include <yoga/algorithm/PixelGrid.h>
@@ -64,6 +65,11 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
   values[16] = YGNodeLayoutGetRight(node);
   values[17] = YGNodeLayoutGetBottom(node);
   return values;
+}
+
+/** Whether every field of two layouts has the same bits. */
+inline bool sameLayout(const LayoutValues& left, const LayoutValues& right) {
+  return std::memcmp(left.data(), right.data(), sizeof(LayoutValues)) == 0;
 }
 
 /** Whether an item of `owner` reports an overflow: a child in flow, or one of a
@@ -134,15 +140,14 @@ struct LeafParams {
  * Pure function of the leaf's parameters and the measure request, so the live
  * tree and a fresh tree always measure the same way.
  */
-inline YGSize measureLeaf(
-    YGNodeConstRef node,
+inline YGSize measureParams(
+    const LeafParams& leaf,
     float width,
     YGMeasureMode widthMode,
     float height,
     YGMeasureMode heightMode) {
-  const auto* leaf = static_cast<const LeafParams*>(YGNodeGetContext(node));
-  const float text = leaf->width;
-  const float lineHeight = leaf->height;
+  const float text = leaf.width;
+  const float lineHeight = leaf.height;
   float resolvedWidth = text;
   float lines = 1.0F;
   if (widthMode != YGMeasureModeUndefined) {
@@ -160,6 +165,20 @@ inline YGSize measureLeaf(
     resolvedHeight = std::min(resolvedHeight, height);
   }
   return YGSize{.width = resolvedWidth, .height = resolvedHeight};
+}
+
+inline YGSize measureLeaf(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  return measureParams(
+      *static_cast<const LeafParams*>(YGNodeGetContext(node)),
+      width,
+      widthMode,
+      height,
+      heightMode);
 }
 
 } // namespace nacar::oracle

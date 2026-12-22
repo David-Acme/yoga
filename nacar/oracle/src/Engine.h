@@ -85,8 +85,8 @@ struct Report {
   std::size_t silentSteps = 0;
   std::string silentDetail;
   /** With RunOptions::depth: layouts after which a depth or z differs between
-   * the trees, is not finite, or changed on the original of a clone session,
-   * and the first of them. */
+   * trees whose 2D layouts have the same bits, is not finite, or changed on the
+   * original of a clone session, and the first of them. */
   std::size_t depthSteps = 0;
   std::string depthDetail;
   /** Droppable style settings numbered by the planner in this run. */
@@ -117,6 +117,9 @@ struct RunOptions {
   bool magnitudes = false;
   /** Also edits depth styles, lays out in 3D and compares depth and z. */
   bool depth = false;
+  /** With depth: the 3D measure functions of the run ignore the depth they are
+   * offered. The control for what a depth limit does to the 2D tree. */
+  bool depthBlind = false;
   /** With a value above 0, the point scale of every config in place of the
    * scenario's own. The unrounded reference keeps scale 0. */
   float scale = 0.0F;

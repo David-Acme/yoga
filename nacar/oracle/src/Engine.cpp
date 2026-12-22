@@ -304,13 +304,21 @@ void verify(
 
   if (options.depth) {
     bool differs = false;
+    // A depth is measured for the box as laid out, so it may differ where that
+    // box does
+    bool sameBoxes = true;
+    for (const auto node : model.alive()) {
+      sameBoxes = sameBoxes &&
+          sameLayout(readLayout(live.ref(node)), readLayout(fresh.ref(node)));
+    }
     for (const auto node : model.alive()) {
       const auto actual = readDepth(live.ref(node));
       const auto expected = readDepth(fresh.ref(node));
       for (const auto word : {actual[0], actual[1], expected[0], expected[1]}) {
         report.fingerprint = fold(report.fingerprint, word);
       }
-      if (!differs && (actual != expected || !isFinite(actual))) {
+      if (!differs &&
+          ((sameBoxes && actual != expected) || !isFinite(actual))) {
         differs = true;
         report.depthSteps += 1;
         if (report.depthDetail.empty()) {
@@ -502,6 +510,7 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
           nodes.push_back(live.ref(node));
         }
         editDepth(entropy, nodes);
+        editDepthLeaves(entropy, nodes, options.depthBlind);
       }
       const auto label = planStep(model, scenario.steps[step], edits);
       const bool laidOut =
