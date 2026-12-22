@@ -293,3 +293,58 @@ TEST(YogaTest, min_above_max_relayout_matches_a_fresh_tree) {
     }
   }
 }
+
+using Setter = void (*)(YGNodeRef);
+
+// The height of wrapping content, 200 wide, in a leaf of a container 80 wide
+static float narrowHeight(Setter limits, YGErrata errata = YGErrataNone) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, errata);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 80);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeRef leaf = YGNodeNewWithConfig(config);
+  limits(leaf);
+  YGNodeSetMeasureFunc(leaf, measureWrapping);
+  YGNodeInsertChild(root, leaf, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  const float height = YGNodeLayoutGetHeight(leaf);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+  return height;
+}
+
+// Lengths measure the content in the winning minimum. The errata and a
+// percentage in either limit leave it measured in the space on offer, as a
+// minimum alone does
+TEST(YogaTest, min_above_max_content_is_measured_in_the_minimum_for_lengths) {
+  const Setter minimumAlone = [](YGNodeRef node) {
+    YGNodeStyleSetMinWidth(node, 150);
+  };
+  const Setter lengths = [](YGNodeRef node) {
+    YGNodeStyleSetMinWidth(node, 150);
+    YGNodeStyleSetMaxWidth(node, 100);
+  };
+  EXPECT_FLOAT_EQ(30, narrowHeight(minimumAlone));
+  EXPECT_FLOAT_EQ(20, narrowHeight(lengths));
+  EXPECT_FLOAT_EQ(
+      30, narrowHeight(lengths, YGErrataMaxDimensionOverridesMinDimension));
+  EXPECT_FLOAT_EQ(30, narrowHeight([](YGNodeRef node) {
+    YGNodeStyleSetMinWidth(node, 150);
+    YGNodeStyleSetMaxWidthPercent(node, 50);
+  }));
+  EXPECT_FLOAT_EQ(30, narrowHeight([](YGNodeRef node) {
+    YGNodeStyleSetMinWidthPercent(node, 200);
+    YGNodeStyleSetMaxWidth(node, 100);
+  }));
+}
+
+TEST(YogaTest, min_above_max_negative_maximum_is_no_conflict) {
+  YGNodeRef ref = YGNodeNew();
+  YGNodeStyleSetMinWidth(ref, 150);
+  YGNodeStyleSetMaxWidth(ref, -5);
+  EXPECT_TRUE(minDimensionAboveMax(
+                  resolveRef(ref), Direction::LTR, Dimension::Width, 80, 80)
+                  .isUndefined());
+  YGNodeFree(ref);
+}
