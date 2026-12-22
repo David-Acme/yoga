@@ -9,6 +9,9 @@
 #include <yoga/Yoga.h>
 #include <yoga/node/Node.h>
 #include <cstdio>
+#include <new>
+
+#include "util/AllocationCounter.h"
 
 TEST(YogaTest, layoutable_children_single_contents_node) {
   YGNodeRef root = YGNodeNew();
@@ -239,6 +242,39 @@ TEST(YogaTest, layoutable_children_iterator_copies_walk_independently) {
   // up, which the sanitizer job checks
   assigned = children.end();
   EXPECT_TRUE(assigned == children.end());
+
+  YGNodeFreeRecursive(root);
+}
+
+// Copying an iterator copies its way back up, one allocation for each display:
+// contents node it is inside. When one of them fails, the earlier ones are
+// freed.
+TEST(YogaTest, layoutable_children_iterator_copy_that_runs_out_of_memory) {
+  // [A (contents: B (contents: c))]
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef a = YGNodeNew();
+  YGNodeRef b = YGNodeNew();
+  YGNodeRef c = YGNodeNew();
+  YGNodeStyleSetDisplay(a, YGDisplayContents);
+  YGNodeStyleSetDisplay(b, YGDisplayContents);
+  YGNodeInsertChild(root, a, 0);
+  YGNodeInsertChild(a, b, 0);
+  YGNodeInsertChild(b, c, 0);
+
+  const auto children = facebook::yoga::resolveRef(root)->getLayoutChildren();
+  const auto atC = children.begin();
+  bool threw = false;
+  const auto count = facebook::yoga::test::countAllocations([&] {
+    facebook::yoga::test::failAllocationAfter(1);
+    try {
+      const auto copy = atC;
+    } catch (const std::bad_alloc&) {
+      threw = true;
+    }
+  });
+  EXPECT_TRUE(threw);
+  EXPECT_EQ(count.allocations, 1);
+  EXPECT_EQ(facebook::yoga::test::liveAllocations(count), 0);
 
   YGNodeFreeRecursive(root);
 }

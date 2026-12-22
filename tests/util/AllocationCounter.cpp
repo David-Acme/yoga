@@ -17,8 +17,13 @@ namespace {
 std::size_t gAllocations = 0;
 std::size_t gBytes = 0;
 std::size_t gDeallocations = 0;
+// Calls left until one fails. Negative: none will.
+std::ptrdiff_t gCallsBeforeFailure = -1;
 
 void* allocate(std::size_t size) {
+  if (gCallsBeforeFailure >= 0 && gCallsBeforeFailure-- == 0) {
+    throw std::bad_alloc{};
+  }
   ++gAllocations;
   gBytes += size;
   if (void* memory = std::malloc(size == 0 ? 1 : size)) {
@@ -39,6 +44,10 @@ void deallocate(void* memory) noexcept {
 // cppcoreguidelines-no-malloc)
 
 namespace facebook::yoga::test {
+
+void failAllocationAfter(std::size_t count) noexcept {
+  gCallsBeforeFailure = static_cast<std::ptrdiff_t>(count);
+}
 
 AllocationCount totalAllocationCount() noexcept {
   return AllocationCount{
