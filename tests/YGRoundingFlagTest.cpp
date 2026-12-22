@@ -1,0 +1,304 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+// An embedder starts at the root and copies public values only through nodes
+// that have the new layout flag, so rounding must flag what it changes and the
+// way to it. A layout answered from the cache must not change public values.
+
+#include <gtest/gtest.h>
+#include <yoga/Yoga.h>
+
+#include <array>
+#include <bit>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+namespace {
+
+using Box = std::array<uint32_t, 4>;
+// Keyed by the position in the tree, so that it also serves a clone of the tree
+using View = std::map<std::vector<size_t>, Box>;
+
+Box boxOf(YGNodeConstRef node) {
+  return {
+      std::bit_cast<uint32_t>(YGNodeLayoutGetLeft(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetTop(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetWidth(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetHeight(node))};
+}
+
+// What an embedder does after a layout
+void read(YGNodeRef node, View& view, std::vector<size_t> at = {}) {
+  if (!YGNodeGetHasNewLayout(node)) {
+    return;
+  }
+  YGNodeSetHasNewLayout(node, false);
+  view[at] = boxOf(node);
+  for (size_t i = 0; i < YGNodeGetChildCount(node); i++) {
+    at.push_back(i);
+    read(YGNodeGetChild(node, i), view, at);
+    at.pop_back();
+  }
+}
+
+// The nodes whose public values the embedder's copy does not have
+int stale(YGNodeRef node, const View& view, std::vector<size_t> at = {}) {
+  const auto seen = view.find(at);
+  int count = seen == view.end() || seen->second != boxOf(node) ? 1 : 0;
+  for (size_t i = 0; i < YGNodeGetChildCount(node); i++) {
+    at.push_back(i);
+    count += stale(YGNodeGetChild(node, i), view, at);
+    at.pop_back();
+  }
+  return count;
+}
+
+void layout(YGNodeRef root, float width = YGUndefined) {
+  YGNodeCalculateLayout(root, width, YGUndefined, YGDirectionLTR);
+}
+
+YGNodeRef
+addBox(YGNodeRef parent, float width, float height, YGConfigRef config) {
+  YGNodeRef node = YGNodeNewWithConfig(config);
+  if (!YGFloatIsUndefined(width)) {
+    YGNodeStyleSetWidth(node, width);
+  }
+  if (!YGFloatIsUndefined(height)) {
+    YGNodeStyleSetHeight(node, height);
+  }
+  YGNodeInsertChild(parent, node, YGNodeGetChildCount(parent));
+  return node;
+}
+
+// A row of a spacer and a column that holds a box with one child, so that the
+// spacer's width moves a subtree that is answered from its cache
+struct Moved {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef spacer;
+  YGNodeRef column;
+  YGNodeRef box;
+  YGNodeRef inside;
+
+  explicit Moved(bool throughContents = false) {
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetWidth(root, 200);
+    YGNodeStyleSetHeight(root, 50);
+    spacer = addBox(root, 10, YGUndefined, config);
+    column = addBox(root, 50.5F, YGUndefined, config);
+    YGNodeRef holder = column;
+    if (throughContents) {
+      holder = addBox(column, YGUndefined, YGUndefined, config);
+      YGNodeStyleSetDisplay(holder, YGDisplayContents);
+    }
+    box = addBox(holder, 20.3F, 10, config);
+    YGNodeStyleSetMargin(box, YGEdgeLeft, 1.2F);
+    inside = addBox(box, 7.4F, 5, config);
+  }
+  Moved(const Moved&) = delete;
+  Moved& operator=(const Moved&) = delete;
+  ~Moved() {
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+
+  void moveBy(float part, View& view) {
+    layout(root);
+    read(root, view);
+    YGNodeStyleSetWidth(spacer, 10 + part);
+    layout(root);
+  }
+};
+
+TEST(YogaTest, rounding_flags_what_it_changes_below_a_cached_subtree) {
+  Moved tree;
+  View view;
+  tree.moveBy(0.3F, view);
+  EXPECT_TRUE(YGNodeGetHasNewLayout(tree.box));
+  EXPECT_TRUE(YGNodeGetHasNewLayout(tree.inside));
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+}
+
+TEST(YogaTest, rounding_flags_a_display_contents_node_on_the_way) {
+  Moved tree{true};
+  View view;
+  tree.moveBy(0.3F, view);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+}
+
+TEST(YogaTest, rounding_leaves_the_flag_of_a_box_it_does_not_change) {
+  Moved tree;
+  View view;
+  // By a whole pixel the box keeps its values, and so does what it holds
+  tree.moveBy(1, view);
+  EXPECT_FALSE(YGNodeGetHasNewLayout(tree.box));
+  EXPECT_FALSE(YGNodeGetHasNewLayout(tree.inside));
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+  // By a part of a pixel that changes nothing below the column
+  YGNodeStyleSetWidth(tree.spacer, 11.01F);
+  layout(tree.root);
+  EXPECT_FALSE(YGNodeGetHasNewLayout(tree.box));
+  EXPECT_FALSE(YGNodeGetHasNewLayout(tree.inside));
+}
+
+TEST(YogaTest, rounding_flags_the_child_of_a_cached_root_that_moves) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 50.4F);
+  YGNodeStyleSetHeight(root, 50);
+  YGNodeStyleSetPositionPercent(root, YGEdgeLeft, 1);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetWidth(box, 20.3F);
+  YGNodeStyleSetHeight(box, 10);
+  YGNodeInsertChild(root, box, 0);
+  View view;
+  layout(root, 100);
+  read(root, view);
+  layout(root, 130);
+  EXPECT_TRUE(YGNodeGetHasNewLayout(box));
+  read(root, view);
+  EXPECT_EQ(stale(root, view), 0);
+  YGNodeFreeRecursive(root);
+}
+
+// A box at another scale is rounded from the origin, so a whole pixel of its
+// parent is not one of its own
+TEST(YogaTest, rounding_flags_a_change_at_another_scale_below_a_moved_box) {
+  Moved tree;
+  YGConfigRef other = YGConfigNew();
+  YGConfigSetPointScaleFactor(other, 1.5F);
+  YGNodeSetConfig(tree.inside, other);
+  View view;
+  tree.moveBy(1, view);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+  YGNodeSetConfig(tree.inside, tree.config);
+  YGConfigFree(other);
+}
+
+// A flag that was left set below a node without one says nothing about the way
+// to it
+TEST(YogaTest, rounding_flags_the_way_to_a_node_that_still_has_the_flag) {
+  Moved tree;
+  YGConfigRef other = YGConfigNew();
+  YGConfigSetPointScaleFactor(other, 1.5F);
+  YGNodeSetConfig(tree.inside, other);
+  View view;
+  layout(tree.root);
+  read(tree.root, view);
+  YGNodeSetHasNewLayout(tree.inside, true);
+  YGNodeStyleSetWidth(tree.spacer, 11);
+  layout(tree.root);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+  YGNodeSetConfig(tree.inside, tree.config);
+  YGConfigFree(other);
+}
+
+// Rounding clones a node that another tree shares before it changes it
+TEST(YogaTest, rounding_flags_the_way_to_a_shared_node_it_clones) {
+  Moved tree;
+  View view;
+  layout(tree.root);
+  read(tree.root, view);
+  YGNodeRef clone = YGNodeClone(tree.root);
+  View cloned = view;
+  // The clone takes its own spacer before it changes it
+  YGNodeRef spacer = YGNodeClone(tree.spacer);
+  YGNodeSwapChild(clone, spacer, 0);
+  YGNodeStyleSetWidth(spacer, 10.3F);
+  layout(clone);
+  read(clone, cloned);
+  EXPECT_EQ(stale(clone, cloned), 0);
+  YGNodeRef column = YGNodeGetChild(clone, 1);
+  EXPECT_NE(YGNodeGetChild(column, 0), tree.box);
+  EXPECT_EQ(stale(tree.root, view), 0);
+  YGNodeFreeRecursive(clone);
+}
+
+// An owned node that is laid out on its own and answered from its cache keeps
+// the public values it has
+TEST(YogaTest, cached_layout_of_an_owned_node_keeps_its_rounded_size) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(root, box, 0);
+  YGNodeStyleSetWidth(box, 33.4F);
+  YGNodeStyleSetHeight(box, 10);
+  YGNodeCalculateLayout(box, 100, 100, YGDirectionLTR);
+  const Box first = boxOf(box);
+  EXPECT_EQ(YGNodeLayoutGetWidth(box), 33);
+  YGNodeCalculateLayout(box, 100, 100, YGDirectionLTR);
+  EXPECT_EQ(boxOf(box), first);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, cached_layout_of_an_owned_node_keeps_the_values_of_its_owner) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeStyleSetHeight(root, 100);
+  YGNodeStyleSetPadding(root, YGEdgeLeft, 0.5F);
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(root, box, 0);
+  YGNodeStyleSetWidth(box, 33.4F);
+  YGNodeStyleSetHeight(box, 10);
+  layout(root);
+  const Box owners = boxOf(box);
+  YGNodeCalculateLayout(box, 100, 100, YGDirectionLTR);
+  EXPECT_EQ(boxOf(box), owners);
+  YGNodeFreeRecursive(root);
+}
+
+// An inner layout writes values from another origin, and the next layout of the
+// root rounds them without laying anything out
+TEST(YogaTest, rounding_flags_hold_through_a_layout_of_an_inner_node) {
+  Moved tree;
+  View view;
+  layout(tree.root);
+  read(tree.root, view);
+  layout(tree.column);
+  read(tree.column, view, {1});
+  layout(tree.root);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+}
+
+// A grid lays out a baseline aligned item even when the grid is only measured:
+// no node above the item says that it was laid out
+TEST(YogaTest, rounding_flags_the_way_to_an_item_of_a_measured_grid) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef grid = YGNodeNew();
+  YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+  YGNodeStyleSetGridTemplateColumnsCount(grid, 1);
+  YGNodeStyleSetGridTemplateColumn(grid, 0, YGGridTrackTypePercent, 43);
+  YGNodeInsertChild(root, grid, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetAlignSelf(item, YGAlignBaseline);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeTop, 31);
+  YGNodeSetMeasureFunc(
+      item,
+      [](YGNodeConstRef,
+         float width,
+         YGMeasureMode widthMode,
+         float,
+         YGMeasureMode) {
+        return widthMode == YGMeasureModeUndefined ? YGSize{60, 7}
+                                                   : YGSize{width, 56};
+      });
+  YGNodeInsertChild(grid, item, 0);
+  View view;
+  layout(root);
+  read(root, view);
+  YGNodeCalculateLayout(root, YGUndefined, 455, YGDirectionLTR);
+  read(root, view);
+  EXPECT_EQ(stale(root, view), 0);
+  YGNodeFreeRecursive(root);
+}
+
+} // namespace

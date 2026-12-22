@@ -196,7 +196,8 @@ void expectBaselinePass(bool grid, const char* path) {
   EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
   EXPECT_EQ(totals.dirtySteps, 0U) << "layout steps left a dirty node";
   EXPECT_EQ(totals.roundingSteps, 0U)
-      << "layouts that skipped a node a full rounding pass changes";
+      << "layouts with a value a full rounding pass changes, or with a changed "
+         "box that hasNewLayout does not lead to";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
         grid,
@@ -288,7 +289,8 @@ void expectExtendedBaselinePass(const char* path) {
   const auto totals = sweepExtended(baselineNumber(baseline, "seeds"), steps);
   EXPECT_EQ(totals.assertSeeds, 0U) << "extended seeds that threw";
   EXPECT_EQ(totals.roundingSteps, 0U)
-      << "layouts that skipped a node a full rounding pass changes";
+      << "layouts with a value a full rounding pass changes, or with a changed "
+         "box that hasNewLayout does not lead to";
   for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
        ++index) {
     const auto kind = static_cast<FailureKind>(index);
@@ -400,7 +402,8 @@ void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
 }
 
 // Rounding skips what it says cannot have changed: after every layout each
-// public value must be the one a pass over the whole tree writes. The passes
+// public value must be the one a pass over the whole tree writes, and following
+// hasNewLayout from the root must reach every box that changed. The passes
 // above check it at the seeds' own scales, this one at each scale of the list,
 // flex and grid trees and clones alike.
 TEST(HistoryOracle, SkippedRoundingMatchesFullPass) {

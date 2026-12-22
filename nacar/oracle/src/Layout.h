@@ -62,15 +62,24 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
   return values;
 }
 
+/** Whether `root` has the legacy rounding pass. */
+inline bool legacyRounding(YGNodeRef root) {
+#if NACAR_ORACLE_HAS_ROUNDING_CHECK
+  return facebook::yoga::resolveRef(root)->hasErrata(
+      facebook::yoga::Errata::PixelGridRoundingFeedsLayout);
+#else
+  static_cast<void>(root);
+  return false;
+#endif
+}
+
 /** Whether every public value under `root` is the one that a rounding pass over
  * the whole tree would write. True where there is nothing to compare: a Yoga
  * without the check, or a root with the legacy pass. */
 inline bool roundedAsByFullPass(YGNodeRef root) {
 #if NACAR_ORACLE_HAS_ROUNDING_CHECK
-  auto* const node = facebook::yoga::resolveRef(root);
-  return node->hasErrata(
-             facebook::yoga::Errata::PixelGridRoundingFeedsLayout) ||
-      facebook::yoga::isRoundedAsByFullPass(node);
+  return legacyRounding(root) ||
+      facebook::yoga::isRoundedAsByFullPass(facebook::yoga::resolveRef(root));
 #else
   static_cast<void>(root);
   return true;

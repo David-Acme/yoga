@@ -6,6 +6,7 @@
  */
 
 #include "nacar/oracle/src/Engine.h"
+#include "nacar/oracle/src/EmbedderCopy.h"
 
 #include <yoga/Yoga.h>
 
@@ -265,6 +266,7 @@ bool hasDirtyNode(YGNodeRef node) {
 void verify(
     Model& model,
     const LiveTree& live,
+    EmbedderCopy& embedder,
     const Edit& layout,
     std::size_t step,
     const std::string& label,
@@ -283,10 +285,13 @@ void verify(
   if (hasDirtyNode(live.ref(0))) {
     report.dirtySteps += 1;
   }
-  if (!roundedAsByFullPass(live.ref(0))) {
+  const bool flagged = embedder.follows(
+      model, [&](std::size_t index) { return live.ref(index); });
+  if (!flagged || !roundedAsByFullPass(live.ref(0))) {
     report.roundingSteps += 1;
     if (report.roundingDetail.empty()) {
-      report.roundingDetail = "step " + std::to_string(step) + " " + label;
+      report.roundingDetail = "step " + std::to_string(step) + " " + label +
+          (flagged ? "" : " flags");
     }
   }
   FreshTree fresh{model, scaleOf(model, options)};
@@ -463,6 +468,7 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
   report.fingerprint = FNV_OFFSET;
   Model model{scenario.scale, scenario.grid, scenario.dropped};
   LiveTree live{model, scaleOf(model, options)};
+  EmbedderCopy embedder;
   std::vector<Edit> edits;
   std::size_t step = 0;
   try {
@@ -486,7 +492,16 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
       for (const auto& edit : edits) {
         if (edit.kind == EditKind::Layout) {
           if (laidOut) {
-            verify(model, live, edit, step, label, report, options, entropy);
+            verify(
+                model,
+                live,
+                embedder,
+                edit,
+                step,
+                label,
+                report,
+                options,
+                entropy);
           }
         } else {
           live.apply(edit);

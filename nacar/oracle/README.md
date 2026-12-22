@@ -276,6 +276,11 @@ time goes to stderr.
 - **model**: `--check-model` found a difference between the model and Yoga's
   getters. This is a bug in the oracle, not in Yoga.
 - **nondeterministic**: `--twice` produced different fingerprints for a seed.
+- **rounding**: after a layout, a public value is not the one that rounding the
+  whole tree would write, or an embedder that reads boxes only where
+  `hasNewLayout` leads it (`src/EmbedderCopy.h`) misses one that changed. The
+  flags are not judged on a tree with the legacy rounding pass. Any such step
+  fails the gate.
 
 ## Scenarios and the shrinker
 

@@ -8,6 +8,7 @@
 #include "nacar/oracle/src/Extended.h"
 
 #include "nacar/oracle/src/Depth.h"
+#include "nacar/oracle/src/EmbedderCopy.h"
 
 #include <yoga/Yoga.h>
 
@@ -230,13 +231,27 @@ class Run {
   }
 
   void checkRounding(YGNodeRef root, const char* which) {
-    if (roundedAsByFullPass(root)) {
-      return;
+    if (!roundedAsByFullPass(root)) {
+      roundingFailure(which);
     }
+  }
+
+  void roundingFailure(const std::string& which) {
     report_.roundingSteps += 1;
     if (report_.roundingDetail.empty()) {
       report_.roundingDetail =
           "step " + std::to_string(step_) + " " + label_ + " " + which;
+    }
+  }
+
+  /** The legacy pass leaves cached subtrees it moved without the flag, so the
+   * flags are read but not judged there. */
+  void checkFlags(const Model& model, const TreeState& tree) {
+    EmbedderCopy& embedder = inSession_ ? cloneCopy_ : originalCopy_;
+    const bool followed = embedder.follows(
+        model, [&](std::size_t index) { return tree.refs[index]; });
+    if (!followed && !legacyRounding(tree.refs[0])) {
+      roundingFailure(inSession_ ? "clone flags" : "tree flags");
     }
   }
 
@@ -368,6 +383,7 @@ class Run {
       }
     }
     clone_.leaves = original_.leaves;
+    cloneCopy_ = originalCopy_;
     inSession_ = true;
   }
 
@@ -404,6 +420,7 @@ class Run {
     } else {
       checkRounding(tree.refs[0], "tree");
     }
+    checkFlags(*model, tree);
     checkTree(*model, tree, edit, inSession_);
     if (inSession_) {
       checkOriginal();
@@ -569,6 +586,8 @@ class Run {
   std::array<YGConfigRef, CONFIG_POOL> configs_{};
   TreeState original_;
   TreeState clone_;
+  EmbedderCopy originalCopy_;
+  EmbedderCopy cloneCopy_;
   bool inSession_ = false;
   std::vector<std::size_t> sessionNodes_;
   NodeSnapshot snapshot_;

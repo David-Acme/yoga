@@ -71,7 +71,8 @@ struct Report {
   std::size_t dirtySteps = 0;
   /** Layouts after which some public value of the live tree, or of the
    * original in a clone session, was not the one that rounding the whole tree
-   * would write, and the first of them. */
+   * would write, or following hasNewLayout missed a changed box, and the first
+   * of them. */
   std::size_t roundingSteps = 0;
   std::string roundingDetail;
   /** With RunOptions::depth: layouts after which a depth or z differs between
