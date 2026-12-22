@@ -265,19 +265,24 @@ and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
   `flex: <number>` there stood for `0px`. Under `WebFlexBasis`, a basis stored
   by a pass with no main size became the flex base size of a later pass.
 - **Changed:** the basis comes from the request
-  ([percentage flex bases](reference/percentage-flex-basis.md)). The old rules
-  are the erratum `FlexBasisKeptBetweenPasses`, bit 24, part of `Classic`.
+  ([percentage flex bases](reference/percentage-flex-basis.md)). A percentage
+  that a column cannot resolve stands for the item's content, not for its
+  `height`. The old rules are the erratum `FlexBasisKeptBetweenPasses`, bit 24,
+  part of `Classic`.
 - **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
-  `313b2ffe`, `a8908222`, `45eb731d` and `bb111e30`, test `51582ccb`.
+  `313b2ffe`, `a8908222`, `45eb731d`, `bb111e30` and `5568b516`, tests
+  `51582ccb` and `1c8fe20f`.
 - **Upstream:** none has a fix for both issues.
-- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 12267 / 2952 to
-  1718 / 854, grid 12441 / 3053 to 2258 / 1025, extended 4184 / 1280 to
-  667 / 424, clones 549 / 347 to 94 / 75, clone grid 6044 / 2776 to 5830 / 2663.
-  A few seeds that were clean now fail, or fail earlier. The determinism hash
-  changes in 101 of the 480 flat trees: with the parts reverted in this order,
-  `flex: <number>` as `0%` explains none, the contribution with no main size
-  26, the definiteness of percentages 16, and no longer reading a stored basis
-  the other 59. COSTLINE
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 12180 / 2929 to
+  1606 / 812, grid 12023 / 2984 to 1805 / 930, extended 4159 / 1266 to
+  643 / 407, clones 538 / 343 to 83 / 71, clone grid 6044 / 2776 to 5831 / 2663.
+  A few seeds that were clean now fail, or fail earlier
+  ([which and why](spikes/2026-12-22-flex-basis-across-layouts.md)). Of 8000
+  random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048
+  with the default errata, from 5627.
+  Every bench row costs 0.6% to 3.2% more instructions, with the same results,
+  measure calls and allocations: a full layout of nested nodes 2.9%, and
+  `no-change` 26 instructions.
 - **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
 
 ### Static position of a grid's absolute child
