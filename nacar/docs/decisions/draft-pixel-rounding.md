@@ -19,9 +19,8 @@ position is relative to the parent's public edge and a size runs between rounded
 absolute edges. The rules are in
 [the reference page](../reference/rounding.md).
 
-`YGErrataPixelGridRoundingFeedsLayout` (bit 16) restores the earlier pass, which
-also rounds the sizes that measurements are cached under. It is part of
-`YGErrataClassic` and not of the default errata.
+`YGErrataPixelGridRoundingFeedsLayout` (bit 16) restores the earlier pass. It is
+part of `YGErrataClassic` and not of the default errata.
 
 ## Consequences
 

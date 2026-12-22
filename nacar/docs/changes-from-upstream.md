@@ -96,13 +96,11 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   was not laid out again was rounded from its own rounded values, so a live tree
   could differ from a new one. A node type change did not mark the node dirty.
 - **Changed:** one pass writes the public values from the unrounded layout
-  (`yoga/algorithm/PixelGrid.cpp`), clones a shared node before it changes it,
-  and measurement caches compare unrounded sizes. See
-  [rounding](reference/rounding.md). The erratum `PixelGridRoundingFeedsLayout`
-  restores the old results.
+  (`yoga/algorithm/PixelGrid.cpp`) and clones a shared node before it changes
+  it. See [rounding](reference/rounding.md). The erratum
+  `PixelGridRoundingFeedsLayout` restores the old results.
 - **Also edits:** `enums.py` and the generated enums,
-  `gentest/src/buildLayoutTree.ts`, `tests/CacheTest.cpp`,
-  `tests/NodeSizeTest.cpp`, and the generated rounding and static-position tests
+  `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`, and the generated rounding and static-position tests
   in C++, Java and JavaScript.
 - **Commits:** `e1e4332c` to `99bbebcd` on `rounding-final`.
 - **Upstream:** react/yoga#2067, react/yoga#2215, and the open

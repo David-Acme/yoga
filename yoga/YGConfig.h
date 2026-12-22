@@ -98,10 +98,9 @@ YG_EXPORT float YGConfigGetPointScaleFactor(YGConfigConstRef config);
  *
  * YGErrataPixelGridRoundingFeedsLayout keeps the pixel grid's earlier
  * rounding of cached layouts. A cached subtree keeps the rounding of its
- * previous position, a cached root that moves does not round its children
- * again, and a measurement is cached under its available sizes rounded to the
- * pixel grid. Clearing it makes layout read only unrounded values: a cached
- * subtree is rounded from the unrounded layout, as a fresh layout is.
+ * previous position, and a cached root that moves does not round its children
+ * again. Clearing it makes layout read only unrounded values: a cached subtree
+ * is rounded from the unrounded layout, as a fresh layout is.
  * YGErrataAll and YGErrataClassic include it.
  */
 YG_EXPORT void YGConfigSetErrata(YGConfigRef config, YGErrata errata);

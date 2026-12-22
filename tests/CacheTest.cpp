@@ -219,35 +219,12 @@ TEST_F(
   EXPECT_FALSE(canUse);
 }
 
-TEST_F(CacheTest, subPixelSpecsAreNotEquivalentByDefault) {
-  // At a point scale factor of 2, 10.25 and 10.5 would snap to the same
-  // physical pixel. Layout reads unrounded sizes, so the cache compares them
-  // raw and must not reuse a measurement made for a different spec.
+TEST_F(CacheTest, pixelGridRoundingMakesSubPixelSpecsEquivalent) {
+  // At a point scale factor of 2, both 10.25 and 10.5 snap to 10.5 on the
+  // physical pixel grid. Specs that differ by less than one device pixel
+  // must be treated as identical so we can reuse the cache; without grid
+  // rounding, inexactEquals(10.25, 10.5) is false and the cache would miss.
   config_->setPointScaleFactor(2.0f);
-
-  const bool canUse = canUseCachedMeasurement(
-      SizingMode::StretchFit,
-      /*availableWidth=*/10.25f,
-      SizingMode::StretchFit,
-      /*availableHeight=*/20.0f,
-      SizingMode::StretchFit,
-      /*lastAvailableWidth=*/10.5f,
-      SizingMode::StretchFit,
-      /*lastAvailableHeight=*/20.0f,
-      /*lastComputedWidth=*/10.5f,
-      /*lastComputedHeight=*/20.0f,
-      0.0f,
-      0.0f,
-      config_);
-
-  EXPECT_FALSE(canUse);
-}
-
-TEST_F(CacheTest, pixelGridRoundingFeedsLayoutMakesSubPixelSpecsEquivalent) {
-  // With the errata, both 10.25 and 10.5 snap to 10.5 on the physical pixel
-  // grid at a point scale factor of 2, so the cache is reused as before.
-  config_->setPointScaleFactor(2.0f);
-  config_->setErrata(Errata::PixelGridRoundingFeedsLayout);
 
   const bool canUse = canUseCachedMeasurement(
       SizingMode::StretchFit,

@@ -57,8 +57,7 @@ ones: 16 bytes.
 
 The erratum `PixelGridRoundingFeedsLayout`, part of `Classic` and `All`, restores
 the earlier pass. It rounds positions relative to the parent, reads its own
-rounded values again for a subtree that was not laid out, and rounds the sizes
-that measurements are compared by. See
+rounded values again for a subtree that was not laid out. See
 [the decision](../decisions/draft-pixel-rounding.md).
 
 ## Differences from Chromium

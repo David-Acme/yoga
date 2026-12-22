@@ -42,8 +42,8 @@ compared only for a node with children.
 "Compatible" (`canUseCachedMeasurement`) is wider. For each axis, one of these
 must hold:
 
-- the mode is the same, and the available sizes are equal (with the erratum
-  `PixelGridRoundingFeedsLayout`, after rounding to the pixel grid);
+- the mode is the same, and the available sizes are equal after rounding to the
+  pixel grid (without rounding when the point scale factor is 0);
 - the request is `StretchFit`, and its size minus the margin equals the computed
   size;
 - the request is `FitContent`, the entry was measured with no bound or a larger
@@ -54,6 +54,8 @@ must hold:
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
   keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
 - The min-content sizes, tagged with the generation that computed them.
+- The rounded layout of a subtree that was not laid out again, see
+  [rounding](rounding.md).
 
 ## Known limit
 

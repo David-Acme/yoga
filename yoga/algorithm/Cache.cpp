@@ -21,22 +21,20 @@ static bool isCompatibleSize(
     const float lastAvailableSize,
     const float lastComputedSize,
     const float margin,
-    const float pointScaleFactor,
-    const bool roundsCacheKeys) {
+    const float pointScaleFactor) {
   if (sizeMode == lastSizeMode) {
     // Keep rounding for extreme constraints whose rounded values could overflow
     if (availableSize == lastAvailableSize &&
         std::abs(availableSize) < std::numeric_limits<float>::max() / 4) {
       return true;
     }
-    const bool roundsKeys = roundsCacheKeys && pointScaleFactor != 0;
-    const float effectiveSize = roundsKeys
-        ? roundValueToPixelGrid(availableSize, pointScaleFactor, false, false)
-        : availableSize;
-    const float effectiveLastSize = roundsKeys
-        ? roundValueToPixelGrid(
-              lastAvailableSize, pointScaleFactor, false, false)
-        : lastAvailableSize;
+    const float effectiveSize = pointScaleFactor == 0
+        ? availableSize
+        : roundValueToPixelGrid(availableSize, pointScaleFactor, false, false);
+    const float effectiveLastSize = pointScaleFactor == 0
+        ? lastAvailableSize
+        : roundValueToPixelGrid(
+              lastAvailableSize, pointScaleFactor, false, false);
     if (yoga::inexactEquals(effectiveSize, effectiveLastSize)) {
       return true;
     }
@@ -75,8 +73,6 @@ bool canUseCachedMeasurement(
   }
 
   const float pointScaleFactor = config->getPointScaleFactor();
-  const bool roundsCacheKeys =
-      config->hasErrata(Errata::PixelGridRoundingFeedsLayout);
 
   return isCompatibleSize(
              widthMode,
@@ -85,8 +81,7 @@ bool canUseCachedMeasurement(
              lastAvailableWidth,
              lastComputedWidth,
              marginRow,
-             pointScaleFactor,
-             roundsCacheKeys) &&
+             pointScaleFactor) &&
       isCompatibleSize(
              heightMode,
              availableHeight,
@@ -94,8 +89,7 @@ bool canUseCachedMeasurement(
              lastAvailableHeight,
              lastComputedHeight,
              marginColumn,
-             pointScaleFactor,
-             roundsCacheKeys);
+             pointScaleFactor);
 }
 
 } // namespace facebook::yoga
