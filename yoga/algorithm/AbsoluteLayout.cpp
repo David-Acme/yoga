@@ -644,13 +644,12 @@ bool layoutAbsoluteDescendants(
        * offset is complicated since the two nodes can have different main/cross
        * axes.
        */
-      const bool flexFlow = followsFlexFlow(currentNode);
       const FlexDirection parentMainAxis = resolveDirection(
-          flexFlow ? currentNode->style().flexDirection() : FlexDirection::Row,
+          followsFlexFlow(currentNode) ? currentNode->style().flexDirection()
+                                       : FlexDirection::Row,
           currentNodeDirection);
-      const FlexDirection parentCrossAxis = flexFlow
-          ? resolveCrossDirection(parentMainAxis, currentNodeDirection)
-          : FlexDirection::Column;
+      const FlexDirection parentCrossAxis =
+          resolveCrossDirection(parentMainAxis, currentNodeDirection);
 
       const bool horizontalInsetsDefined =
           child->style().horizontalInsetsDefined();
