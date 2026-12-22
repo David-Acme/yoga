@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/YGNodeDepth.h>
+#include <yoga/node/Node.h>
 
 // A clone shares its children, and a change to the display of one recounts the
 // display: contents children of its owner only. The clone has to count again
@@ -100,16 +101,20 @@ YGNodeRef toggled(YGNodeRef root, Shape shape) {
 
 enum class Setter { Display, CopyStyle };
 
-void setDisplay(YGNodeRef node, YGDisplay display, Setter setter) {
+// Changes the display of `node` when called. The style to copy is made before,
+// so that only the change itself can make a count old
+std::function<void()>
+displayChange(YGNodeRef node, YGDisplay display, Setter setter) {
   if (setter == Setter::Display) {
-    YGNodeStyleSetDisplay(node, display);
-    return;
+    return [=] { YGNodeStyleSetDisplay(node, display); };
   }
   const YGNodeRef source = YGNodeNew();
   YGNodeCopyStyle(source, node);
   YGNodeStyleSetDisplay(source, display);
-  YGNodeCopyStyle(node, source);
-  YGNodeFree(source);
+  return [=] {
+    YGNodeCopyStyle(node, source);
+    YGNodeFree(source);
+  };
 }
 
 } // namespace
@@ -129,7 +134,9 @@ TEST(CloneContents, clone_lays_out_as_a_fresh_tree) {
                 << " laid out first " << laidOutFirst << " clones " << clones
                 << " setter " << static_cast<int>(setter));
             const YGNodeRef root = build(shape);
-            setDisplay(toggled(root, shape), before, setter);
+            YGNodeStyleSetDisplay(toggled(root, shape), before);
+            const auto change =
+                displayChange(toggled(root, shape), after, setter);
             if (laidOutFirst) {
               layOut(root, 200);
             }
@@ -138,7 +145,7 @@ TEST(CloneContents, clone_lays_out_as_a_fresh_tree) {
             if (clones == 2) {
               copies[1] = YGNodeClone(copies[0]);
             }
-            setDisplay(toggled(root, shape), after, setter);
+            change();
 
             const YGNodeRef fresh = build(shape);
             YGNodeStyleSetDisplay(toggled(fresh, shape), after);
@@ -147,6 +154,13 @@ TEST(CloneContents, clone_lays_out_as_a_fresh_tree) {
               layOut(copies[i], 210);
               layOut(fresh, 210);
               expectSameLayout(copies[i], fresh);
+              // A count too high gives the same layout through a longer walk
+              const YGNodeRef holder = shape == Shape::NestedContents
+                  ? at(copies[i], {0})
+                  : copies[i];
+              EXPECT_EQ(
+                  facebook::yoga::resolveRef(holder)->hasContentsChildren(),
+                  after == YGDisplayContents);
             }
             layOut(root, 220);
             layOut(fresh, 220);
@@ -302,22 +316,23 @@ TEST(CloneContents, tree_whose_child_another_tree_took) {
 
 // The rule of reference/layout-algorithm.md: nothing done to a shared child
 // dirties a clone, and a copy of the child put in its place does
+// 2D only: the depth pass of a 3D layout copies shared children
 TEST(CloneContents, clone_learns_of_a_change_when_it_lays_the_node_out) {
   const YGNodeRef root = sized(100, 100);
   const YGNodeRef x = sized(30, 10);
   append(root, x);
-  layOut(root, 100);
+  YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
   const YGNodeRef copy = YGNodeClone(root);
   YGNodeStyleSetHeight(x, 50);
   EXPECT_FALSE(YGNodeIsDirty(copy));
-  layOut(copy, 100);
+  YGNodeCalculateLayout(copy, 100, 100, YGDirectionLTR);
   EXPECT_EQ(YGNodeLayoutGetHeight(at(copy, {0})), 10);
 
   const YGNodeRef replacement = YGNodeClone(x);
   YGNodeStyleSetHeight(replacement, 60);
   YGNodeSwapChild(copy, replacement, 0);
   EXPECT_TRUE(YGNodeIsDirty(copy));
-  layOut(copy, 100);
+  YGNodeCalculateLayout(copy, 100, 100, YGDirectionLTR);
   EXPECT_EQ(YGNodeLayoutGetHeight(at(copy, {0})), 60);
 
   YGNodeFreeRecursive(copy);
