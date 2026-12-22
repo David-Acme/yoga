@@ -3322,10 +3322,13 @@ void calculateLayout(
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
   } else if (
-      const auto max = usedMaxDimension(
-          node, direction, Dimension::Width, ownerWidth, ownerWidth);
-      max.isDefined()) {
-    width = max.unwrap();
+      node->style()
+          .resolvedMaxDimension(
+              direction, Dimension::Width, ownerWidth, ownerWidth)
+          .isDefined()) {
+    width = usedMaxDimension(
+                node, direction, Dimension::Width, ownerWidth, ownerWidth)
+                .unwrap();
     widthSizingMode = SizingMode::FitContent;
   } else {
     width = ownerWidth;
@@ -3346,10 +3349,13 @@ void calculateLayout(
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
   } else if (
-      const auto max = usedMaxDimension(
-          node, direction, Dimension::Height, ownerHeight, ownerWidth);
-      max.isDefined()) {
-    height = max.unwrap();
+      node->style()
+          .resolvedMaxDimension(
+              direction, Dimension::Height, ownerHeight, ownerWidth)
+          .isDefined()) {
+    height = usedMaxDimension(
+                 node, direction, Dimension::Height, ownerHeight, ownerWidth)
+                 .unwrap();
     heightSizingMode = SizingMode::FitContent;
   } else {
     height = ownerHeight;
