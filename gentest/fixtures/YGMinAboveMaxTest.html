@@ -257,6 +257,12 @@
   <div style="min-width: 75%; max-width: 25%;">XXX XXX XXX XXX XXX XXX</div>
 </div>
 
+<!-- A percentage of an indefinite height is no limit, so it must not fix the
+     size -->
+<div id="min_above_max_percent_height_indefinite" style="width: 135px; align-items: flex-start;">
+  <div style="height: 135px; min-height: 205%; max-height: 110%;"></div>
+</div>
+
 <div id="min_above_max_web_basis_item" data-experiments="WebFlexBasis" style="flex-direction: row; max-width: 160px; height: 20px;">
   <div style="flex-basis: 175px; flex-shrink: 2;"></div>
   <div style="min-width: 50px; max-width: 0px;"></div>
