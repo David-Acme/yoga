@@ -345,24 +345,26 @@ void YGNodeSetChildren(
       detachOwnedChild(oldChild);
     }
   }
-  size_t size = 0;
   bool hasDepth = false;
-  for (yoga::Node* child : childrenVector) {
+  bool isListedTwice = false;
+  for (yoga::Node*& child : childrenVector) {
     const auto* const previous = child->getOwner();
-    // Only an earlier turn of this loop can have written that: listed twice
-    if (previous == owner) {
-      continue;
-    }
     if (previous != kept) {
+      // Only an earlier turn of this loop can have written that
+      if (previous == owner) {
+        isListedTwice = true;
+        child = nullptr;
+        continue;
+      }
       forgetBorrowedDepth(child);
       joinOwner(owner, child);
     }
     child->storeOwner(owner);
     hasDepth = hasDepth || child->getDepth() != nullptr;
-    childrenVector[size++] = child;
   }
-  const bool isListedTwice = size != childrenVector.size();
-  childrenVector.resize(size);
+  if (isListedTwice) {
+    std::erase(childrenVector, nullptr);
+  }
 
   owner->takeChildren(std::move(childrenVector));
   if (hasDepth) {

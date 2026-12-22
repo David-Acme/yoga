@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <yoga/node/Node.h>
 
 #include <array>
 #include <stdexcept>
@@ -281,4 +282,14 @@ TEST(YogaTest, set_children_keeps_the_depth_of_the_children_it_keeps) {
   YGNodeSetChildren(tree.root, reversed.data(), reversed.size());
 
   EXPECT_EQ(YGNodeLayoutGetZ(tree.children[0]), 2);
+}
+
+// The C++ Node::setChildren changes the list alone, so a child that left it
+// that way still names the node as its owner. It is not listed twice
+TEST(YogaTest, set_children_takes_back_a_child_the_cpp_list_let_go) {
+  const Tree tree;
+  facebook::yoga::resolveRef(tree.root)->setChildren({});
+  YGNodeSetChildren(tree.root, tree.children.data(), tree.children.size());
+
+  expectChildren(tree, {tree.children[0], tree.children[1]});
 }
