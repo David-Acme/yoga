@@ -8,6 +8,8 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
+#include <vector>
+
 using namespace ::testing;
 
 class YogaTest_HadOverflowTests : public Test {
@@ -357,4 +359,239 @@ TEST_F(YogaTest_HadOverflowTests, grid_bounded_aspect_ratio_has_no_overflow) {
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
   EXPECT_FALSE(YGNodeLayoutGetHadOverflow(root));
+}
+
+// A live tree reports the flags of a new tree with the same styles, whatever
+// layouts it had before. The parameter is FixFlexBasisFitContent
+class YogaTest_HadOverflowHistory : public TestWithParam<bool> {
+ protected:
+  YogaTest_HadOverflowHistory() : config(YGConfigNew()) {
+    YGConfigSetExperimentalFeatureEnabled(
+        config, YGExperimentalFeatureFixFlexBasisFitContent, GetParam());
+  }
+
+  ~YogaTest_HadOverflowHistory() override {
+    for (auto root : roots) {
+      YGNodeFreeRecursive(root);
+    }
+    YGConfigFree(config);
+  }
+
+  YGNodeRef node(YGNodeRef owner = nullptr) {
+    const YGNodeRef child = YGNodeNewWithConfig(config);
+    if (owner == nullptr) {
+      roots.push_back(child);
+    } else {
+      YGNodeInsertChild(owner, child, YGNodeGetChildCount(owner));
+    }
+    return child;
+  }
+
+  // A 100x100 column holding a 50 tall box with an 80 tall one inside
+  struct Boxes {
+    YGNodeRef root;
+    YGNodeRef box;
+    YGNodeRef content;
+  };
+
+  Boxes boxes(float contentHeight) {
+    const auto root = node();
+    YGNodeStyleSetWidth(root, 100);
+    YGNodeStyleSetHeight(root, 100);
+    const auto box = node(root);
+    YGNodeStyleSetHeight(box, 50);
+    const auto content = node(box);
+    YGNodeStyleSetHeight(content, contentHeight);
+    return {root, box, content};
+  }
+
+  static void layout(YGNodeRef root) {
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  }
+
+  // Every node's flag, in tree order
+  static std::vector<bool> flags(YGNodeRef root) {
+    std::vector<bool> all{YGNodeLayoutGetHadOverflow(root)};
+    for (size_t i = 0; i < YGNodeGetChildCount(root); i++) {
+      const auto below = flags(YGNodeGetChild(root, i));
+      all.insert(all.end(), below.begin(), below.end());
+    }
+    return all;
+  }
+
+  YGConfigRef config;
+  std::vector<YGNodeRef> roots;
+};
+
+INSTANTIATE_TEST_SUITE_P(FitContent, YogaTest_HadOverflowHistory, Bool());
+
+static YGSize measure100x300(
+    YGNodeConstRef,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  return {
+      widthMode == YGMeasureModeExactly ? width : 100,
+      heightMode == YGMeasureModeExactly ? height : 300};
+}
+
+TEST_P(YogaTest_HadOverflowHistory, container_that_loses_its_children) {
+  const auto live = boxes(80);
+  layout(live.root);
+  ASSERT_TRUE(YGNodeLayoutGetHadOverflow(live.box));
+  YGNodeRemoveChild(live.box, live.content);
+  YGNodeFree(live.content);
+  layout(live.root);
+
+  const auto fresh = node();
+  YGNodeStyleSetWidth(fresh, 100);
+  YGNodeStyleSetHeight(fresh, 100);
+  YGNodeStyleSetHeight(node(fresh), 50);
+  layout(fresh);
+  EXPECT_EQ(flags(live.root), flags(fresh));
+}
+
+TEST_P(YogaTest_HadOverflowHistory, container_that_becomes_a_measured_leaf) {
+  const auto live = boxes(80);
+  layout(live.root);
+  YGNodeRemoveChild(live.box, live.content);
+  YGNodeFree(live.content);
+  YGNodeSetMeasureFunc(live.box, measure100x300);
+  layout(live.root);
+
+  const auto fresh = node();
+  YGNodeStyleSetWidth(fresh, 100);
+  YGNodeStyleSetHeight(fresh, 100);
+  const auto leaf = node(fresh);
+  YGNodeStyleSetHeight(leaf, 50);
+  YGNodeSetMeasureFunc(leaf, measure100x300);
+  layout(fresh);
+  EXPECT_EQ(flags(live.root), flags(fresh));
+}
+
+// The parent reads the flag of a stretched item after measuring it at a size it
+// knows, which lays nothing out
+TEST_P(
+    YogaTest_HadOverflowHistory,
+    parent_of_an_item_measured_at_a_known_size) {
+  const auto live = boxes(80);
+  layout(live.root);
+  YGNodeStyleSetHeight(live.content, 10);
+  layout(live.root);
+
+  const auto fresh = boxes(10);
+  layout(fresh.root);
+  EXPECT_EQ(flags(live.root), flags(fresh.root));
+}
+
+TEST_P(YogaTest_HadOverflowHistory, parent_of_display_contents) {
+  auto build = [&](float contentHeight) {
+    const auto made = boxes(contentHeight);
+    const auto contents = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(contents, YGDisplayContents);
+    YGNodeRemoveChild(made.box, made.content);
+    YGNodeInsertChild(made.box, contents, 0);
+    YGNodeInsertChild(contents, made.content, 0);
+    return made;
+  };
+  const auto live = build(80);
+  layout(live.root);
+  YGNodeStyleSetHeight(live.content, 10);
+  layout(live.root);
+
+  const auto fresh = build(10);
+  layout(fresh.root);
+  EXPECT_EQ(flags(live.root), flags(fresh.root));
+}
+
+TEST_P(YogaTest_HadOverflowHistory, clone) {
+  const auto original = boxes(80);
+  layout(original.root);
+
+  const auto clone = YGNodeClone(original.root);
+  roots.push_back(clone);
+  const auto box = YGNodeClone(original.box);
+  YGNodeSwapChild(clone, box, 0);
+  const auto content = YGNodeClone(original.content);
+  YGNodeSwapChild(box, content, 0);
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeMarkDirty(content);
+  layout(clone);
+
+  const auto fresh = boxes(10);
+  layout(fresh.root);
+  EXPECT_EQ(flags(clone), flags(fresh.root));
+}
+
+// A layout answered from the cache of a box restores its size, and has to
+// restore its flag: a flex box is left saying yes, a grid box saying no
+TEST_P(YogaTest_HadOverflowHistory, layout_answered_from_the_cache) {
+  for (const auto display : {YGDisplayFlex, YGDisplayGrid}) {
+    auto build = [&]() {
+      const auto root = node();
+      YGNodeStyleSetWidthMaxContent(root);
+      const auto outer = node(root);
+      YGNodeStyleSetDisplay(outer, display);
+      const auto middle = node(outer);
+      const auto inner = node(middle);
+      YGNodeStyleSetHeight(inner, 150);
+      YGNodeSetMeasureFunc(node(inner), measure100x300);
+      return root;
+    };
+    const auto live = build();
+    YGNodeCalculateLayout(live, 0, YGUndefined, YGDirectionLTR);
+    YGNodeCalculateLayout(live, 300, 500, YGDirectionLTR);
+
+    const auto fresh = build();
+    YGNodeCalculateLayout(fresh, 300, 500, YGDirectionLTR);
+    EXPECT_EQ(flags(live), flags(fresh)) << "display " << display;
+  }
+}
+
+// A container overflows if one of its items does, also when the item gets its
+// size from the container
+TEST_P(YogaTest_HadOverflowHistory, container_reports_an_item_of_a_known_size) {
+  const auto made = boxes(80);
+  layout(made.root);
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box));
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root));
+}
+
+// Wrapped and baseline aligned containers lay their items out again when they
+// align their lines
+TEST_P(YogaTest_HadOverflowHistory, container_that_aligns_lines_reports_items) {
+  for (const bool wraps : {true, false}) {
+    const auto made = boxes(80);
+    YGNodeStyleSetHeightAuto(made.box);
+    YGNodeStyleSetMaxHeight(made.box, 50);
+    if (wraps) {
+      YGNodeStyleSetFlexWrap(made.root, YGWrapWrap);
+    } else {
+      YGNodeStyleSetFlexDirection(made.root, YGFlexDirectionRow);
+      YGNodeStyleSetAlignItems(made.root, YGAlignBaseline);
+    }
+    layout(made.root);
+    EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box)) << wraps;
+    EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root)) << wraps;
+  }
+}
+
+TEST_P(YogaTest_HadOverflowHistory, grid_lanes_reports_items) {
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  const auto made = boxes(80);
+  YGNodeStyleSetDisplay(made.root, YGDisplayGridLanes);
+  layout(made.root);
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box));
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root));
+}
+
+// An absolute child is not an item: its container does not overflow with it
+TEST_P(YogaTest_HadOverflowHistory, absolute_child_does_not_climb) {
+  const auto made = boxes(80);
+  YGNodeStyleSetPositionType(made.box, YGPositionTypeAbsolute);
+  layout(made.root);
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box));
+  EXPECT_FALSE(YGNodeLayoutGetHadOverflow(made.root));
 }
