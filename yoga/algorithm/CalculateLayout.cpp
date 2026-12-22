@@ -52,8 +52,9 @@ constinit std::atomic<uint32_t> gCurrentGenerationCount(0);
 // that is not definite: the container is a column whose own height is
 // indefinite, and the item has no definite height, no definite flex basis
 // (css-flexbox-1 §9.8) and no aspect ratio to take a height from its width.
-// Yoga's `flex: <number>` is not a definite flex basis here: it stands for the
-// web's, whose basis is `0%`, which an indefinite container cannot resolve.
+// A percentage basis cannot resolve there and stands for the content, so the
+// `height` beside it sets no main size. `flex: <number>` is the web's `0%`.
+// The errata that keep a stored flex basis take the height in both cases.
 static bool isIndefiniteMainSizeOfColumnItem(
     const yoga::Node* const node,
     const float ownerHeight) {
@@ -65,9 +66,11 @@ static bool isIndefiniteMainSizeOfColumnItem(
     owner = owner->getOwner();
   }
   return owner != nullptr && isColumn(owner->style().flexDirection()) &&
-      node->getProcessedDimension(Dimension::Height)
-          .resolve(ownerHeight)
-          .isUndefined() &&
+      (node->getProcessedDimension(Dimension::Height)
+           .resolve(ownerHeight)
+           .isUndefined() ||
+       (!node->hasErrata(Errata::FlexBasisKeptBetweenPasses) &&
+        node->processFlexBasis().isPercent())) &&
       node->style().flexBasis().resolve(ownerHeight).isUndefined() &&
       node->style().aspectRatio().isUndefined();
 }

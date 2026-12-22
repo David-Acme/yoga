@@ -455,10 +455,10 @@ inline bool computeFlexBasisForChild(
   if (webFlexBasis) {
     // A percentage flex basis resolves against the container's main size, which
     // is indefinite while the container is sized by its content; the available
-    // size is only an upper bound. The item is then sized as if its flex basis
-    // were `auto`. The spec says `content` (css-flexbox-1 §7.2.3); `auto` keeps
-    // an item's `width` in a row's size, as its max-content contribution does
-    // in a browser.
+    // size is only an upper bound. In a row the item is then sized as if its
+    // flex basis were `auto`: that keeps its `width` in the row's size, as its
+    // max-content contribution does in a browser. In a column it is its content
+    // (css-flexbox-1 §7.2.3).
     const bool isPercentageOfIndefiniteMainSize =
         !hasExactMainSize && styleFlexBasis.isPercent();
 
@@ -551,8 +551,11 @@ inline bool computeFlexBasisForChild(
         child->hasDefiniteLength(Dimension::Width, ownerWidth) &&
         !(isFlexibleLengthInContentSizedRow &&
           child->getProcessedDimension(Dimension::Width).isPercent());
+    // A percentage basis of a column that got here did not resolve, so it
+    // stands for the content, which the item's `height` is not
     const bool isColumnStyleDimDefined =
-        child->hasDefiniteLength(Dimension::Height, ownerHeight);
+        child->hasDefiniteLength(Dimension::Height, ownerHeight) &&
+        (isMainAxisRow || keepsFlexBasis || !styleFlexBasis.isPercent());
     if (isMainAxisRow && isRowStyleDimDefined) {
       // The width is definite, so use that as the flex basis.
       const FloatOptional paddingAndBorder =
