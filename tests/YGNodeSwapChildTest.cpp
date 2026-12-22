@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/YGNodeDepth.h>
+#include <yoga/node/Node.h>
 
 namespace {
 
@@ -57,6 +58,21 @@ YGSize measureContext(
   return {side, side};
 }
 
+YGSize measureOther(
+    YGNodeConstRef /*node*/,
+    float /*width*/,
+    YGMeasureMode /*widthMode*/,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/) {
+  return {1, 1};
+}
+
+int dirtiedCount = 0;
+
+void countDirtied(YGNodeConstRef /*node*/) {
+  dirtiedCount++;
+}
+
 float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
   return height;
 }
@@ -66,8 +82,12 @@ float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
 TEST(YogaTest, swap_child_lets_go_of_the_replaced_child) {
   Tree tree;
   YGNodeRef added = column(50, 40);
+  dirtiedCount = 0;
+  YGNodeSetDirtiedFunc(tree.child, countDirtied);
   YGNodeSwapChild(tree.root, added, 0);
 
+  // As when it is removed, it is not told it is dirty
+  EXPECT_EQ(dirtiedCount, 0);
   ASSERT_EQ(YGNodeGetOwner(tree.child), nullptr);
   EXPECT_TRUE(YGFloatIsUndefined(YGNodeLayoutGetWidth(tree.child)));
   EXPECT_TRUE(YGNodeIsDirty(tree.child));
@@ -208,7 +228,7 @@ TEST(YogaTest, swap_child_marks_dirty_for_a_clone_with_other_inputs) {
     if (input == 0) {
       YGNodeSetContext(added, &otherSide);
     } else if (input == 1) {
-      YGNodeSetMeasureFunc(added, nullptr);
+      YGNodeSetMeasureFunc(added, measureOther);
     } else if (input == 2) {
       YGNodeSetBaselineFunc(added, baseline);
     } else if (input == 3) {
@@ -328,4 +348,40 @@ TEST(YogaTest, swap_child_of_a_contents_node_looks_at_its_children) {
     YGNodeFreeRecursive(box);
     YGNodeFreeRecursive(root);
   }
+}
+
+// Both are cleaned by the same layout, to the same results, holding other nodes
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_of_a_dirty_node) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef original = column(50, 40);
+  YGNodeStyleSetPositionType(original, YGPositionTypeAbsolute);
+  YGNodeInsertChild(original, column(10, 10), 0);
+  YGNodeInsertChild(root, original, 0);
+  YGNodeRef added = cloneWithChildren(original);
+  YGNodeStyleSetWidth(YGNodeGetChild(added, 0), 20);
+  YGNodeRef holder = column(200, 100);
+  YGNodeStyleSetPositionType(holder, YGPositionTypeAbsolute);
+  YGNodeInsertChild(holder, added, 0);
+  YGNodeInsertChild(root, holder, 1);
+  layout(root);
+
+  YGNodeSwapChild(root, added, 0);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeFreeRecursive(original);
+  // Which it now shares with the root
+  YGNodeFreeRecursive(holder);
+  YGNodeFreeRecursive(root);
+}
+
+// React Native copies a node with its C++ copy constructor
+TEST(YogaTest, swap_child_marks_dirty_for_a_copy_of_a_dirty_shared_child) {
+  Tree tree;
+  YGNodeRef clone = YGNodeClone(tree.root);
+  YGNodeStyleSetHeight(tree.child, 70);
+  YGNodeRef copy = new facebook::yoga::Node(
+      *facebook::yoga::resolveRef(tree.child));
+  YGNodeSwapChild(clone, copy, 0);
+
+  EXPECT_TRUE(YGNodeIsDirty(clone));
+  YGNodeFreeRecursive(clone);
 }
