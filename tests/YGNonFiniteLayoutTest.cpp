@@ -108,7 +108,7 @@ std::pair<float, float> mixedMarginItemLeftAndWidth(
 } // namespace
 
 TEST(YGFlexAutoMarginErrataTest, MixedMarginsAreReadInTheItemDirection) {
-  const std::pair<float, float> fitted{75, 20};
+  const std::pair<float, float> fitted{75.0f, 20.0f};
   EXPECT_EQ(mixedMarginItemLeftAndWidth(YGErrataNone, YGDisplayFlex), fitted);
   EXPECT_EQ(mixedMarginItemLeftAndWidth(YGErrataNone, YGDisplayGrid), fitted);
 }
@@ -116,10 +116,10 @@ TEST(YGFlexAutoMarginErrataTest, MixedMarginsAreReadInTheItemDirection) {
 TEST(YGFlexAutoMarginErrataTest, ClassicKeepsLegacyMixedMarginDirection) {
   EXPECT_EQ(
       mixedMarginItemLeftAndWidth(YGErrataClassic, YGDisplayFlex),
-      (std::pair<float, float>{0, 95}));
+      (std::pair<float, float>{0.0f, 95.0f}));
   EXPECT_EQ(
       mixedMarginItemLeftAndWidth(YGErrataClassic, YGDisplayGrid),
-      (std::pair<float, float>{5, 95}));
+      (std::pair<float, float>{5.0f, 95.0f}));
 }
 
 TEST(
