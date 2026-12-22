@@ -393,6 +393,26 @@ TEST(YogaTest, depth_of_display_none_and_contents) {
   EXPECT_DEPTH(below, 0, 0);
 }
 
+// The 2D layout lays out a root whatever its display, so the depth passes do
+TEST(YogaTest, depth_of_a_root_that_is_display_none_or_contents) {
+  Tree tree;
+  YGNodeRef group = Tree::add(tree.root);
+  YGNodeRef leaf = Tree::add(group);
+  YGNodeRef flat = Tree::add(tree.root);
+  YGNodeStyleSetHeight(flat, 10);
+  YGNodeStyleSetDepth(leaf, 10);
+  YGNodeStyleSetDepthAlignItems(tree.root, YGDepthAlignFront);
+  for (const auto display : {YGDisplayNone, YGDisplayContents}) {
+    YGNodeStyleSetDisplay(tree.root, display);
+    tree.layout(50);
+    EXPECT_EQ(YGNodeLayoutGetHeight(flat), 10);
+    EXPECT_DEPTH(tree.root, 50, 0);
+    EXPECT_DEPTH(group, 10, 40);
+    EXPECT_DEPTH(leaf, 10, 0);
+    EXPECT_DEPTH(flat, 0, 50);
+  }
+}
+
 TEST(YogaTest, depth_follows_edits_and_removal) {
   Tree tree;
   YGNodeRef group = Tree::add(tree.root);

@@ -102,12 +102,16 @@ class Solver {
     return YGNodeStyleGetPositionType(node) == YGPositionTypeAbsolute;
   }
 
-  // Whether the node takes part in the layout as a box
+  // Whether the node takes part in the layout as a box. The root does,
+  // whatever its display, as in 2D.
   bool shown(YGNodeRef node) const {
+    if (node == root_) {
+      return true;
+    }
     if (contents(node)) {
       return false;
     }
-    for (; node != nullptr; node = YGNodeGetParent(node)) {
+    for (; node != root_; node = YGNodeGetParent(node)) {
       if (hidden(node)) {
         return false;
       }
@@ -116,9 +120,9 @@ class Solver {
   }
 
   // The parent whose box holds the node
-  static YGNodeRef box(YGNodeRef node) {
+  YGNodeRef box(YGNodeRef node) const {
     YGNodeRef parent = YGNodeGetParent(node);
-    while (contents(parent)) {
+    while (parent != root_ && contents(parent)) {
       parent = YGNodeGetParent(parent);
     }
     return parent;
@@ -318,9 +322,6 @@ class Fuzzer {
       case 3:
         YGNodeCopyStyle(
             node, all[static_cast<size_t>(pick(static_cast<int>(all.size())))]);
-        if (node == root_) {
-          YGNodeStyleSetDisplay(node, YGDisplayFlex);
-        }
         break;
       case 4:
         clearDepth(node);
@@ -380,13 +381,11 @@ class Fuzzer {
         YGNodeStyleSetPositionType(node, static_cast<YGPositionType>(pick(3)));
         break;
       case 5:
-        if (node != root_) {
-          YGNodeStyleSetDisplay(
-              node,
-              pick(3) == 0       ? YGDisplayNone
-                  : pick(2) == 0 ? YGDisplayContents
-                                 : YGDisplayFlex);
-        }
+        YGNodeStyleSetDisplay(
+            node,
+            pick(3) == 0       ? YGDisplayNone
+                : pick(2) == 0 ? YGDisplayContents
+                               : YGDisplayFlex);
         break;
       case 6:
         YGNodeSetAlwaysFormsContainingBlock(node, pick(2) == 0);
