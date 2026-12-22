@@ -2944,20 +2944,17 @@ std::optional<float> calculateLayoutImpl(
   return std::nullopt;
 }
 
-// Whether an item of a column can be changed by the definiteness of the column's
-// height: it has a percentage flex basis, or it is itself changed by its own,
-// which follows from the column's
-static bool hasItemReadingHeightDefiniteness(const yoga::Node* const node) {
-  const auto& children = node->getChildren();
-  return std::any_of(
-      children.begin(), children.end(), [](const yoga::Node* const child) {
-        if (child->style().display() == Display::Contents) {
-          return hasItemReadingHeightDefiniteness(child);
-        }
-        return child->style().positionType() != PositionType::Absolute &&
-            (child->getLayout().readsHeightDefiniteness() ||
-             child->processFlexBasis().isPercent());
-      });
+// An item changed by the definiteness of its own height is changed by that of
+// its column, which it follows from
+static void markColumnOfReader(const yoga::Node* const node) {
+  auto owner = node->getOwner();
+  while (owner != nullptr && owner->style().display() == Display::Contents) {
+    owner = owner->getOwner();
+  }
+  if (owner != nullptr && isColumn(owner->style().flexDirection()) &&
+      node->style().positionType() != PositionType::Absolute) {
+    owner->getLayout().setReadsHeightDefiniteness(true);
+  }
 }
 
 //
@@ -3239,12 +3236,10 @@ bool calculateLayoutInternal(
     newCacheEntry->ownerHeight = ownerHeight;
     newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
     newCacheEntry->isHeightDefinite = isHeightDefinite;
-    if (node->getChildCount() != 0 &&
-        isColumn(node->style().flexDirection()) &&
-        !layout->readsHeightDefiniteness() &&
-        hasItemReadingHeightDefiniteness(node)) {
-      layout->setReadsHeightDefiniteness(true);
-    }
+  }
+
+  if (layout->readsHeightDefiniteness()) {
+    markColumnOfReader(node);
   }
 
   if (performLayout) {

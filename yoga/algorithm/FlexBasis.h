@@ -941,6 +941,9 @@ template <bool useRowContributions>
       child->setLayoutComputedFlexBasis(FloatOptional(0));
     } else {
       const auto flexBasis = child->processFlexBasis();
+      if (flexBasis.isPercent() && !isRow(mainAxis)) {
+        node->getLayout().setReadsHeightDefiniteness(true);
+      }
       bool takesRowContributions = false;
       if constexpr (useRowContributions) {
         if (flexBasis.isPoints() && child->isNodeFlexible()) {
