@@ -59,7 +59,9 @@ endif()
 include(GoogleTest)
 enable_testing()
 
-add_executable(nacar_oracle_test test/HistoryTest.cpp)
+add_executable(nacar_oracle_test
+  test/GridRuleTest.cpp
+  test/HistoryTest.cpp)
 target_link_libraries(nacar_oracle_test PRIVATE nacar_oracle GTest::gtest_main)
 target_compile_definitions(nacar_oracle_test PRIVATE
   "NACAR_ORACLE_FLEX_BASELINE=\"${CMAKE_CURRENT_SOURCE_DIR}/flex-baseline.txt\""
