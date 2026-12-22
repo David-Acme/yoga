@@ -192,7 +192,16 @@ TEST(YogaTest, wrapping_row_is_as_wide_as_its_grid_item_under_classic) {
 // repeat or areas. Grid lanes with one row and no columns stack their items
 // along it. The widths are those of Chrome 159.
 TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
-  enum class Rows { One, Two, Repeated, Areas, Lanes, LanesWithColumn };
+  enum class Rows {
+    One,
+    Dense,
+    Two,
+    Repeated,
+    Areas,
+    Lanes,
+    LanesWithColumn,
+    LanesWithoutRow,
+  };
   YGConfigRef config = YGConfigNew();
   YGConfigSetErrata(config, YGErrataNone);
   YGConfigSetExperimentalFeatureEnabled(
@@ -200,12 +209,14 @@ TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
 
   for (const Rows rows :
        {Rows::One,
+        Rows::Dense,
         Rows::Two,
         Rows::Repeated,
         Rows::Areas,
         Rows::Lanes,
-        Rows::LanesWithColumn}) {
-    const bool lanes = rows == Rows::Lanes || rows == Rows::LanesWithColumn;
+        Rows::LanesWithColumn,
+        Rows::LanesWithoutRow}) {
+    const bool lanes = rows >= Rows::Lanes;
     YGNodeRef root = YGNodeNewWithConfig(config);
     YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
     YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
@@ -219,11 +230,14 @@ TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
     insertBox(grid, 30, 10);
 
     if (!lanes) {
-      YGNodeStyleSetGridAutoFlow(grid, YGGridAutoFlowColumn);
+      YGNodeStyleSetGridAutoFlow(
+          grid,
+          rows == Rows::Dense ? YGGridAutoFlowColumnDense
+                              : YGGridAutoFlowColumn);
     }
     if (rows == Rows::Areas) {
       YGNodeStyleSetGridTemplateAreasCount(grid, 2, 1, 0);
-    } else {
+    } else if (rows != Rows::LanesWithoutRow) {
       const size_t count = rows == Rows::Two ? 2 : 1;
       YGNodeStyleSetGridTemplateRowsCount(grid, count);
       for (size_t i = 0; i < count; i++) {
@@ -242,9 +256,9 @@ TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
 
     YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
-    EXPECT_EQ(
-        rows == Rows::One || rows == Rows::Lanes ? 60.0f : 30.0f,
-        YGNodeLayoutGetWidth(grid))
+    const bool isOneRow =
+        rows == Rows::One || rows == Rows::Dense || rows == Rows::Lanes;
+    EXPECT_EQ(isOneRow ? 60.0f : 30.0f, YGNodeLayoutGetWidth(grid))
         << static_cast<int>(rows);
 
     YGNodeFreeRecursive(root);
