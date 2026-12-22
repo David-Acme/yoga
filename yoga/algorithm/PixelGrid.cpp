@@ -140,15 +140,11 @@ struct Rounded {
   bool uniform;
 };
 
-// Splits a coordinate into its whole pixel and the part in [0, 1) above it
+// Splits a coordinate into its whole pixel and the part above it, which is 1
+// for a value that is below zero by less than a double near 1 can hold
 void splitPixel(const double value, double& whole, double& part) {
   whole = std::floor(value);
   part = value - whole;
-  // A value just below a whole pixel
-  if (part >= 1.0) {
-    whole += 1.0;
-    part -= 1.0;
-  }
 }
 
 // Writes the public layout of a node and, withSubtree, of the nodes below it.
@@ -186,7 +182,6 @@ Rounded roundChildren(
         }
         node->cloneChildIfNeeded(index);
         child = node->getChild(index);
-        child->setHasNewLayout(true);
       }
     }
     // A node without children has no frame and nothing to skip: the pass for
