@@ -9,24 +9,15 @@
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/TrailingPosition.h>
 
 namespace facebook::yoga {
 
-// Whether absolutely positioned children are placed as grid layout places
-// them: against the padding box, in the inline and block axes, by their
-// self-alignment.
-static bool isGridContainer(const yoga::Node* const node) {
-  const Display display = node->style().display();
-  return display == Display::Grid ||
-      (display == Display::GridLanes &&
-       node->getConfig()->isExperimentalFeatureEnabled(
-           ExperimentalFeature::GridLanes));
-}
-
-// flex-direction and flex-wrap do not apply to a grid container, which places
-// an absolute child on its inline and block axes
+// A grid container places its absolute children as grid layout places its
+// items: against the padding box, in the inline and block axes, by their
+// self-alignment. flex-direction and flex-wrap do not apply to it
 static bool followsFlexFlow(const yoga::Node* const parent) {
   return !isGridContainer(parent) ||
       parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);

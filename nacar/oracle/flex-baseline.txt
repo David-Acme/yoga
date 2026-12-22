@@ -9,3 +9,5 @@ mismatch_seeds=10
 nonfinite_steps=0
 nonfinite_seeds=0
 fingerprint=8a17f9cfe0ee0951
+overflow_steps=3
+overflow_seeds=2

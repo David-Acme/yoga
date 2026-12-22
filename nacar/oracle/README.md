@@ -108,6 +108,13 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
+The overflow flags have counts of their own, outside the fingerprint, in all
+three passes. `overflow_steps` and `overflow_seeds` count layouts where a flag of
+the live tree is not the new tree's, or changes on the original of a clone
+session. `silent_steps` counts layouts where a container does not report the
+overflow of an item, and must be 0. Why the other two are not 0 is in
+[overflow](../docs/reference/had-overflow.md#where-a-live-tree-can-differ).
+
 `flex-baseline.txt` and `grid-baseline.txt` hold the current counts and
 fingerprints, which are the same under GCC and Clang, in Debug and Release. The
 mismatch counts are not zero: both passes still have history-dependent
