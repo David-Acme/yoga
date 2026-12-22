@@ -490,23 +490,27 @@ class Run {
         report_.fingerprint = fold(
             fold(report_.fingerprint, bitsOf(actual[field])),
             bitsOf(expected[field]));
-        const std::string where =
-            "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
-        const std::string values = " live=" + describeFloat(actual[field]) +
-            " fresh=" + describeFloat(expected[field]);
+        // Built only for a finding: this loop runs for every field of every
+        // node after every layout
+        const auto detail = [&] {
+          return "node " + std::to_string(node) + " " +
+              LAYOUT_FIELD_NAMES[field] +
+              " live=" + describeFloat(actual[field]) +
+              " fresh=" + describeFloat(expected[field]);
+        };
         if (bitsOf(actual[field]) != bitsOf(expected[field])) {
           record(
               clone ? FailureKind::CloneMismatch : FailureKind::Mismatch,
               std::string{"mismatch "} + LAYOUT_FIELD_NAMES[field] + " " +
                   label_,
-              where + values);
+              detail());
         }
         if (!std::isfinite(actual[field])) {
           record(
               clone ? FailureKind::CloneNonFinite : FailureKind::NonFinite,
               std::string{"nonfinite "} + LAYOUT_FIELD_NAMES[field] + " " +
                   label_,
-              where + values);
+              detail());
         }
       }
     }

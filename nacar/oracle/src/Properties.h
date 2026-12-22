@@ -25,6 +25,10 @@
 #define NACAR_ORACLE_HAS_GRID 0
 #endif
 
+#ifndef NACAR_ORACLE_HAS_GRID_LANES
+#define NACAR_ORACLE_HAS_GRID_LANES 0
+#endif
+
 #ifndef NACAR_ORACLE_HAS_CSS_NORMAL
 #define NACAR_ORACLE_HAS_CSS_NORMAL 0
 #endif
@@ -41,6 +45,7 @@ namespace nacar::oracle {
 
 inline constexpr bool HAS_ORDER = NACAR_ORACLE_HAS_ORDER != 0;
 inline constexpr bool HAS_GRID = NACAR_ORACLE_HAS_GRID != 0;
+inline constexpr bool HAS_GRID_LANES = NACAR_ORACLE_HAS_GRID_LANES != 0;
 /** The extended pass needs YGNodeClone, YGNodeSetNodeType and
  * YGConfigSetErrata. */
 inline constexpr bool HAS_EXTENDED = NACAR_ORACLE_HAS_EXTENDED != 0;
@@ -149,6 +154,15 @@ Value defaultValue(Prop prop);
 /** C++ float literal that round-trips, or YGUndefined for NaN. */
 std::string formatFloat(float value);
 Value randomValue(Prop prop, bool grid, Random& random);
+/** The Display value of a grid lanes container. */
+Value lanesDisplay();
+/** A Display value of a grid lanes tree: lanes half of the time, else grid,
+ * flex, none or contents. */
+Value randomLanesDisplay(Random& random);
+/** Turns the experimental grid lanes feature of `config` on, when `lanes`. */
+void enableLanes(YGConfigRef config, bool lanes);
+/** The line of a reproduction that does what enableLanes does. */
+std::string printLanesFeature(bool lanes, std::string_view config);
 
 /** True when the fresh tree must apply this slot. */
 bool needsApplying(Prop prop, std::size_t sub, const Value& value);

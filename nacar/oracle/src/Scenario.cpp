@@ -92,10 +92,18 @@ Scenario generate(std::uint64_t seed, bool grid, std::size_t steps) {
   return scenario;
 }
 
-Scenario generateExtended(std::uint64_t seed, std::size_t steps) {
+Scenario generateLanes(std::uint64_t seed, std::size_t steps) {
+  Scenario scenario = generate(seed, true, steps);
+  scenario.lanes = HAS_GRID_LANES;
+  return scenario;
+}
+
+Scenario
+generateExtended(std::uint64_t seed, std::size_t steps, bool historyErrata) {
   Random random{seed};
   Scenario scenario;
   scenario.extended = true;
+  scenario.historyErrata = historyErrata;
   scenario.rootEntropy = random.next();
   scenario.steps.reserve(steps);
   for (std::size_t index = 0; index < steps; ++index) {
@@ -141,8 +149,11 @@ std::string serialize(const Scenario& scenario) {
         << step.destination << ' ' << step.entropy << ' ' << step.width << ' '
         << step.height << ' ' << static_cast<unsigned>(step.direction);
   }
+  // At most one of: extended, extended with every erratum, grid lanes
   if (scenario.extended) {
-    out << " x";
+    out << (scenario.historyErrata ? " xh" : " x");
+  } else if (scenario.lanes) {
+    out << " l";
   }
   return out.str();
 }
@@ -174,10 +185,12 @@ Scenario deserialize(const std::string& text) {
   }
   std::string flag;
   if (in >> flag) {
-    if (flag != "x") {
+    if (flag != "x" && flag != "xh" && flag != "l") {
       throw std::invalid_argument{"malformed scenario: " + text};
     }
-    scenario.extended = true;
+    scenario.extended = flag != "l";
+    scenario.historyErrata = flag == "xh";
+    scenario.lanes = flag == "l";
   }
   return scenario;
 }
