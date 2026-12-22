@@ -17,6 +17,18 @@
 using namespace facebook;
 using namespace facebook::yoga;
 
+namespace {
+
+// A node without a depth record reads its depth from its owner's last layout,
+// so it has none once its owner changes
+void forgetBorrowedDepth(yoga::Node* node) {
+  if (node->getLayout().depthSource() != DepthSource::Record) {
+    node->getLayout().setDepthSource(DepthSource::None);
+  }
+}
+
+} // namespace
+
 YGNodeRef YGNodeNew(void) {
   return YGNodeNewWithConfig(YGConfigGetDefault());
 }
@@ -147,6 +159,7 @@ void YGNodeInsertChild(
 
   owner->insertChild(child, index);
   child->setOwner(owner);
+  forgetBorrowedDepth(child);
   owner->markDirtyAndPropagate();
 }
 
@@ -156,6 +169,15 @@ void YGNodeSwapChild(
     const size_t index) {
   auto owner = resolveRef(ownerRef);
   auto child = resolveRef(childRef);
+
+  // The replaced child keeps pointing at its owner, which it may outlive
+  yoga::Node* previous = owner->getChild(index);
+  if (previous != child && previous->getOwner() == owner) {
+    forgetBorrowedDepth(previous);
+  }
+  if (child->getOwner() != owner) {
+    forgetBorrowedDepth(child);
+  }
 
   owner->replaceChild(child, index);
   child->setOwner(owner);
@@ -253,6 +275,9 @@ void YGNodeSetChildren(
     }
     owner->setChildren(childrenVector);
     for (yoga::Node* child : childrenVector) {
+      if (child->getOwner() != owner) {
+        forgetBorrowedDepth(child);
+      }
       child->setOwner(owner);
     }
     owner->markDirtyAndPropagate();

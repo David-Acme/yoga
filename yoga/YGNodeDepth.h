@@ -104,8 +104,9 @@ YG_EXPORT void YGNodeCalculateLayout3D(
  * results are reset then.
  *
  * A node that sets no depth style, with none below it, keeps no depth or z of
- * its own: they are read from its parent's last 3D layout, also once
- * YGNodeSwapChild has taken it out.
+ * its own: they are read from its parent's last 3D layout. So it has none, and
+ * reads 0, from the moment its parent changes until it is laid out again, also
+ * where the 2D results are kept, as after YGNodeSwapChild.
  */
 YG_EXPORT float YGNodeLayoutGetDepth(YGNodeConstRef node);
 /**
