@@ -197,3 +197,74 @@ TEST(YGFlexAutoMarginErrataTest, LegacyCountReadsTheOwnerDirection) {
     YGConfigFree(config);
   }
 }
+
+// The container is right to left and its owner left to right, where `margin-end`
+// does not hide the left margin. Legacy counts the auto margin there and does
+// not find it when it places the item, so `justify-content` is ignored too
+TEST(YGFlexAutoMarginErrataTest, LegacyCountIgnoresTheContainerDirection) {
+  for (const auto& [errata, left] :
+       {std::pair{YGErrataNone, 5.0f},
+        std::pair{YGErrataFlexAutoMarginUsesContainerDirection, 80.0f},
+        std::pair{YGErrataClassic, 80.0f}}) {
+    const YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    const YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDirection(root, YGDirectionRTL);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetJustifyContent(root, YGJustifyFlexEnd);
+    YGNodeStyleSetWidth(root, 100);
+    const YGNodeRef child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(child, 20);
+    YGNodeStyleSetHeight(child, 10);
+    YGNodeStyleSetMarginAuto(child, YGEdgeLeft);
+    YGNodeStyleSetMargin(child, YGEdgeEnd, 5);
+    YGNodeInsertChild(root, child, 0);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(child), left) << "errata " << errata;
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
+
+// The free space goes to the right of a right-to-left item with an auto
+// `margin-start`, so it moves the item after it. Chrome 159 gives 0 and 80
+TEST(YGFlexAutoMarginErrataTest, AutoMarginAfterAnItemMovesTheNextOne) {
+  const YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 100);
+  for (size_t i = 0; i < 2; ++i) {
+    const YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetWidth(item, 20);
+    YGNodeStyleSetHeight(item, 10);
+    YGNodeInsertChild(root, item, i);
+  }
+  YGNodeStyleSetDirection(YGNodeGetChild(root, 0), YGDirectionRTL);
+  YGNodeStyleSetMarginAuto(YGNodeGetChild(root, 0), YGEdgeStart);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(YGNodeGetChild(root, 0)), 0.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetLeft(YGNodeGetChild(root, 1)), 80.0f);
+  YGNodeFreeRecursive(root);
+}
+
+// An item reads its margins in its own direction only while one is auto
+TEST(YGFlexAutoMarginErrataTest, AutoMarginSetBackLeavesNoTrace) {
+  const auto leftAfter = [](bool wasAuto) {
+    const YGNodeRef root = YGNodeNew();
+    YGNodeStyleSetDisplay(root, YGDisplayGrid);
+    YGNodeStyleSetWidth(root, 100);
+    const YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetDirection(item, YGDirectionRTL);
+    YGNodeStyleSetWidth(item, 20);
+    YGNodeStyleSetHeight(item, 10);
+    if (wasAuto) {
+      YGNodeStyleSetMarginAuto(item, YGEdgeStart);
+    }
+    YGNodeStyleSetMargin(item, YGEdgeStart, 5);
+    YGNodeInsertChild(root, item, 0);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    const float left = YGNodeLayoutGetLeft(item);
+    YGNodeFreeRecursive(root);
+    return left;
+  };
+  EXPECT_EQ(leftAfter(true), leftAfter(false));
+}

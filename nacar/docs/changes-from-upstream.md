@@ -374,11 +374,15 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   measure calls and allocations: a full layout of nested nodes 2.7%, and
   `no-change` 26 instructions. In CPU cycles, over 40 orders of the functions in
   the library, full layouts of nested nodes cost 0.9% to 1.4% more and a root
-  resize 1.5%, with no difference beyond the noise for flat trees. On top of the
-  pixel rounding, over 30 orders, a full layout of 10000 nested nodes costs
-  2.4% ± 0.7 more, and one of 10000 texts 1.2% ± 0.9. The cost is the
-  definiteness that each request now finds and each result keeps
+  resize 1.5%, with no difference beyond the noise for flat trees. The cost is
+  the definiteness that each request now finds and each result keeps
   ([decision 0019](decisions/0019-a-fix-may-cost.md)).
+  Together with the pixel rounding and the auto margins below, 60 of the 67 rows
+  take fewer instructions than `ada19dd8` and 7 take more. The most is a list
+  with a cloned path to a changed leaf, 4.1% to 5.6%, because every row answered
+  from its cache is told its definiteness again. In cycles, over 30 orders, that
+  is 3.2% ± 0.8 for 200 nodes and 2.4% ± 0.8 for 2000, and a full layout of 10000
+  nested nodes costs 0.9% ± 0.9 more.
 - **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
 
 ### Auto margins in the item's direction
