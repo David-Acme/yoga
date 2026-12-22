@@ -27,6 +27,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)             |
 | Which edges does a layout report?     | [Layout edges](reference/layout-edges.md)           |
 | Which style values are precomputed?   | [Style](reference/style.md)                         |
+| What does a node store?               | [Node storage](reference/node-storage.md)           |
 | Which errata bits exist?              | [Errata registry](reference/errata.md)              |
 | How do I build, and with which flags? | [Build](reference/build.md)                         |
 | What does CI check?                   | [Continuous integration](reference/ci.md)           |
