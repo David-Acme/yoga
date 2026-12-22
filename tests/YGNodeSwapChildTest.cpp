@@ -157,6 +157,13 @@ TEST(YogaTest, swap_child_lays_out_a_different_child) {
   YGNodeFreeRecursive(tree.child);
 }
 
+TEST(YogaTest, swap_child_of_a_clean_child_with_itself_keeps_the_cache) {
+  Tree tree;
+  YGNodeSwapChild(tree.root, tree.child, 0);
+  EXPECT_FALSE(YGNodeIsDirty(tree.root));
+  EXPECT_EQ(YGNodeGetOwner(tree.child), tree.root);
+}
+
 // A clean clone carries the results of what it replaces, so the cache holds
 TEST(YogaTest, swap_child_of_a_clean_clone_keeps_the_cache) {
   Tree tree;
@@ -508,6 +515,71 @@ TEST(YogaTest, swap_child_keeps_the_cache_for_clones_made_on_two_threads) {
   }
   EXPECT_FALSE(YGNodeIsDirty(root));
   YGNodeFreeRecursive(root);
+}
+
+// Rounding goes on where a layout answers from its cache, so a node that only
+// moved has other sizes below it, and its clone does not
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_made_before_a_move) {
+  YGNodeRef root = column(100, 200);
+  YGNodeRef spacer = column(100, 10);
+  YGNodeRef parent = column(100, 40);
+  YGNodeRef child = column(100, 20);
+  YGNodeInsertChild(child, column(10, 10.3f), 0);
+  YGNodeInsertChild(parent, child, 0);
+  YGNodeInsertChild(root, spacer, 0);
+  YGNodeInsertChild(root, parent, 1);
+  layout(root);
+
+  YGNodeRef added = cloneWithChildren(child);
+  YGNodeStyleSetHeight(spacer, 10.3f);
+  layout(root);
+  // A number given since the layout does not renew the older ones
+  YGNodeRef later = YGNodeClone(spacer);
+  YGNodeSwapChild(parent, added, 0);
+
+  EXPECT_TRUE(YGNodeIsDirty(parent));
+  YGNodeFree(later);
+  YGNodeFreeRecursive(child);
+  YGNodeFreeRecursive(root);
+}
+
+// The layout of a cloned root clones the children it shares, and numbers them
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_made_by_a_layout) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef child = YGNodeNew();
+  YGNodeStyleSetHeight(child, 10);
+  YGNodeInsertChild(root, child, 0);
+  layout(root);
+  YGNodeRef narrow = YGNodeClone(root);
+  YGNodeStyleSetWidth(narrow, 120);
+  layout(narrow);
+  YGNodeRef added = YGNodeGetChild(narrow, 0);
+  ASSERT_NE(added, child);
+
+  YGNodeSwapChild(root, added, 0);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  layout(root);
+  EXPECT_EQ(YGNodeLayoutGetWidth(added), 200);
+  YGNodeFree(child);
+  YGNodeFree(narrow);
+  YGNodeFreeRecursive(root);
+}
+
+// The number of a source is only good until the next layout, so a later clone
+// gets another
+TEST(YogaTest, swap_child_keeps_the_cache_for_a_clone_made_after_another) {
+  Tree tree;
+  YGNodeRef early = YGNodeClone(tree.child);
+  YGNodeRef other = column(1, 1);
+  layout(other);
+  YGNodeRef added = cloneWithChildren(tree.child);
+  EXPECT_NE(stampOf(added), stampOf(early));
+  YGNodeSwapChild(tree.root, added, 0);
+
+  EXPECT_FALSE(YGNodeIsDirty(tree.root));
+  YGNodeFree(early);
+  YGNodeFree(other);
+  YGNodeFreeRecursive(tree.child);
 }
 
 // A clone shares the child, which is then changed: only its owner hears of it

@@ -19,7 +19,17 @@
 namespace facebook::yoga {
 
 namespace {
-std::atomic<uint32_t> lastStamp{0};
+std::atomic<uint32_t> lastCloneStamp{0};
+// The last one given before the latest layout ended
+std::atomic<uint32_t> expiredCloneStamp{0};
+
+// Whether no layout has ended since the stamp was given
+bool isCurrentCloneStamp(const uint32_t stamp) {
+  // Acquire, so that `last` is not read as less than `expired`
+  const uint32_t expired = expiredCloneStamp.load(std::memory_order_acquire);
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  return stamp != 0 && stamp - expired - 1 < last - expired;
+}
 } // namespace
 
 Node::Node() : Node{&Config::getDefault()} {}
@@ -221,12 +231,26 @@ void Node::setDirty(bool isDirty) {
 }
 
 void Node::stampForClone() const {
-  if (isDirty_ || cloneStamp_.load() != 0) {
+  const uint32_t stamp = cloneStamp_.load();
+  if (isDirty_ || isCurrentCloneStamp(stamp)) {
     return;
   }
   // One number in 2^32 is 0, which says no copy and only loses a cache
   cloneStamp_.replace(
-      0, lastStamp.fetch_add(1, std::memory_order_relaxed) + 1);
+      stamp, lastCloneStamp.fetch_add(1, std::memory_order_relaxed) + 1);
+}
+
+void Node::expireCloneStamps() {
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  uint32_t expired = expiredCloneStamp.load(std::memory_order_relaxed);
+  // Another thread may have expired later ones
+  while (static_cast<int32_t>(last - expired) > 0 &&
+         !expiredCloneStamp.compare_exchange_weak(
+             expired,
+             last,
+             std::memory_order_release,
+             std::memory_order_relaxed)) {
+  }
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
@@ -496,33 +520,17 @@ bool Node::laysOutAs(const Node& other) const {
     return true;
   }
   // Every other change dirties the node or one above it, which takes its number
-  // away. A layout since the copy may have left the subtree with other results,
-  // so it has to be the same one
+  // away. A layout may leave other results without dirtying: other constraints,
+  // or the pixel rounding of a subtree that only moved. So none may have run
   const uint32_t stamp = cloneStamp_.load();
-  if (stamp == 0 || stamp != other.cloneStamp_.load() ||
-      layout_.generationCount != other.layout_.generationCount ||
-      nodeType_ != other.nodeType_ ||
-      alwaysFormsContainingBlock_ != other.alwaysFormsContainingBlock_ ||
-      context_ != other.context_ || measureFunc_ != other.measureFunc_ ||
-      rareData_.get(&NodeRareData::baselineFunc) !=
-          other.rareData_.get(&NodeRareData::baselineFunc) ||
-      rareData_.get(&NodeRareData::minContentMeasureFunc) !=
-          other.rareData_.get(&NodeRareData::minContentMeasureFunc)) {
-    return false;
-  }
-  // A layout resets a display: contents node, its generation too, and lays out
-  // its children for its owner
-  if (style_.display() == Display::Contents &&
-      !std::ranges::equal(
-          children_, other.children_, [](const Node* a, const Node* b) {
-            return a->laysOutAs(*b);
-          })) {
-    return false;
-  }
-  LayoutResults results = layout_;
-  // Where depth is read from, which the 2D results do not depend on
-  results.setDepthSource(other.layout_.depthSource());
-  return results == other.layout_;
+  return isCurrentCloneStamp(stamp) && stamp == other.cloneStamp_.load() &&
+      nodeType_ == other.nodeType_ &&
+      alwaysFormsContainingBlock_ == other.alwaysFormsContainingBlock_ &&
+      context_ == other.context_ && measureFunc_ == other.measureFunc_ &&
+      rareData_.get(&NodeRareData::baselineFunc) ==
+      other.rareData_.get(&NodeRareData::baselineFunc) &&
+      rareData_.get(&NodeRareData::minContentMeasureFunc) ==
+      other.rareData_.get(&NodeRareData::minContentMeasureFunc);
 }
 
 void Node::markDirtyAndPropagate() {

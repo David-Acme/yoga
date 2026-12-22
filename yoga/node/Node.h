@@ -197,12 +197,16 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   // Whether an owner's cached results hold with this node in place of `other`:
-  // both are clean copies of one laid out state, with the same 2D results
+  // both are clean copies of one state, and no layout has run since
   bool laysOutAs(const Node& other) const;
 
   // Numbers a clean node, so that a copy made now can be told for one. Const as
   // YGNodeClone is, which may run on several threads for one source
   void stampForClone() const;
+
+  // Called when a layout ends, on any tree. Shared children are cloned, and
+  // numbered, while it runs
+  static void expireCloneStamps();
 
   // 0, or the number of this node and of its clean copies
   uint32_t cloneStamp() const {
