@@ -75,6 +75,21 @@ None of them adds an [erratum](reference/errata.md).
   and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
+### Margins, borders and paddings on a cached layout
+
+- **Wrong:** a layout answered from a cache kept the margins, borders and
+  paddings of whatever visit wrote them last, a measurement included. Percent
+  and logical edges depended on the history of the tree.
+- **Changed:** a cache hit rewrites owner-dependent edges, and a measurement
+  puts the previous ones back ([layout edges](reference/layout-edges.md)).
+- **Commits:** `e2574cb9`, `0333ffe0`, `c002fd00`, `6a5b566b`.
+- **Upstream:** none recorded.
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 14281 / 3513 to
+  12267 / 2952, grid 14887 / 3729 to 12441 / 3053. Positions and sizes of a
+  fresh tree do not change; some of its reported margins and paddings do. Up to
+  1.1% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
+- **Decision:** [draft](decisions/draft-cached-layout-edges.md).
+
 ## Other upstream files the fork edits
 
 These can conflict on an upstream merge.

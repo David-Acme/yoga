@@ -25,6 +25,9 @@ upstream `b38f9324`.
   shown, and a child inserted there no longer gets a NaN size.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
+- Reported margins, borders and paddings that depend on the owner (percentages,
+  start and end edges) no longer keep values from an earlier layout or from a
+  measurement.
 
 ### Performance
 

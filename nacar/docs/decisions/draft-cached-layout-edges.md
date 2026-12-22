@@ -1,0 +1,62 @@
+# Edges on cached layouts
+
+Status: Proposed
+
+## Context
+
+Every visit, measure passes included, wrote a node's layout margins, borders and
+paddings from the owner width of that call. A layout answered from a cache wrote
+none, so it kept whatever the last visit left. Percent and logical edges then
+depended on the history of the tree. They could also differ, in one layout, from
+the edges that placed the box: a grid of width 200 with a measured item that has
+a 10% top margin put the item at 20 and reported a margin of 0.
+
+## Decision
+
+A layout answered from the node's cache rewrites the owner-dependent edges. A
+measure pass writes them while it runs and puts the previous ones back. The
+[layout edges reference](../reference/layout-edges.md) says which edges these
+are and when they are written. No erratum is added.
+
+## Consequences
+
+- Positions and sizes do not change. The determinism hash does not change.
+- Reported margins and paddings also change on a tree without history, where a
+  measure pass ran after the layout pass, mostly grid items with a measure
+  function. The new values are the ones the layout used.
+- Open: whether an erratum has to keep the old values in the Classic set. The
+  [errata policy](0003-errata-policy.md) asks for one when fresh output changes.
+- A node with a baseline callback and owner-dependent edges can cost the nodes
+  above it a cache hit.
+- A subtree that the layout cache reuses within its tolerance keeps the edges of
+  the reused layout.
+- `position` takes no part: the parent's algorithm writes it.
+- The bench margin of 0.1% is not met. The figures are in the
+  [study](../spikes/2026-12-21-cached-edge-designs.md).
+
+## Options considered
+
+The figures are in the [study](../spikes/2026-12-21-cached-edge-designs.md).
+
+- **Write on layout visits and on some cache hits only.** Lost: other cache hits
+  still leave another owner's edges. Reopen: not expected.
+- **Put the owner width in the layout cache key.** Lost: it failed the bench
+  margin on 35 of 46 rows. Reopen if cache keys become exact layout units.
+- **Stamp the owner width of the edges in `LayoutResults`.** Lost: it grew
+  `LayoutResults` by four bytes and failed 24 bench rows. Reopen: not expected.
+- **Measure passes write no edges.** Lost: callbacks then read the previous
+  layout's edges, which changed the layout itself. Reopen if callbacks get their
+  edges as arguments.
+- **Measure passes empty the owners' layout cache instead of restoring.** It was
+  the cheapest. Lost: a cached row then got a new layout pass, which changes
+  `hasNewLayout`. Reopen if hosts no longer depend on it.
+
+## Confirmation
+
+`tests/YGEdgeStampTest.cpp`, `tests/YGComputedMarginTest.cpp`,
+`tests/YGWebFlexBasisHistoryTest.cpp` and the
+[oracle](../../oracle/README.md).
+
+## Sources
+
+- The oracle's [root cause study](../spikes/2026-12-17-oracle-root-causes.md).
