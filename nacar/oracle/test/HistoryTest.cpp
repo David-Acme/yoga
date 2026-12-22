@@ -407,9 +407,19 @@ std::uint32_t namedErrata() {
   return named;
 }
 
-/** The errata that keep, on purpose, a layout that depends on earlier ones. */
-constexpr std::uint32_t KEPT_HISTORY = YGErrataPixelGridRoundingFeedsLayout |
-    YGErrataCacheReusesNearbySizes | YGErrataFlexBasisKeptBetweenPasses;
+/** The errata that keep, on purpose, a layout that depends on earlier ones.
+ * None in a Yoga without them. */
+template <typename Errata>
+constexpr std::uint32_t keptHistory() {
+  if constexpr (requires { Errata::YGErrataFlexBasisKeptBetweenPasses; }) {
+    return Errata::YGErrataPixelGridRoundingFeedsLayout |
+        Errata::YGErrataCacheReusesNearbySizes |
+        Errata::YGErrataFlexBasisKeptBetweenPasses;
+  } else {
+    return 0;
+  }
+}
+constexpr std::uint32_t KEPT_HISTORY = keptHistory<YGErrata>();
 
 } // namespace
 
