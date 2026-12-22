@@ -104,18 +104,20 @@ TEST(YogaTest, rounding_cached_root_rounds_its_child_when_it_moves_sideways) {
   YGNodeFreeRecursive(root);
 }
 
-TEST(YogaTest, rounding_text_width_within_tolerance_of_a_pixel_is_whole) {
+TEST(YogaTest, rounding_text_size_within_tolerance_of_a_pixel_is_whole) {
   const Config config{1};
   YGNodeRef root = YGNodeNewWithConfig(config.ref);
   YGNodeStyleSetWidth(root, 100);
   YGNodeRef text = addChild(root, config);
   YGNodeSetNodeType(text, YGNodeTypeText);
   YGNodeStyleSetMargin(text, YGEdgeLeft, 0.5F);
+  YGNodeStyleSetMargin(text, YGEdgeTop, 0.5F);
   YGNodeStyleSetWidth(text, 10.00002F);
-  YGNodeStyleSetHeight(text, 10);
+  YGNodeStyleSetHeight(text, 10.00002F);
 
   layout(root);
   EXPECT_EQ(YGNodeLayoutGetWidth(text), 10);
+  EXPECT_EQ(YGNodeLayoutGetHeight(text), 10);
 
   YGNodeFreeRecursive(root);
 }
