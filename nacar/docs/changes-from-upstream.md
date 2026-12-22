@@ -5,9 +5,10 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Two of them add an [erratum](reference/errata.md): the
-[static position of a grid's absolute child](#static-position-of-a-grids-absolute-child)
-and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
+Three of them add an [erratum](reference/errata.md): the
+[static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
+the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
+[`order` on grid items](#order-on-grid-items).
 
 ### Dirty flags under `display: none`
 
@@ -305,6 +306,27 @@ and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
   fewer instructions. Four trees of the determinism program change, 81, 254, 440
   and 464, and none with `Classic` forced.
 - **Decision:** [0022](decisions/0022-cache-exact-sizes.md).
+
+### `order` on grid items
+
+- **Wrong:** grid auto-placement and grid lanes placement walked the children in
+  document order, so `order` did nothing there.
+- **Changed:** both take the items in order-modified document order
+  ([css-grid-1 §6.3](https://www.w3.org/TR/css-grid-1/#order-property),
+  `grid/AutoPlacement.cpp`, `grid/GridLanesLayout.cpp`). The erratum
+  [`GridIgnoresOrder`](reference/errata.md) restores document order, and
+  `Classic` includes it. The ordered view now counts `display: contents`
+  children before copying them, so the copy is one allocation, in flex too.
+- **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
+- **Upstream:** none recorded.
+- **Effect:** a tree without `order` on grid items lays out as before, in 60,000
+  random grids a new tree equals one whose children are sorted by hand, and with
+  the erratum forced the grid output is the same as before. Oracle, 10000 seeds,
+  against `45542072`: flex and extended output is the same and grid goes from
+  12023 mismatch steps to 12022, in 2984 seeds, with no seed that passed now
+  failing. 46 bench scenarios, GCC: none runs more instructions, and 36 run up to
+  0.2% fewer. A layout with `display: contents` children allocates less.
+- **Decision:** [0023](decisions/0023-order-on-grid-items.md).
 
 ## Tools
 

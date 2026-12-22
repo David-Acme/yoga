@@ -12,6 +12,7 @@
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/OrderedChildren.h>
 #include <yoga/algorithm/grid/GridLayout.h>
 #include <yoga/algorithm/grid/LinePlacement.h>
 #include <yoga/algorithm/grid/TrackSizing.h>
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace facebook::yoga {
@@ -33,6 +35,65 @@ struct LaneItem {
   size_t span;
   bool isAutoPlaced;
 };
+
+struct ItemLinePlacement {
+  yoga::Node* node;
+  LinePlacement placement;
+  bool isAutoPlaced;
+};
+
+// The in-flow items with what their lines say in the grid axis, and the lines
+// the tracks have to reach.
+struct LinePlacements {
+  std::vector<ItemLinePlacement> items;
+  int32_t minStart;
+  int32_t maxEnd;
+};
+
+// Never inlined: the view of the children by `order` must not be in the frame
+// that recurses into the items.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+LinePlacements placeItemsByLines(
+    const yoga::Node* node,
+    bool lanesAreColumns,
+    int32_t explicitLineCount) {
+  std::vector<ItemLinePlacement> linePlacements;
+  linePlacements.reserve(node->getChildCount());
+  int32_t minStart = 0;
+  auto maxEnd = explicitLineCount - 1;
+  int32_t largestAutoPlacedSpan = 1;
+  // Items are placed along the stacking axis in order-modified document order
+  // (css-grid-3 §4.4)
+  const OrderedChildren children{
+      node, !node->hasErrata(Errata::GridIgnoresOrder)};
+  for (auto child : children) {
+    assert(child->processedDimensionsMatchStyle());
+    const auto& childStyle = child->style();
+    if (childStyle.display() == Display::None ||
+        childStyle.positionType() == PositionType::Absolute) {
+      continue;
+    }
+    const GridLine& startLine = lanesAreColumns ? childStyle.gridColumnStart()
+                                                : childStyle.gridRowStart();
+    const GridLine& endLine =
+        lanesAreColumns ? childStyle.gridColumnEnd() : childStyle.gridRowEnd();
+    const auto placement =
+        resolveLinePlacement(startLine, endLine, explicitLineCount);
+    const bool isAutoPlaced =
+        !isDefiniteLine(startLine) && !isDefiniteLine(endLine);
+    if (isAutoPlaced) {
+      largestAutoPlacedSpan = std::max(largestAutoPlacedSpan, placement.span);
+    } else {
+      minStart = std::min(minStart, placement.start);
+      maxEnd = std::max(maxEnd, placement.end);
+    }
+    linePlacements.push_back({child, placement, isAutoPlaced});
+  }
+  maxEnd = std::max(maxEnd, minStart + largestAutoPlacedSpan);
+  return {std::move(linePlacements), minStart, maxEnd};
+}
 
 } // namespace
 
@@ -111,40 +172,8 @@ void calculateGridLanesLayoutInternal(
   const auto explicitLineCount =
       static_cast<int32_t>(explicitTracks.size() + 1);
 
-  struct ItemLinePlacement {
-    yoga::Node* node;
-    LinePlacement placement;
-    bool isAutoPlaced;
-  };
-  std::vector<ItemLinePlacement> linePlacements;
-  linePlacements.reserve(node->getChildCount());
-  int32_t minStart = 0;
-  auto maxEnd = explicitLineCount - 1;
-  int32_t largestAutoPlacedSpan = 1;
-  for (auto child : node->getLayoutChildren()) {
-    assert(child->processedDimensionsMatchStyle());
-    const auto& childStyle = child->style();
-    if (childStyle.display() == Display::None ||
-        childStyle.positionType() == PositionType::Absolute) {
-      continue;
-    }
-    const GridLine& startLine = lanesAreColumns ? childStyle.gridColumnStart()
-                                                : childStyle.gridRowStart();
-    const GridLine& endLine =
-        lanesAreColumns ? childStyle.gridColumnEnd() : childStyle.gridRowEnd();
-    const auto placement =
-        resolveLinePlacement(startLine, endLine, explicitLineCount);
-    const bool isAutoPlaced =
-        !isDefiniteLine(startLine) && !isDefiniteLine(endLine);
-    if (isAutoPlaced) {
-      largestAutoPlacedSpan = std::max(largestAutoPlacedSpan, placement.span);
-    } else {
-      minStart = std::min(minStart, placement.start);
-      maxEnd = std::max(maxEnd, placement.end);
-    }
-    linePlacements.push_back({child, placement, isAutoPlaced});
-  }
-  maxEnd = std::max(maxEnd, minStart + largestAutoPlacedSpan);
+  auto [linePlacements, minStart, maxEnd] =
+      placeItemsByLines(node, lanesAreColumns, explicitLineCount);
   const auto trackCount = static_cast<size_t>(maxEnd - minStart);
 
   std::vector<LaneItem> items;

@@ -32,6 +32,7 @@ enum class Errata : uint32_t {
   FlexFactorSumBelowOneIgnored = YGErrataFlexFactorSumBelowOneIgnored,
   CacheReusesNearbySizes = YGErrataCacheReusesNearbySizes,
   GridAbsoluteLegacyStaticPosition = YGErrataGridAbsoluteLegacyStaticPosition,
+  GridIgnoresOrder = YGErrataGridIgnoresOrder,
   All = YGErrataAll,
   Classic = YGErrataClassic,
 };

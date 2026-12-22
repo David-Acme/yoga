@@ -74,8 +74,15 @@ Layout reads a node's children through two views.
   each `display: contents` child replaced by its own children.
 - `OrderedChildren` (`yoga/algorithm/OrderedChildren.h`): the same children
   sorted by `order`, with equal values in document order. Flex layout collects
-  its lines in this order, and baseline alignment uses it too. Grid layout does
-  not read `order`.
+  its lines in this order. Grid auto-placement and grid lanes placement take the
+  items in it
+  ([css-grid-1 §6.3](https://www.w3.org/TR/css-grid-1/#order-property)), or in
+  document order with the [erratum](errata.md) `GridIgnoresOrder`. Baseline
+  alignment uses it too.
+
+Once a grid has placed its items, sizing its tracks and aligning them give the
+same result in any order. An absolute child takes no place, so `order` changes
+nothing in its layout.
 
 The iterator of `getLayoutChildren` keeps the parents of the
 `display: contents` subtrees it is inside in a linked stack of its own. It does
@@ -123,7 +130,7 @@ A layout of a built tree allocates nothing, except in these cases.
 | ------------------------------------ | ------------------------------------------------------------------------------- |
 | A flex line of more than 16 items    | One buffer for each flex pass                                                   |
 | More than 16 children out of `order` | A copy of the children and a sort buffer, on each ordered walk                  |
-| A `display: contents` child          | A stack entry for each level entered, on each walk; an ordered walk also copies |
+| A `display: contents` child          | A stack entry for each level entered, on each walk; an ordered walk copies once |
 | A grid or grid-lanes container       | Its track and item lists, on each layout                                        |
 | A shared child of a cloned tree      | The child's own copy (copy-on-write)                                            |
 

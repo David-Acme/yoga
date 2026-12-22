@@ -143,6 +143,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "cache-reuses-nearby-sizes";
     case YGErrataGridAbsoluteLegacyStaticPosition:
       return "grid-absolute-legacy-static-position";
+    case YGErrataGridIgnoresOrder:
+      return "grid-ignores-order";
     case YGErrataAll:
       return "all";
     case YGErrataClassic:
