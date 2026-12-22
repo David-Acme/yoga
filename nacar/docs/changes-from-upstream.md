@@ -607,6 +607,19 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/node/NodeAtomic.h`.
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+### Right and bottom edges of a grid item
+
+- **Wrong:** grid and grid lanes place an item by `left` and `top`, so
+  `YGNodeLayoutGetRight` and `YGNodeLayoutGetBottom` kept the values of an
+  earlier layout in which the container was not a grid.
+- **Changed:** both are written, as zero, the value of a new tree. They do not
+  report the item's margins, unlike under a flex container. No erratum: only a
+  tree with a history changes.
+- **Commits:** `909a12e0`, `037a5150`, merge of grid-item-edges.
+- **Effect:** no new tree changes. Oracle, 10000 seeds, now that it compares
+  these two edges: grid mismatch steps and seeds 12961 / 3101 to 12046 / 2991,
+  and no seed that passed now fails. Flex and extended do not change. No
+  benchmark row rises by 0.1%.
 
 ## Tools
 

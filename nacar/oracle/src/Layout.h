@@ -23,7 +23,7 @@
 
 namespace nacar::oracle {
 
-inline constexpr std::size_t LAYOUT_FIELD_COUNT = 16;
+inline constexpr std::size_t LAYOUT_FIELD_COUNT = 18;
 
 inline constexpr std::array<const char*, LAYOUT_FIELD_COUNT>
     LAYOUT_FIELD_NAMES = {
@@ -42,7 +42,9 @@ inline constexpr std::array<const char*, LAYOUT_FIELD_COUNT>
         "margin.left",
         "margin.top",
         "margin.right",
-        "margin.bottom"};
+        "margin.bottom",
+        "right",
+        "bottom"};
 
 using LayoutValues = std::array<float, LAYOUT_FIELD_COUNT>;
 
@@ -59,6 +61,8 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
     values[8 + edge] = YGNodeLayoutGetBorder(node, EDGES[edge]);
     values[12 + edge] = YGNodeLayoutGetMargin(node, EDGES[edge]);
   }
+  values[16] = YGNodeLayoutGetRight(node);
+  values[17] = YGNodeLayoutGetBottom(node);
   return values;
 }
 

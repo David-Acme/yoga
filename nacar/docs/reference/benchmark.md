@@ -20,7 +20,11 @@ every other node shared with the tree before. `list` runs `full`, `clone-leaf`,
 `grow-whole` and `grow-fraction`: the last two make a leaf taller by 20 and by
 20.5 points, so the rows below move by a whole number of pixels or not.
 
-That is 66 scenarios, and `percent 200 owner-noise` makes 67.
+`grid-flat`, `grid-nested` and `grid-text` are the first three trees with grid
+containers, at 200 and 2000 nodes: a flat grid has four columns, and a nested
+one alternates between one and four.
+
+That is 102 scenarios, and `percent 200 owner-noise` makes 103.
 `run_scenarios.py` runs them under cachegrind:
 
 ```sh
