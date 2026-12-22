@@ -101,17 +101,18 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   it. See [rounding](reference/rounding.md). The erratum
   `PixelGridRoundingFeedsLayout` restores the old results.
 - **Also edits:** `enums.py` and the generated enums,
-  `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`, and the generated rounding and static-position tests
+  `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`,
+  `yoga/numeric/Comparison.h` (names the tolerance), and the generated rounding and static-position tests
   in C++, Java and JavaScript.
-- **Commits:** `e1e4332c` to `99bbebcd` on `rounding-final`.
+- **Commits:** from `e1e4332c` on `rounding-final`.
 - **Upstream:** react/yoga#2067, react/yoga#2215, and the open
   react/yoga#2068.
 - **Effect:** default output changes. History oracle, 10000 seeds, against
-  `1959db36`: flex mismatch steps and seeds 14281 / 3513 to 13047 / 3117, grid
-  14887 / 3729 to 13487 / 3247, non-finite unchanged. No seed that passed now
+  `1959db36`: flex mismatch steps and seeds 14281 / 3513 to 13078 / 3122, grid
+  14887 / 3729 to 13505 / 3256, non-finite unchanged. No seed that passed now
   fails; flex seed 2893, which fails on both, first fails one step earlier
   because of a flex basis kept from an earlier layout, which rounding used to
-  hide. Extended pass `grid` 48916 / 6008 to 34556 / 5050. Bench, 45
+  hide. Extended pass `grid` 15107 / 2392 to 2226 / 620 (the present rule). Bench, 45
   scenarios against `58443809`, GCC: none slower by more than 0.1 %, `flat-2000-full` -4.0 %, `nested-2000-leaf-style` -31.8 %. `Node` grows
   by 16 bytes.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).

@@ -27,7 +27,10 @@ part of `YGErrataClassic` and not of the default errata.
 - Default output changes: boxes that touch before rounding touch after it.
 - 16 more bytes per node.
 - The clone callback can be called by the rounding pass, and a pass walks the
-  shared subtrees below the nodes it rounds.
+  shared subtrees below the nodes it rounds. On a clone of a 2001-node tree with
+  one leaf changed, a layout takes 779 thousand instructions against 141
+  thousand before (GCC, `-O3`). The same change on the tree without a clone takes
+  735 thousand, and took 979 thousand before. Nothing changed: 701 against 854.
 
 ## Options considered
 
@@ -53,7 +56,7 @@ part of `YGErrataClassic` and not of the default errata.
 
 ## Confirmation
 
-The `YGRounding*` and `YGLayoutResultsEquality` tests. The Classic determinism
+The `YGRounding*`, `YGLayoutResultsEquality` and oracle `GridRule` tests. The Classic determinism
 hash is unchanged, and the default determinism hash with
 `--errata-or 65536` equals the earlier one. The history oracle baselines in
 `nacar/oracle` record the lower counts.
