@@ -39,6 +39,8 @@ upstream `b38f9324`.
 
 - A relayout no longer reuses a flex basis from an earlier layout, so a resized
   tree matches a fresh one.
+- Grid and grid lanes place their items by `order`, as browsers do. The
+  `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.

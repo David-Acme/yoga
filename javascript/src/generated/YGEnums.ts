@@ -75,6 +75,7 @@ export enum Errata {
   CacheReusesNearbySizes = 4194304,
   FlexBasisKeptBetweenPasses = 16777216,
   GridAbsoluteLegacyStaticPosition = 134217728,
+  GridIgnoresOrder = 536870912,
   All = 2147483647,
   Classic = 2147483646,
 }
@@ -233,6 +234,7 @@ const constants = {
   ERRATA_CACHE_REUSES_NEARBY_SIZES: Errata.CacheReusesNearbySizes,
   ERRATA_FLEX_BASIS_KEPT_BETWEEN_PASSES: Errata.FlexBasisKeptBetweenPasses,
   ERRATA_GRID_ABSOLUTE_LEGACY_STATIC_POSITION: Errata.GridAbsoluteLegacyStaticPosition,
+  ERRATA_GRID_IGNORES_ORDER: Errata.GridIgnoresOrder,
   ERRATA_ALL: Errata.All,
   ERRATA_CLASSIC: Errata.Classic,
   EXPERIMENTAL_FEATURE_WEB_FLEX_BASIS: ExperimentalFeature.WebFlexBasis,

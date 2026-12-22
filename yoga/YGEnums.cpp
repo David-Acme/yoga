@@ -145,6 +145,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "flex-basis-kept-between-passes";
     case YGErrataGridAbsoluteLegacyStaticPosition:
       return "grid-absolute-legacy-static-position";
+    case YGErrataGridIgnoresOrder:
+      return "grid-ignores-order";
     case YGErrataAll:
       return "all";
     case YGErrataClassic:

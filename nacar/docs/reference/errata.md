@@ -10,9 +10,10 @@ every language. The policy for new bits is
 
 Bits 0 to 12 come from upstream. The fork adds bits 22
 ([decision](../decisions/0022-cache-exact-sizes.md)), 24
-([decision](../decisions/draft-flex-basis-from-the-request.md)) and 27
-([decision](../decisions/0021-grid-absolute-static-position.md)). "Default" means
-a new configuration has the bit on (`yoga/config/Config.h`).
+([decision](../decisions/draft-flex-basis-from-the-request.md)), 27
+([decision](../decisions/0021-grid-absolute-static-position.md)) and 29
+([decision](../decisions/0023-order-on-grid-items.md)). "Default" means a new
+configuration has the bit on (`yoga/config/Config.h`).
 
 | Bit | Name                                           | Default | With the bit on                                                                                                                             |
 | --- | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,6 +33,7 @@ a new configuration has the bit on (`yoga/config/Config.h`).
 | 22  | `CacheReusesNearbySizes`                       | no      | A node with a measure function reuses a result for available sizes that round to the same pixel, and for owner sizes less than 0.0001 apart |
 | 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                  |
 | 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                            |
+| 29  | `GridIgnoresOrder`                             | no      | Grid and grid lanes place their items in document order, not by `order`                                                                     |
 
 The exact wording of each bit is the comment in `enums.py`.
 
