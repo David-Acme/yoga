@@ -36,7 +36,7 @@ is 100 rows of 20 leaves:
 | Never mark, wrong results | 1,068,124 and 1,184,211   | 45,111 and 48,664       | 351,466 and 378,763         |
 | Always mark               | 6,578,602 and 7,737,232   | 647,118 and 780,587     | 5,234,116 and 6,317,267     |
 | Compare subtrees          | 10,402,692 and 13,167,598 | 4,710,700 and 6,070,934 | 294,778,039 and 380,449,657 |
-| Stamp                     | 3,454,596 and 3,974,843   | 117,800 and 133,716     | 932,969 and 1,059,149       |
+| Stamp                     | 3,462,984 and 3,979,050   | 118,060 and 133,842     | 935,021 and 1,060,173       |
 
 - **A stamp that a node is given when it is made or dirtied (chosen).**
   `YGNodeClone` gives the copy of a clean node the same stamp, so two clean
