@@ -464,6 +464,28 @@ TEST(YogaTest, rounding_of_text_with_children_follows_its_position) {
   YGNodeFreeRecursive(root);
 }
 
+// The edge a Text node gives its children is its parent's plus the float its
+// public position holds, which at a scale of 1.5 is not a whole pixel.
+TEST(YogaTest, rounding_measures_children_from_the_public_edge_of_a_text_node) {
+  const Config config{1.5F};
+  YGNodeRef root = newBox(config);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeRef text = addChild(root, config, 20);
+  YGNodeSetNodeType(text, YGNodeTypeText);
+  YGNodeStyleSetWidth(text, 50);
+  YGNodeStyleSetMargin(text, YGEdgeLeft, 101);
+  YGNodeRef inside = addChild(text, config, 10);
+  YGNodeStyleSetWidth(inside, 10);
+  YGNodeStyleSetMargin(inside, YGEdgeLeft, 0.5F);
+  layout(root, 300);
+  // The child starts at pixel 152, the text node's public edge is at the float
+  // nearest to pixel 151
+  EXPECT_EQ(
+      YGNodeLayoutGetLeft(inside),
+      static_cast<float>(152 / 1.5 - static_cast<float>(151 / 1.5)));
+  YGNodeFreeRecursive(root);
+}
+
 TEST(YogaTest, rounding_sees_nodes_hidden_shown_and_without_a_box) {
   const Config config;
   YGNodeRef root = list(config);

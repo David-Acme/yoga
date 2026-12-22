@@ -277,8 +277,10 @@ Rounded roundLayoutResults(
       const double flooredTop = roundPixel(nodeTop * scale, false, true);
       left = static_cast<float>(flooredLeft / scale);
       top = static_cast<float>(flooredTop / scale);
-      edgeLeft = originLeft + flooredLeft;
-      edgeTop = originTop + flooredTop;
+      // Its children are measured from the edge its public position implies,
+      // which is the float's and need not be a whole pixel
+      edgeLeft = originLeft + static_cast<double>(left) * scale;
+      edgeTop = originTop + static_cast<double>(top) * scale;
 
       // A size is whole if it scales to a whole number of pixels, or is the
       // float nearest to one: its float error can exceed the tolerance once
