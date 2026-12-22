@@ -187,3 +187,68 @@ TEST(YogaTest, wrapping_row_is_as_wide_as_its_grid_item_under_classic) {
 
   YGConfigFree(config);
 }
+
+// Items of a grid fill one row only where it states no second one: rows, a
+// repeat or areas. Grid lanes with one row and no columns stack their items
+// along it. The widths are those of Chrome 159.
+TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
+  enum class Rows { One, Two, Repeated, Areas, Lanes, LanesWithColumn };
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+
+  for (const Rows rows :
+       {Rows::One,
+        Rows::Two,
+        Rows::Repeated,
+        Rows::Areas,
+        Rows::Lanes,
+        Rows::LanesWithColumn}) {
+    const bool lanes = rows == Rows::Lanes || rows == Rows::LanesWithColumn;
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+    YGNodeStyleSetWidth(root, 10);
+
+    YGNodeRef grid = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(grid, lanes ? YGDisplayGridLanes : YGDisplayGrid);
+    YGNodeStyleSetFlexShrink(grid, 1);
+    YGNodeInsertChild(root, grid, 0);
+    insertBox(grid, 30, 10);
+    insertBox(grid, 30, 10);
+
+    if (!lanes) {
+      YGNodeStyleSetGridAutoFlow(grid, YGGridAutoFlowColumn);
+    }
+    if (rows == Rows::Areas) {
+      YGNodeStyleSetGridTemplateAreasCount(grid, 2, 1, 0);
+    } else {
+      const size_t count = rows == Rows::Two ? 2 : 1;
+      YGNodeStyleSetGridTemplateRowsCount(grid, count);
+      for (size_t i = 0; i < count; i++) {
+        YGNodeStyleSetGridTemplateRow(grid, i, YGGridTrackTypePoints, 10);
+      }
+    }
+    if (rows == Rows::Repeated) {
+      YGNodeStyleSetGridTemplateRowsAutoRepeat(
+          grid, YGGridAutoRepeatAutoFill, 0, 1);
+      YGNodeStyleSetHeight(grid, 20);
+    }
+    if (rows == Rows::LanesWithColumn) {
+      YGNodeStyleSetGridTemplateColumnsCount(grid, 1);
+      YGNodeStyleSetGridTemplateColumn(grid, 0, YGGridTrackTypeAuto, 0);
+    }
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_EQ(
+        rows == Rows::One || rows == Rows::Lanes ? 60.0f : 30.0f,
+        YGNodeLayoutGetWidth(grid))
+        << static_cast<int>(rows);
+
+    YGNodeFreeRecursive(root);
+  }
+
+  YGConfigFree(config);
+}
