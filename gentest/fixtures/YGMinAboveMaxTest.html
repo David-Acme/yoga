@@ -156,3 +156,79 @@
     </div>
   </div>
 </div>
+
+<!-- A `max-content` size is bounded like any other -->
+
+<div id="min_above_max_max_content_column_child" style="width: 300px;">
+  <div style="width: max-content; min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_max_content_column_child_short_text" style="width: 300px;">
+  <div style="width: max-content; min-width: 150px; max-width: 100px;">XXXX</div>
+  <div style="width: max-content; min-width: 250px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_max_content_column_child_wraps" style="width: 80px;">
+  <div style="width: max-content; min-width: 150px; max-width: 100px;">XXXX XXXX XXXX XXXX</div>
+</div>
+
+<div id="min_above_max_max_content_row_child" style="width: 300px; flex-direction: row;">
+  <div style="width: max-content; min-width: 150px; max-width: 100px;">XXXX XXXX XXXX XXXX</div>
+  <div style="width: 10px; height: 10px;"></div>
+</div>
+
+<div id="min_above_max_max_content_basis_row" style="width: 300px; flex-direction: row;">
+  <div style="flex-basis: max-content; min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+  <div style="width: 10px; height: 10px;"></div>
+</div>
+
+<div id="min_above_max_max_content_basis_column" style="width: 50px; height: 300px;">
+  <div style="flex-basis: max-content; min-height: 150px; max-height: 100px;"><div style="height: 200px;"></div></div>
+  <div style="flex-basis: max-content; min-height: 150px; max-height: 100px;"><div style="height: 20px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_height" style="width: 50px; height: 400px;">
+  <div style="height: max-content; min-height: 150px; max-height: 100px;"><div style="height: 200px;"></div></div>
+  <div style="height: max-content; min-height: 150px; max-height: 100px;"><div style="height: 20px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_cross_height" style="width: 300px; height: 300px; flex-direction: row;">
+  <div style="width: 50px; height: max-content; min-height: 150px; max-height: 100px;"><div style="height: 20px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_root" style="width: max-content; height: max-content; min-width: 150px; max-width: 100px; min-height: 150px; max-height: 100px;">
+  <div style="width: 200px; height: 200px;"></div>
+</div>
+
+<div id="min_above_max_max_content_absolute" style="width: 300px; height: 300px;">
+  <div style="position: absolute; width: max-content; height: max-content; min-width: 150px; max-width: 100px; min-height: 150px; max-height: 100px;"><div style="width: 200px; height: 20px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_absolute_text" style="width: 80px; height: 100px;">
+  <div style="position: absolute; width: max-content; min-width: 150px; max-width: 100px;">XXXX XXXX XXXX XXXX</div>
+</div>
+
+<div id="min_above_max_max_content_container" style="width: 300px; align-items: flex-start;">
+  <div style="flex-direction: row; flex-wrap: wrap; width: max-content; min-width: 150px; max-width: 100px;"><div style="width: 80px; height: 10px;"></div><div style="width: 80px; height: 10px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_percent" style="width: 200px;">
+  <div style="width: max-content; min-width: 75%; max-width: 50%;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_max_content_aspect_ratio" style="width: 300px;">
+  <div style="width: max-content; aspect-ratio: 2; min-height: 100px; max-height: 50px;"><div style="width: 20px; height: 10px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_aspect_ratio_absolute" style="width: 300px; height: 300px;">
+  <div style="position: absolute; width: max-content; aspect-ratio: 2; min-height: 100px; max-height: 50px;"><div style="width: 20px; height: 10px;"></div></div>
+</div>
+
+<div id="min_above_max_max_content_aspect_ratio_root" style="width: max-content; aspect-ratio: 2; min-height: 100px; max-height: 50px;">
+  <div style="width: 20px; height: 10px;"></div>
+</div>
+
+<div id="min_above_max_max_content_percent_min_points_max" style="width: 300px; align-items: flex-start;">
+  <div style="min-width: 100%; max-width: 200px;">XXXX XXXX XXXX XXXX</div>
+  <div style="width: max-content; min-width: 100%; max-width: 200px;">XXXX XXXX XXXX XXXX</div>
+</div>
