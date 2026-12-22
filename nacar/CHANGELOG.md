@@ -75,6 +75,11 @@ upstream `b38f9324`.
   the source still holds. Before, they read NaN, also after the source was laid
   out again. A dropped child that another node owns keeps that owner, so
   `YGNodeInsertChild` refuses it.
+- `YGNodeSetChildren` keeps the parent's cache when the new list is the old one,
+  or clean clones of it made since the last layout. Before, it always marked the
+  parent dirty. A child it drops is now dirty, as after `YGNodeRemoveChild`.
+- In the Java binding, `swapChildAt` clears the owner of the child it replaces,
+  and `removeChildAt` no longer clears an owner that is another node. Not built.
 - Taking a shared node with `YGNodeSwapChild`, `YGNodeSetChildren` or
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth

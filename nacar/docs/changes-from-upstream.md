@@ -703,6 +703,26 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   in 2. No seed gains one.
 - **Decision:** [a changed configuration](decisions/0036-config-changes.md).
 
+### The list that `YGNodeSetChildren` sets
+
+- **Wrong:** a dropped child got an empty layout and stayed clean, unlike after
+  `YGNodeRemoveChild`. The parent was marked dirty even for the list it had, so
+  a tree cloned with this call was laid out again. In the Java binding,
+  `swapChildAt` left the owner on the replaced child, and `removeChildAt`
+  cleared it also when the child was another node's.
+- **Changed:** dropped children go through the same release as in the other
+  calls. The parent is marked dirty only if some child does not lay out as the
+  one at its index
+  ([when the cache holds](reference/measurement-cache.md#the-list-set-by-ygnodesetchildren)).
+  The Java binding checks the owner. `yoga/YGNode.{h,cpp}` and
+  `java/com/facebook/yoga/YogaNodeJNIBase.kt`, which was not built.
+- **Upstream:** the code at `b38f9324` does both in C++; no issue or pull request
+  recorded.
+- **Effect:** cloning a tree of 2,101 nodes child by child with this call and
+  laying out the clone takes 1.32 million instructions (GCC -O3), against 8.26
+  million before. No erratum: fresh layouts do not change.
+- **Decision:** [the child list and the cache](decisions/draft-set-children.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
@@ -740,6 +760,7 @@ These can conflict on an upstream merge.
 | `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                    |
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                         |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
 | new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
 | `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |
