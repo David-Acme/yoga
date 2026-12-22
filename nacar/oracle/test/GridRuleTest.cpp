@@ -204,6 +204,17 @@ TEST(GridRule, FloorsTextPositionsAsTheEngine) {
       NONE);
 }
 
+TEST(GridRule, AcceptsATextSizeNearestToAWholePixelAsTheEngine) {
+  // The float nearest to 128.03 is 12802.99988 pixels at a scale of 100.
+  const Axis text{
+      .name = "left",
+      .edge = 0.0,
+      .size = 128.03F,
+      .unroundedEdge = 0.005,
+      .unroundedSize = 128.03F};
+  EXPECT_EQ(axisProblem(text, 100.0, GridKind::Text), "");
+}
+
 TEST(GridRule, ReportsAWrongSizeOfTextAndUnscaledBoxes) {
   const Axis text{
       .name = "left",

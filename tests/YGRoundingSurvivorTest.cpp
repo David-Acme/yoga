@@ -120,6 +120,26 @@ TEST(YogaTest, rounding_text_width_within_tolerance_of_a_pixel_is_whole) {
   YGNodeFreeRecursive(root);
 }
 
+// 128.03 is 12803 pixels at a scale of 100, but its nearest float is further
+// than the 0.0001 snap tolerance from that once scaled.
+TEST(YogaTest, rounding_text_size_nearest_to_a_whole_pixel_is_whole) {
+  const Config config{100};
+  YGNodeRef root = YGNodeNewWithConfig(config.ref);
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeRef text = addChild(root, config);
+  YGNodeSetNodeType(text, YGNodeTypeText);
+  YGNodeStyleSetMargin(text, YGEdgeLeft, 0.005F);
+  YGNodeStyleSetMargin(text, YGEdgeTop, 0.005F);
+  YGNodeStyleSetWidth(text, 128.03F);
+  YGNodeStyleSetHeight(text, 128.03F);
+
+  layout(root);
+  EXPECT_EQ(YGNodeLayoutGetWidth(text), 128.03F);
+  EXPECT_EQ(YGNodeLayoutGetHeight(text), 128.03F);
+
+  YGNodeFreeRecursive(root);
+}
+
 TEST(YogaTest, rounding_text_box_runs_from_floored_to_ceiled_edges) {
   for (const bool earlierRounding : {false, true}) {
     const Config config{1, earlierRounding};
