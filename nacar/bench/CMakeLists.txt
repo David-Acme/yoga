@@ -36,7 +36,7 @@ endif()
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
   add_test(NAME bench_tools
-      COMMAND Python3::Interpreter -m unittest discover
+      COMMAND Python3::Interpreter -B -m unittest discover
           -s ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(bench_tools PROPERTIES LABELS bench)
 endif()
