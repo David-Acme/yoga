@@ -85,8 +85,9 @@ None of them adds an [erratum](reference/errata.md).
 - **Upstream:** none.
 - **Effect:** `Node` goes from 688 to 664 bytes. A node that sets one of the
   values pays one allocation of 32 bytes. 45 scenarios against `5c672834`: GCC
-  -0.02% to +0.04% instructions, Clang 0.00% to +0.02%. Results are identical.
-- **Decision:** [draft](decisions/draft-rare-node-data.md).
+  -0.02% to +0.04% instructions, Clang 0.00% to +0.02%. Cycles on hardware do
+  not change beyond the noise. Results are identical.
+- **Decision:** [0011](decisions/0011-rare-node-data.md).
 
 ## Other upstream files the fork edits
 

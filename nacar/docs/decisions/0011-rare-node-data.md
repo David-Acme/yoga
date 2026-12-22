@@ -1,6 +1,6 @@
-# Keep rarely used node data in a block of its own
+# 0011. Keep rarely used node data in a block of its own
 
-Status: Proposed, 2026-12-21.
+Status: Accepted, 2026-12-21 (auditor).
 
 ## Context
 
@@ -45,6 +45,9 @@ behaves.
   0.021% with Clang. The largest GCC rise is about one instruction for each item
   of a flat column, from register allocation in the second flex pass: no moved
   value is read there.
+- Cycles on hardware, at the merge, over eight function orders: +0.3% to +1.4%,
+  each row within two standard errors or close to it. The same library compared
+  with itself gave +0.1% to +0.8%, so no change is shown.
 - In a cache simulation of four full layouts, first level data misses fall by 5%
   to 10% and last level misses by 5% to 12%.
 - Setting one of these values can now allocate, so

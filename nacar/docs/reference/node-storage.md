@@ -45,4 +45,4 @@ tree with and without callbacks.
 Put a value here if layout does not read it for most nodes. Give it a
 value-initialised default, because that is what a node without the block
 reports. Why the block exists:
-[decision](../decisions/draft-rare-node-data.md).
+[decision 0011](../decisions/0011-rare-node-data.md).
