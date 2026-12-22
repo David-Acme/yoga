@@ -97,6 +97,23 @@ void buildRowContributions(Tree& tree) {
   YGNodeStyleSetPaddingPercent(tree.nodes[3], YGEdgeAll, 10);
 }
 
+// An item's automatic minimum is its own percentage padding, of a width that
+// is nothing but float residue in one layout and zero in the next
+void buildResidueChain(Tree& tree) {
+  tree.append(0, 1);
+  tree.append(1, 2);
+  tree.append(2, 3);
+  tree.append(3, 4);
+  YGNodeStyleSetMaxWidth(tree.nodes[0], 20);
+  YGNodeStyleSetPaddingPercent(tree.nodes[1], YGEdgeAll, 10);
+  YGNodeStyleSetFlexGrow(tree.nodes[1], 1);
+  YGNodeStyleSetPaddingPercent(tree.nodes[2], YGEdgeAll, 50);
+  YGNodeStyleSetMaxWidth(tree.nodes[2], 50);
+  YGNodeStyleSetFlexGrow(tree.nodes[2], 1);
+  YGNodeStyleSetPaddingPercent(tree.nodes[3], YGEdgeAll, 50);
+  YGNodeStyleSetFlexBasis(tree.nodes[3], 40);
+}
+
 } // namespace
 
 TEST(YogaTest, percent_padding_in_fit_content_row_relayout_is_as_fresh) {
@@ -134,6 +151,19 @@ TEST(YogaTest, percent_padding_under_row_contributions_relayout_is_as_fresh) {
   Tree fresh{4, true};
   buildRowContributions(fresh);
   fresh.layout(20, 100);
+
+  expectSameLayout(live, fresh);
+}
+
+TEST(YogaTest, percent_padding_of_a_residue_width_relayout_is_as_fresh) {
+  Tree live{5, true};
+  buildResidueChain(live);
+  live.layout(20, YGUndefined);
+  live.layout(20, 300);
+
+  Tree fresh{5, true};
+  buildResidueChain(fresh);
+  fresh.layout(20, 300);
 
   expectSameLayout(live, fresh);
 }

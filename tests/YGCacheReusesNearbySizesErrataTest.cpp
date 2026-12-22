@@ -162,6 +162,45 @@ float childWidthOfContainerAskedForTheFloatBelow89(YGErrata errata) {
   return width;
 }
 
+// Text that takes a second line under 100 wide
+YGSize measureWrappingAt100(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode widthMode,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/) {
+  const bool bounded = widthMode != YGMeasureModeUndefined;
+  return YGSize{
+      bounded ? width : 100.0F, bounded && width < 100.0F ? 20.0F : 10.0F};
+}
+
+// The height of an item whose automatic minimum is its text, wrapped at the
+// width of a root that moves from just over 100 to just under it
+float minContentHeightAfterNearbyOwnerWidth(YGErrata errata) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 0.0F);
+  YGConfigSetErrata(config, errata);
+  const YGNodeRef root = YGNodeNewWithConfig(config);
+  const YGNodeRef item = YGNodeNewWithConfig(config);
+  const YGNodeRef text = YGNodeNewWithConfig(config);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeInsertChild(item, text, 0);
+  YGNodeSetMeasureFunc(text, measureWrappingAt100);
+  YGNodeStyleSetHeight(root, 5);
+  YGNodeStyleSetFlexShrink(item, 1);
+  YGNodeStyleSetFlexBasis(item, 100);
+
+  YGNodeStyleSetWidth(root, std::nextafter(100.0F, 101.0F));
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(root, std::nextafter(100.0F, 99.0F));
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  const float height = YGNodeLayoutGetHeight(item);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+  return height;
+}
+
 } // namespace
 
 TEST(YGCacheReusesNearbySizesErrataTest, NearbyContainerSizeIsLaidOutAgain) {
@@ -247,4 +286,14 @@ TEST(YGCacheReusesNearbySizesErrataTest, NearbyOwnerHeightIsLaidOutAgain) {
   EXPECT_EQ(
       leafSizeAt(YGErrataClassic, percentMinHeight, &first, second).height,
       leafSizeAt(YGErrataClassic, percentMinHeight, nullptr, first).height);
+}
+
+TEST(YGCacheReusesNearbySizesErrataTest, NearbyMinContentOwnerWidthIsWalkedAgain) {
+  EXPECT_EQ(20.0F, minContentHeightAfterNearbyOwnerWidth(YGErrataNone));
+}
+
+TEST(YGCacheReusesNearbySizesErrataTest, TheErratumReusesNearbyMinContent) {
+  EXPECT_EQ(
+      10.0F,
+      minContentHeightAfterNearbyOwnerWidth(YGErrataCacheReusesNearbySizes));
 }
