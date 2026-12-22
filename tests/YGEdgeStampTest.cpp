@@ -10,6 +10,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -508,6 +509,46 @@ TEST(YogaTest, edge_stamp_measure_callback_reads_padding_in_every_call) {
   for (const float padding : seen) {
     EXPECT_FLOAT_EQ(padding, 12.0F);
   }
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// The automatic minimum size of the row probes the leaf under another owner
+// width after the leaf's last layout, which the row keeps from its cache.
+TEST(YogaTest, edge_stamp_min_content_probe_keeps_the_laid_out_padding) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 40.0F);
+  YGNodeStyleSetPaddingPercent(root, YGEdgeAll, 40.0F);
+  const auto row = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(row, 200.0F);
+  YGNodeStyleSetHeight(row, 10.0F);
+  YGNodeStyleSetFlexShrink(row, 1.0F);
+  const auto text = YGNodeNewWithConfig(config);
+  YGNodeStyleSetPaddingPercent(text, YGEdgeAll, 10.0F);
+  YGNodeSetMeasureFunc(
+      text,
+      [](YGNodeConstRef,
+         float width,
+         YGMeasureMode widthMode,
+         float,
+         YGMeasureMode) {
+        const float taken = widthMode == YGMeasureModeUndefined ? 90.0F
+            : widthMode == YGMeasureModeExactly
+            ? width
+            : std::fmin(90.0F, std::fmax(30.0F, width));
+        return YGSize{taken, taken < 60.0F ? 30.0F : 10.0F};
+      });
+  YGNodeInsertChild(row, text, 0);
+  YGNodeInsertChild(root, row, 0);
+
+  YGNodeCalculateLayout(root, 25.0F, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetHeight(root, 10.0F);
+  YGNodeCalculateLayout(root, 100.0F, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetPadding(text, YGEdgeLeft), 20.0F);
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
