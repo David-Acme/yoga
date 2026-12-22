@@ -35,4 +35,6 @@ The format is [decision 0009](0009-documentation-standard.md).
 | [0012](0012-library-sets-fp-contract.md)                   | The library's build turns contraction off                      | Accepted, 2026-12-21 | merge of tooling; replaces a consequence of 0004                              |
 | [0013](0013-measure-cycles-over-several-links.md)          | Measure cycles over several function orders                    | Accepted, 2026-12-21 | merge of tooling; complements 0006                                            |
 | [0015](0015-depth-after-the-2d-layout.md)                  | Lay out depth after the 2D layout, and leave the 2D tree alone | Accepted, 2026-12-21 | [plan](../plans/2026-12-21-depth-axis.md), parts 1 and 2; branch `depth-axis` |
+| [0016](0016-classic-exceptions.md)                         | Changes that Classic does not undo                             | Accepted, 2026-12-21 | merge of react/yoga#2136 and #2228                                            |
+| [0017](0017-max-content-processed-override.md)             | Layout overrides a processed dimension for `max-content`       | Accepted, 2026-12-21 | merge of react/yoga#2228 with decision 0010                                   |
 | [draft](draft-swap-child.md) | A swap keeps the cache only for a clean copy of the replaced child | Proposed | branch `swap-child` |
