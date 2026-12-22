@@ -1075,7 +1075,7 @@ class History {
 
   void lay(YGNodeRef node, float width, float height) {
     if (full_) {
-      unusedScale_ = unusedScale_ == 1 ? 2 : 1;
+      unusedScale_ = unusedScale_ == 1.0F ? 2.0F : 1.0F;
       YGConfigSetPointScaleFactor(unused_, unusedScale_);
     }
     YGNodeCalculateLayout(node, width, height, YGDirectionLTR);
