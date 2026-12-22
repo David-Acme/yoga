@@ -7,6 +7,7 @@
 
 #include <array>
 #include <functional>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
@@ -336,5 +337,67 @@ TEST(CloneContents, clone_learns_of_a_change_when_it_lays_the_node_out) {
   EXPECT_EQ(YGNodeLayoutGetHeight(at(copy, {0})), 60);
 
   YGNodeFreeRecursive(copy);
+  YGNodeFreeRecursive(root);
+}
+
+// Node::setStyle is how C++ users replace a style
+TEST(CloneContents, set_style_counts_again_for_the_owner_and_a_clone) {
+  const auto make = [] {
+    const YGNodeRef root = sized(100, 100);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const YGNodeRef x = YGNodeNew();
+    append(root, x);
+    append(x, sized(40, 10));
+    append(x, sized(20, 10));
+    return root;
+  };
+  const YGNodeRef root = make();
+  layOut(root, 100);
+  const YGNodeRef copy = YGNodeClone(root);
+
+  auto* const x = facebook::yoga::resolveRef(at(root, {0}));
+  facebook::yoga::Style style = x->style();
+  style.setDisplay(facebook::yoga::Display::Contents);
+  x->setStyle(style);
+  x->markDirtyAndPropagate();
+  EXPECT_TRUE(facebook::yoga::resolveRef(root)->hasContentsChildren());
+
+  const YGNodeRef fresh = make();
+  YGNodeStyleSetDisplay(at(fresh, {0}), YGDisplayContents);
+  layOut(copy, 110);
+  layOut(fresh, 110);
+  expectSameLayout(copy, fresh);
+  layOut(root, 120);
+  layOut(fresh, 120);
+  expectSameLayout(root, fresh);
+
+  YGNodeFreeRecursive(copy);
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(fresh);
+}
+
+// The walk of layout children flattens by the style of each child, so it holds
+// on a node that has not counted again yet
+TEST(CloneContents, layout_children_of_a_node_that_has_not_counted) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef g = YGNodeNew();
+  const YGNodeRef h = YGNodeNew();
+  append(root, g);
+  append(g, h);
+  const YGNodeRef copy = YGNodeClone(root);
+  YGNodeStyleSetDisplay(g, YGDisplayContents);
+
+  const auto* const node = facebook::yoga::resolveRef(copy);
+  EXPECT_FALSE(node->hasContentsChildren());
+  std::vector<const facebook::yoga::Node*> walked;
+  for (const auto* child : node->getLayoutChildren()) {
+    walked.push_back(child);
+  }
+  EXPECT_EQ(
+      walked,
+      std::vector<const facebook::yoga::Node*>{
+          facebook::yoga::resolveRef(h)});
+
+  YGNodeFree(copy);
   YGNodeFreeRecursive(root);
 }
