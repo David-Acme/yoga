@@ -549,3 +549,360 @@ TEST(YogaTest, cached_result_of_a_column_holds_its_definiteness) {
   YGNodeFreeRecursive(live[0]);
   YGNodeFreeRecursive(fresh[0]);
 }
+
+// A grid stretches its item to the row, which makes the item's height definite
+// even though the grid's own is not (css-flexbox-1 §9.8)
+TEST(YogaTest, a_stretched_grid_item_is_definite_to_its_flex_bases) {
+  YGNodeRef grid = YGNodeNew();
+  YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+  YGNodeStyleSetWidth(grid, 100);
+  YGNodeStyleSetMinHeight(grid, 40);
+  YGNodeRef column = YGNodeNew();
+  YGNodeInsertChild(grid, column, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(column, item, 0);
+
+  YGNodeCalculateLayout(grid, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(40.0f, YGNodeLayoutGetHeight(column));
+  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(grid);
+}
+
+// `flex: 2` stands for a basis of 0%, which cannot resolve in a column with no
+// height, so the box is its content and its `height` does not count
+TEST(YogaTest, a_height_beside_flex_number_is_not_definite_in_a_column) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 500);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetHeight(box, 100);
+  YGNodeStyleSetFlex(box, 2);
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef percentBasis = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(percentBasis, 50);
+  YGNodeInsertChild(box, percentBasis, 0);
+  YGNodeRef pointBasis = YGNodeNew();
+  YGNodeStyleSetFlexBasis(pointBasis, 40);
+  YGNodeInsertChild(box, pointBasis, 1);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(40.0f, YGNodeLayoutGetHeight(box));
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(percentBasis));
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetTop(pointBasis));
+  YGNodeFreeRecursive(root);
+}
+
+// A node laid out on its own takes the height it is given, whatever the last
+// layout of its owner found
+TEST(YogaTest, a_node_laid_out_on_its_own_does_not_read_its_owner) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 100);
+  YGNodeInsertChild(box, item, 0);
+
+  YGNodeCalculateLayout(root, 100, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
+  YGNodeCalculateLayout(box, 100, 300, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(300.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+}
+
+// The errata that keep a stored basis take every height as definite: an item of
+// a column takes its `height` beside a percentage basis, and a cached layout is
+// reused. These are the values Yoga gave before the basis came from the request
+TEST(YogaTest, errata_keep_the_definiteness_of_a_column_item) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexBasisKeptBetweenPasses);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(box, 50);
+  YGNodeStyleSetHeight(box, 40);
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(box, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(YogaTest, errata_reuse_a_layout_whatever_its_definiteness) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(YGConfigGetDefault()) |
+          YGErrataFlexBasisKeptBetweenPasses));
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMinHeight(box, 200);
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(item, 100);
+  YGNodeInsertChild(box, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, 0, YGDirectionLTR);
+  YGNodeCalculateLayout(root, 0, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(200.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// A length basis that does not apply leaves the content, however little height
+// the column has: Chrome gives 300 for both
+TEST(YogaTest, an_unresolved_column_basis_is_not_fitted_to_the_height) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeStyleSetMaxHeight(root, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetHeight(content, 300);
+  YGNodeInsertChild(item, content, 0);
+  YGNodeCalculateLayout(root, YGUndefined, 500, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(300.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+
+  // The same in a column that sets `max-content`, for a length basis
+  root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeStyleSetHeightMaxContent(root);
+  YGNodeStyleSetMaxHeight(root, 0);
+  item = YGNodeNew();
+  YGNodeStyleSetFlexBasis(item, 0);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(item, box, 0);
+  content = YGNodeNew();
+  YGNodeStyleSetMinHeight(content, 300);
+  YGNodeInsertChild(box, content, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(300.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+}
+
+// Only a column leaves its content unfitted: a row keeps the space it has
+TEST(YogaTest, a_row_fits_an_unresolved_basis_to_its_height) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetMaxHeight(root, 20);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 100);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(item, box, 0);
+  YGNodeRef square = YGNodeNew();
+  YGNodeStyleSetAspectRatio(square, 1);
+  YGNodeStyleSetHeightPercent(square, 100);
+  YGNodeInsertChild(box, square, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, 50, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetWidth(root));
+  YGNodeFreeRecursive(root);
+}
+
+// A percentage basis that does not resolve leaves a row item its `height`
+TEST(YogaTest, a_row_item_keeps_its_height_beside_a_percentage_basis) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeStyleSetHeight(item, 200);
+  YGNodeStyleSetAspectRatio(item, 2);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, 300, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(400.0f, YGNodeLayoutGetWidth(root));
+  EXPECT_FLOAT_EQ(200.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+}
+
+// `WebFlexBasis` reads `flex: <number>` as 0px, so a `height` beside it counts,
+// and fits an item's content to the column's height, as before. Chrome gives 0
+// for the second tree
+TEST(YogaTest, web_flex_basis_keeps_its_column_measurement) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlex(item, 1);
+  YGNodeStyleSetHeight(item, 300);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeCalculateLayout(root, 100, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(300.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+
+  root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMaxHeight(box, 80);
+  YGNodeInsertChild(root, box, 0);
+  item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(item, 100);
+  YGNodeInsertChild(box, item, 0);
+  YGNodeRef leaf = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlex(leaf, 1);
+  YGNodeStyleSetHeight(leaf, 30);
+  YGNodeInsertChild(item, leaf, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(root));
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(leaf));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// The errata that keep a stored basis read `flex: <number>` as 0px and fit a
+// column item's content to the height, as before
+TEST(YogaTest, errata_keep_the_column_measurement) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexBasisKeptBetweenPasses);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMaxHeight(root, 300);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlex(item, 1);
+  YGNodeStyleSetHeight(item, 20);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeCalculateLayout(root, 300, 50, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+
+  root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetMaxHeight(root, 0);
+  item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(item, 100);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef leaf = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasis(leaf, 40);
+  YGNodeInsertChild(item, leaf, 0);
+  YGNodeCalculateLayout(root, 0, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(40.0f, YGNodeLayoutGetHeight(leaf));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// Under `WebFlexBasis` a row or column that sets `max-content` takes the flex
+// basis at the size it was measured, which the item shrinks into, and there the
+// basis still caps an item that cannot grow
+TEST(YogaTest, web_flex_basis_takes_the_basis_at_a_max_content_width) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidthMaxContent(root);
+  YGNodeStyleSetMinWidth(root, 20);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasis(item, 40);
+  YGNodeStyleSetFlexShrink(item, 1);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, 50, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetWidth(item));
+  YGNodeFreeRecursive(root);
+
+  root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeightMaxContent(root);
+  item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(item, 200);
+  YGNodeStyleSetFlexBasis(item, 0);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, 100, 500, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// Only a `max-content` main size takes the content as the item's contribution:
+// on the cross size the basis of a column still applies, as in Chrome
+TEST(YogaTest, a_max_content_cross_size_keeps_the_column_basis) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidthMaxContent(root);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasis(item, 100);
+  YGNodeStyleSetHeight(item, 200);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, 300, 0, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(100.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+}
+
+// The errata that keep a stored basis reuse it only within one layout under
+// `WebFlexBasis`
+TEST(YogaTest, errata_keep_a_web_flex_basis_only_within_a_layout) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(YGConfigGetDefault()) |
+          YGErrataFlexBasisKeptBetweenPasses));
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasis(item, 20);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeAll, 10);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, 500, 0, YGDirectionRTL);
+  YGNodeStyleSetMaxHeight(root, 300);
+  YGNodeCalculateLayout(root, 50, 300, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+
+  // A pass at the exact size computes the basis again
+  root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetMinWidth(root, 300);
+  item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasis(item, 40);
+  YGNodeStyleSetFlexShrink(item, 1);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, 300, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(40.0f, YGNodeLayoutGetWidth(item));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// Definiteness is read and recorded through a `display: contents` node. Chrome
+// gives 10 under a root of height 500 and 0 under a root with none
+TEST(YogaTest, definiteness_passes_through_a_contents_node) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef box = YGNodeNew();
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef contents = YGNodeNew();
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeInsertChild(box, contents, 0);
+  YGNodeRef column = YGNodeNew();
+  YGNodeInsertChild(contents, column, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetMargin(item, YGEdgeAll, 10);
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(column, item, 0);
+
+  YGNodeCalculateLayout(root, 50, 500, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(10.0f, YGNodeLayoutGetHeight(item));
+  YGNodeCalculateLayout(root, 50, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
+  YGNodeFreeRecursive(root);
+}
