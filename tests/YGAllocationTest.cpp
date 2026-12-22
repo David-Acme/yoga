@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -35,12 +36,12 @@
 // and the control flow that selects it, never Yoga's own code, so an allocation
 // added to Yoga fails the test on every platform.
 //
-// The `DISABLED_` twins left assert the targets of the performance plan
-// (nacar/docs/spikes/2026-12-17-perf-plan.md items 1 and 4 and the grid
-// pass): an unsorted relayout and a grid relayout. Their recorded numbers are
-// libstdc++'s. The grid pass has about thirty vector sites that are not
-// enumerated, so its exact counts are asserted only where the standard library
-// is verified (libstdc++ and libc++) and are skipped elsewhere.
+// The `DISABLED_` twin left asserts the target of the grid pass
+// (nacar/docs/spikes/2026-12-17-perf-plan.md): a grid relayout with no
+// allocation. Its recorded numbers are libstdc++'s. The grid pass has about
+// thirty vector sites that are not enumerated, so its exact counts are asserted
+// only where the standard library is verified (libstdc++ and libc++) and are
+// skipped elsewhere.
 
 namespace {
 
@@ -74,6 +75,20 @@ YGNodeRef column(std::size_t count) {
   YGNodeStyleSetHeight(root, 1000);
   for (std::size_t i = 0; i < count; ++i) {
     YGNodeInsertChild(root, leaf(), i);
+  }
+  return root;
+}
+
+// A column of `count` leaves whose `order` runs against document order.
+YGNodeRef unsortedColumn(std::size_t count) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 100);
+  for (std::size_t i = 0; i < count; ++i) {
+    YGNodeRef child = leaf(20);
+    YGNodeStyleSetWidth(child, 20);
+    YGNodeStyleSetOrder(child, static_cast<int32_t>(count - 1 - i));
+    YGNodeInsertChild(root, child, i);
   }
   return root;
 }
@@ -320,17 +335,20 @@ AllocationCount probeFlexLineBuffer(std::size_t childCount) {
   });
 }
 
-// The sorted child list of OrderedChildren: a copy, made only when the children
-// are out of `order`. No test in this file uses display:contents, the case
-// that OrderedChildren copies unconditionally.
+// The sorted child list of OrderedChildren. Children out of `order` are sorted
+// in an inline array up to 16 of them, and allocate nothing. Above 16 they are
+// copied and the copy is stable_sorted. No test in this file uses
+// display:contents, the case that OrderedChildren copies unconditionally.
 AllocationCount probeSortedChildren(const Node& container) {
   return countAllocations([&] {
     const auto order = [](const Node* child) { return child->style().order(); };
     const auto& children = container.getChildren();
-    std::vector<Node*> copy;
-    if (!std::ranges::is_sorted(children, {}, order)) {
-      copy.assign(children.begin(), children.end());
-      std::ranges::stable_sort(copy, {}, order);
+    // optional, as in OrderedChildren: a vector object that is never built
+    // costs nothing, even where each vector object allocates a debug proxy.
+    std::optional<std::vector<Node*>> copy;
+    if (!std::ranges::is_sorted(children, {}, order) && children.size() > 16) {
+      copy.emplace(children.begin(), children.end());
+      std::ranges::stable_sort(*copy, {}, order);
     }
     keepAlive(&copy);
   });
@@ -648,44 +666,57 @@ TEST_F(YGAllocationTest, relayout_after_leaf_remeasure_allocates_nothing) {
   YGNodeFreeRecursive(root);
 }
 
-TEST_F(YGAllocationTest, unsorted_order_copies_the_children_on_every_layout) {
-  // Children in reverse `order`: the container keeps a sorted copy of its
-  // child list (OrderedChildren::copy_), built again on every layout pass, and
-  // the sort of the copy.
-  YGNodeRef root = YGNodeNew();
-  YGNodeStyleSetWidth(root, 300);
-  YGNodeStyleSetHeight(root, 100);
-  for (std::size_t i = 0; i < 4; ++i) {
-    YGNodeRef child = leaf(20);
-    YGNodeStyleSetWidth(child, 20);
-    YGNodeStyleSetOrder(child, static_cast<int32_t>(3 - i));
-    YGNodeInsertChild(root, child, i);
-  }
+TEST_F(
+    YGAllocationTest,
+    unsorted_order_within_inline_capacity_allocates_nothing) {
+  YGNodeRef root = unsortedColumn(4);
   const AllocationCount first = countAllocations([&] { layout(root); });
-  expectSame(first, probeFlexPass(*resolveRef(root)));
+  EXPECT_EQ(first.allocations, 0u);
+  EXPECT_EQ(first.deallocations, 0u);
 
   YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 21);
   const AllocationCount relayout = countAllocations([&] { layout(root); });
-  expectSame(relayout, probeFlexPass(*resolveRef(root)));
+  EXPECT_EQ(relayout.allocations, 0u);
+  EXPECT_EQ(relayout.deallocations, 0u);
   YGNodeFreeRecursive(root);
 }
 
-TEST_F(YGAllocationTest, DISABLED_unsorted_order_relayout_allocates_nothing) {
-  // Target for Phase B: keep the sorted list with the node, rebuilt only when
-  // the order of the children changes.
+TEST_F(YGAllocationTest, unsorted_order_at_inline_capacity_allocates_nothing) {
+  YGNodeRef root = unsortedColumn(16);
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_EQ(count.deallocations, 0u);
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(YGAllocationTest, unsorted_order_past_inline_capacity_copies_and_sorts) {
+  // Seventeen children out of order: OrderedChildren copies them and
+  // stable_sorts the copy, and the flex pass keeps one buffer for its items.
+  YGNodeRef root = unsortedColumn(17);
+  const AllocationCount count = countAllocations([&] { layout(root); });
+  expectSame(count, probeFlexPass(*resolveRef(root)));
+  YGNodeFreeRecursive(root);
+}
+
+TEST_F(YGAllocationTest, equal_order_keeps_document_order_when_sorted_inline) {
+  // Orders 2, 1, 1, 0, 1 in document order. Children with equal `order` keep
+  // document order: 3, then 1, 2, 4, then 0.
   YGNodeRef root = YGNodeNew();
   YGNodeStyleSetWidth(root, 300);
-  YGNodeStyleSetHeight(root, 100);
-  for (std::size_t i = 0; i < 4; ++i) {
+  YGNodeStyleSetHeight(root, 200);
+  const int32_t orders[] = {2, 1, 1, 0, 1};
+  for (std::size_t i = 0; i < std::size(orders); ++i) {
     YGNodeRef child = leaf(20);
     YGNodeStyleSetWidth(child, 20);
-    YGNodeStyleSetOrder(child, static_cast<int32_t>(3 - i));
+    YGNodeStyleSetOrder(child, orders[i]);
     YGNodeInsertChild(root, child, i);
   }
   layout(root);
-  YGNodeStyleSetHeight(YGNodeGetChild(root, 0), 21);
-  const AllocationCount count = countAllocations([&] { layout(root); });
-  EXPECT_EQ(count.allocations, 0u);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 3)), 0.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 1)), 20.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 2)), 40.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 4)), 60.0f);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 0)), 80.0f);
   YGNodeFreeRecursive(root);
 }
 

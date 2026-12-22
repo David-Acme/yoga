@@ -2,9 +2,11 @@
 
 > **Dated study.** Date: 2026-12-17 and 2026-12-18. Base: `5dceaa77`; item 0 on `6a022db7`. The text is kept as written. Machine details and a local build wrapper were removed on 2026-12-21.
 >
-> **Still valid:** the type sizes, the heap per node, the remaining allocation sources (grid pass, unsorted `order`, a fifth fractional style value) and the Phase B items after item 0, none of which is in `integrate`.
+> **Still valid:** the type sizes, the heap per node, the grid pass and fifth fractional style value allocations, and the Phase B items other than 0 and 4, none of which is in `integrate`.
 >
-> **Overtaken:** the Phase A flex-line counts, changed by item 0 (`71bb0cbc`). How to measure today is in [benchmark](../reference/benchmark.md).
+> **Merged since:** Phase B item 0 (flex-line storage, `71bb0cbc`) and item 4 (an unsorted `order` of up to 16 children no longer allocates, `7dd7ee63`). The figures of item 4 and the MSVC Debug failures of these tests are in [debug STL allocations](2026-12-21-debug-stl-allocations.md).
+>
+> **Overtaken:** the Phase A flex-line counts, changed by item 0, and the unsorted `order` counts, changed by item 4. How to measure today is in [benchmark](../reference/benchmark.md).
 >
 > Where the text says `perf-plan.md`, read the [performance plan](2026-12-17-perf-plan.md). `build/...` paths name scratch files that were never committed.
 
