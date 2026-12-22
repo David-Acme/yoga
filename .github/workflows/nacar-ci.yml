@@ -243,10 +243,13 @@ jobs:
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build/core -A ${{ matrix.arch }} -DNACAR_DETERMINISM=ON
+        # Without these, MSBuild compiles the files of a target one at a time.
+        run: >-
+          cmake -S . -B build/core -A ${{ matrix.arch }} -DNACAR_DETERMINISM=ON
+          "-DCMAKE_VS_GLOBALS=UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
 
       - name: Build
-        run: cmake --build build/core --config ${{ matrix.build_type }}
+        run: cmake --build build/core --config ${{ matrix.build_type }} ${{ runner.os == 'Windows' && '--parallel 4' || '' }}
 
       - name: Upstream suite
         run: ctest --test-dir build/core/tests -C ${{ matrix.build_type }} -j 2 --output-on-failure --no-tests=error
