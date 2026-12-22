@@ -127,8 +127,8 @@ class YG_EXPORT Node : public ::YGNode {
     return config_->hasErrata(errata);
   }
 
-  // False lets a walk take the children as they are. It can be true without a
-  // display: contents child, on a node that may hold a child it does not own
+  // Lets a walk take the children as they are when false. It can be true with
+  // no display: contents child left, on a node that copied shared children
   bool hasContentsChildren() const {
     return contentsChildrenCount_ != 0;
   }
@@ -319,16 +319,11 @@ class YG_EXPORT Node : public ::YGNode {
   void setStyle(const Style& style) {
     const bool wasContents = style_.display() == Display::Contents;
     style_ = style;
+    // The owner counts its display: contents children again
     if (Node* owner = getOwner(); owner != nullptr &&
         wasContents != (style_.display() == Display::Contents)) {
-      owner->countContentsChildren();
+      owner->setChildren(owner->getChildren());
     }
-  }
-
-  // Another node took one of the children or cleared its owner: no change of
-  // its display is counted here any more
-  void markUnownedChild() {
-    contentsChildrenCount_.value |= ContentsCount::kUnowned;
   }
 
   void setLayout(const LayoutResults& layout) {
@@ -460,7 +455,7 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
-  void countContentsChildren();
+  void uncountLeavingChild(const Node* child);
 
   /**
    * A value with atomic loads and stores, relaxed unless said otherwise. A node
@@ -500,30 +495,6 @@ class YG_EXPORT Node : public ::YGNode {
     std::atomic<T> value_{};
   };
 
-  // How many children are display: contents. Walks use it as a switch: at zero
-  // they take the children as they are, else each child by its style. A change
-  // of display counts again for the owner of the child only, so a node that may
-  // hold a child it does not own also has kUnowned set. A copy holds such ones
-  struct ContentsCount {
-    static constexpr size_t kUnowned = ~(~size_t{0} >> 1);
-
-    ContentsCount() = default;
-    ContentsCount(const ContentsCount& other) noexcept
-        : value{other.value | kUnowned} {}
-    ContentsCount(ContentsCount&&) noexcept = default;
-    ContentsCount& operator=(const ContentsCount&) = delete;
-    ContentsCount& operator=(ContentsCount&&) noexcept = default;
-
-    operator size_t&() noexcept {
-      return value;
-    }
-    operator size_t() const noexcept {
-      return value;
-    }
-
-    size_t value = 0;
-  };
-
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
 
@@ -553,7 +524,7 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  ContentsCount contentsChildrenCount_;
+  size_t contentsChildrenCount_ = 0;
   NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;

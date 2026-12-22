@@ -2154,7 +2154,27 @@ std::optional<float> calculateLayoutImpl(
 
   // At this point we know we're going to perform work. Ensure that each child
   // has a mutable copy.
+  const bool hadContentsChildren = node->hasContentsChildren();
   node->cloneChildrenIfNeeded();
+  // A shared child had become display: contents, which its copy has counted.
+  // Start again, as the number of layout children may have been wrong
+  if (!hadContentsChildren && node->hasContentsChildren()) [[unlikely]] {
+    return calculateLayoutImpl(
+        node,
+        availableWidth,
+        availableHeight,
+        ownerDirection,
+        widthSizingMode,
+        heightSizingMode,
+        ownerWidth,
+        ownerHeight,
+        hasDefiniteHeight,
+        performLayout,
+        reason,
+        layoutMarkerData,
+        depth,
+        generationCount);
+  }
   if (!fixFlexBasisFitContent || !performLayout) {
     node->setLayoutHadOverflow(false);
   }

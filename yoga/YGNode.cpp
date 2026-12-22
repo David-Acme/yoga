@@ -82,19 +82,11 @@ void leaveOwner(
     child->markShared();
     invalidateRounding();
   }
-  // The owner of a child that another node clears still holds it
-  if (auto* const holder = child->getOwner();
-      reset && holder != nullptr && holder != owner) {
-    holder->markUnownedChild();
-  }
 }
 
 // The owner takes a child that another tree may still hold
 void joinOwner(const yoga::Node* owner, const yoga::Node* child) {
   auto* const previous = child->getOwner();
-  if (previous != nullptr && previous != owner) {
-    previous->markUnownedChild();
-  }
   if (child->isMarkedShared() || (previous != nullptr && previous != owner)) {
     child->markShared();
     owner->markShared();
@@ -342,6 +334,7 @@ void YGNodeSetChildren(
         }
       }
     }
+    owner->setChildren(childrenVector);
     for (yoga::Node* child : childrenVector) {
       if (child->getOwner() != owner) {
         forgetBorrowedDepth(child);
@@ -349,8 +342,6 @@ void YGNodeSetChildren(
       }
       child->setOwner(owner);
     }
-    // Counted once the node owns them all
-    owner->setChildren(childrenVector);
     owner->markDirtyAndPropagate();
   }
 }

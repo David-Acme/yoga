@@ -58,13 +58,15 @@ Node::Node(Node&& node) noexcept
       style_(std::move(node.style_)),
       layout_(node.layout_),
       lineIndex_(node.lineIndex_),
-      contentsChildrenCount_(std::move(node.contentsChildrenCount_)),
+      contentsChildrenCount_(node.contentsChildrenCount_),
       owner_(node.owner_),
       children_(std::move(node.children_)),
       config_(node.config_) {
   for (auto c : children_) {
     c->setOwner(this);
   }
+  // Also the children it shared, whose changes of display it was not told
+  setChildren(children_);
 }
 
 YGSize Node::measure(
@@ -173,14 +175,19 @@ void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
   measureFunc_ = measureFunc;
 }
 
-void Node::replaceChild(Node* child, size_t index) {
-  auto previousChild = children_[index];
-  if (previousChild->style().display() == Display::Contents &&
-      child->style().display() != Display::Contents) {
+// A node is told of a change of display only by its own children, so the count
+// may have missed a shared one that is now display: contents. Only an own child
+// is taken from it, and it never runs below the own ones
+void Node::uncountLeavingChild(const Node* child) {
+  if (child->style().display() == Display::Contents &&
+      child->getOwner() == this) {
     contentsChildrenCount_--;
-  } else if (
-      previousChild->style().display() != Display::Contents &&
-      child->style().display() == Display::Contents) {
+  }
+}
+
+void Node::replaceChild(Node* child, size_t index) {
+  uncountLeavingChild(children_[index]);
+  if (child->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
 
@@ -188,12 +195,8 @@ void Node::replaceChild(Node* child, size_t index) {
 }
 
 void Node::replaceChild(Node* oldChild, Node* newChild) {
-  if (oldChild->style().display() == Display::Contents &&
-      newChild->style().display() != Display::Contents) {
-    contentsChildrenCount_--;
-  } else if (
-      oldChild->style().display() != Display::Contents &&
-      newChild->style().display() == Display::Contents) {
+  uncountLeavingChild(oldChild);
+  if (newChild->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
 
@@ -269,30 +272,19 @@ void Node::expireCloneStamps() {
 
 void Node::setChildren(const std::vector<Node*>& children) {
   children_ = children;
-  countContentsChildren();
-}
 
-void Node::countContentsChildren() {
-  size_t count = 0;
-  size_t unowned = 0;
-  for (const Node* child : children_) {
+  contentsChildrenCount_ = 0;
+  for (const auto& child : children) {
     if (child->style().display() == Display::Contents) {
-      count++;
-    }
-    if (child->getOwner() != this) {
-      unowned = ContentsCount::kUnowned;
+      contentsChildrenCount_++;
     }
   }
-  contentsChildrenCount_.value = count | unowned;
 }
 
 bool Node::removeChild(Node* child) {
   auto p = std::find(children_.begin(), children_.end(), child);
   if (p != children_.end()) {
-    if (child->style().display() == Display::Contents) {
-      contentsChildrenCount_--;
-    }
-
+    uncountLeavingChild(child);
     children_.erase(p);
     return true;
   }
@@ -300,10 +292,7 @@ bool Node::removeChild(Node* child) {
 }
 
 void Node::removeChild(size_t index) {
-  if (children_[index]->style().display() == Display::Contents) {
-    contentsChildrenCount_--;
-  }
-
+  uncountLeavingChild(children_[index]);
   children_.erase(children_.begin() + static_cast<ptrdiff_t>(index));
 }
 
@@ -505,17 +494,11 @@ void Node::cloneChildIfNeeded(size_t index) {
   }
   child = resolveRef(config_->cloneNode(child, this, index));
   child->setOwner(this);
-  // With its last shared child copied, the node can stop asking each child
-  if (hasContentsChildren() &&
-      std::all_of(
-          children_.begin() + static_cast<ptrdiff_t>(index) + 1,
-          children_.end(),
-          [this](const Node* other) { return other->getOwner() == this; }))
-      [[unlikely]] {
-    countContentsChildren();
-  }
 
   if (child->style().display() == Display::Contents) [[unlikely]] {
+    // It may have become display: contents while shared. Counting it twice only
+    // keeps walks asking each child
+    contentsChildrenCount_++;
     // The contents node's children are treated as children of the
     // contents node's parent for layout purposes, so they need
     // to be cloned as well.
@@ -532,6 +515,7 @@ void Node::cloneContentsChildrenIfNeeded() {
         child->getOwner() != this) {
       child = resolveRef(config_->cloneNode(child, this, i));
       child->setOwner(this);
+      contentsChildrenCount_++;
       child->cloneChildrenIfNeeded();
     }
     i += 1;
