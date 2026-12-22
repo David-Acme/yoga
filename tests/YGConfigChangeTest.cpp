@@ -506,35 +506,45 @@ TEST_F(ConfigChangeTrees, a_point_scale_set_to_0_reports_unrounded_values) {
 }
 
 // A layout that starts below the root reads a change and keeps the new values
-// there, while the nodes above still cache results of the old configuration
+// there, while the nodes above still cache results of the old configuration. A
+// 3D layout starts one too
 TEST_F(ConfigChangeTrees, a_change_read_by_a_layout_below_the_root_shows) {
-  auto tree = [this] {
-    const YGNodeRef root = node(above, 200);
-    const YGNodeRef parent = append(append(root, node(above)), node(above));
-    const YGNodeRef middle = append(parent, node(above));
-    const YGNodeRef leaf = append(middle, node(changed, 70));
-    YGNodeStyleSetMinHeight(leaf, 60);
-    YGNodeStyleSetMaxHeight(leaf, 40);
-    return root;
-  };
-  auto layOutMiddle = [](YGNodeRef root) {
-    layOut(YGNodeGetChild(YGNodeGetChild(YGNodeGetChild(root, 0), 0), 0));
-  };
-  const YGNodeRef live = tree();
-  layOut(live);
-  YGConfigSetErrata(
-      changed,
-      static_cast<YGErrata>(
-          YGConfigGetErrata(changed) |
-          YGErrataMaxDimensionOverridesMinDimension));
-  layOutMiddle(live);
-  layOut(live);
+  for (const bool with3D : {false, true}) {
+    SCOPED_TRACE(testing::Message() << "3D " << with3D);
+    const YGConfigRef leafConfig = YGConfigNew();
+    auto tree = [this, leafConfig] {
+      const YGNodeRef root = node(above, 200);
+      const YGNodeRef parent = append(append(root, node(above)), node(above));
+      const YGNodeRef middle = append(parent, node(above));
+      const YGNodeRef leaf = append(middle, node(leafConfig, 70));
+      YGNodeStyleSetMinHeight(leaf, 60);
+      YGNodeStyleSetMaxHeight(leaf, 40);
+      return root;
+    };
+    const YGNodeRef live = tree();
+    layOut(live);
+    YGConfigSetErrata(
+        leafConfig,
+        static_cast<YGErrata>(
+            YGConfigGetErrata(leafConfig) |
+            YGErrataMaxDimensionOverridesMinDimension));
+    const YGNodeRef middle =
+        YGNodeGetChild(YGNodeGetChild(YGNodeGetChild(live, 0), 0), 0);
+    if (with3D) {
+      YGNodeCalculateLayout3D(
+          middle, YGUndefined, YGUndefined, YGUndefined, YGDirectionLTR);
+    } else {
+      layOut(middle);
+    }
+    layOut(live);
 
-  const YGNodeRef fresh = tree();
-  layOut(fresh);
-  expectSameLayout(live, fresh);
-  YGNodeFreeRecursive(live);
-  YGNodeFreeRecursive(fresh);
+    const YGNodeRef fresh = tree();
+    layOut(fresh);
+    expectSameLayout(live, fresh);
+    YGNodeFreeRecursive(live);
+    YGNodeFreeRecursive(fresh);
+    YGConfigFree(leafConfig);
+  }
 }
 
 // A display: contents node has no layout of its own only below another node. As
