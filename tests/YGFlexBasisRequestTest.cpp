@@ -228,7 +228,7 @@ TEST(YogaTest, classic_errata_keep_the_flex_basis_of_a_column) {
         }
       }
       YGNodeRef content = YGNodeNewWithConfig(config);
-      YGNodeStyleSetHeight(content, i == 0 ? 100 : 50);
+      YGNodeStyleSetHeight(content, i == 0 ? 100.0f : 50.0f);
       YGNodeInsertChild(items[i], content, 0);
       YGNodeInsertChild(column, items[i], i);
     }
@@ -316,7 +316,7 @@ TEST(YogaTest, a_box_measured_with_no_main_size_counts_length_bases) {
     for (size_t i = 0; i < items.size(); ++i) {
       items[i] = YGNodeNew();
       YGNodeRef content = YGNodeNew();
-      const float size = i == 0 ? 100 : 20;
+      const float size = i == 0 ? 100.0f : 20.0f;
       YGNodeStyleSetWidth(content, test.column ? 10 : size);
       YGNodeStyleSetHeight(content, test.column ? size : 10);
       YGNodeInsertChild(items[i], content, 0);
@@ -363,15 +363,15 @@ TEST(YogaTest, flex_one_children_of_a_scroll_content_column) {
       items[i] = YGNodeNew();
       YGNodeStyleSetFlex(items[i], 1);
       YGNodeRef leaf = YGNodeNew();
-      YGNodeStyleSetHeight(leaf, i == 0 ? 100 : 20);
+      YGNodeStyleSetHeight(leaf, i == 0 ? 100.0f : 20.0f);
       YGNodeInsertChild(items[i], leaf, 0);
       YGNodeInsertChild(content, items[i], i);
     }
 
     YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
     EXPECT_FLOAT_EQ(120, YGNodeLayoutGetHeight(content));
-    EXPECT_FLOAT_EQ(sized ? 60 : 100, YGNodeLayoutGetHeight(items[0]));
-    EXPECT_FLOAT_EQ(sized ? 60 : 20, YGNodeLayoutGetHeight(items[1]));
+    EXPECT_FLOAT_EQ(sized ? 60.0f : 100.0f, YGNodeLayoutGetHeight(items[0]));
+    EXPECT_FLOAT_EQ(sized ? 60.0f : 20.0f, YGNodeLayoutGetHeight(items[1]));
     YGNodeFreeRecursive(root);
   }
 }
@@ -393,7 +393,7 @@ TEST(YogaTest, classic_errata_resolve_a_percent_basis_at_a_max_content_width) {
     for (size_t i = 0; i < items.size(); ++i) {
       items[i] = YGNodeNewWithConfig(config);
       YGNodeRef content = YGNodeNewWithConfig(config);
-      YGNodeStyleSetWidth(content, i == 0 ? 100 : 20);
+      YGNodeStyleSetWidth(content, i == 0 ? 100.0f : 20.0f);
       YGNodeStyleSetHeight(content, 10);
       YGNodeInsertChild(items[i], content, 0);
       YGNodeInsertChild(row, items[i], i);
