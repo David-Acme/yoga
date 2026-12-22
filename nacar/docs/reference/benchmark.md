@@ -15,7 +15,10 @@ Instructions are counted only around the layout, not the tree build.
 | Nodes     | 200, 2000, 10000                                                    |
 | Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`       |
 
-That is 45 scenarios. `run_scenarios.py` runs them under cachegrind:
+`grid-flat`, `grid-nested` and `grid-text` are the same three trees with grid
+containers, at 200 and 2000 nodes: a flat grid has four columns, and a nested
+one alternates between one and four. With `percent 200 owner-noise` that is 76
+scenarios. `run_scenarios.py` runs them under cachegrind:
 
 ```sh
 python3 nacar/bench/run_scenarios.py scenarios \

@@ -56,11 +56,19 @@ from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
 SHAPES = ["flat", "nested", "text"]
 SIZES = [200, 2000, 10000]
 OPERATIONS = ["full", "leaf-size", "leaf-style", "no-change", "root-resize"]
+# The same trees with grid containers.
+GRID_SHAPES = ["grid-flat", "grid-nested", "grid-text"]
+GRID_SIZES = [200, 2000]
 TARGETED = [("percent", 200, "owner-noise")]
 MATRIX = [
     (shape, nodes, operation)
     for shape in SHAPES
     for nodes in SIZES
+    for operation in OPERATIONS
+] + [
+    (shape, nodes, operation)
+    for shape in GRID_SHAPES
+    for nodes in GRID_SIZES
     for operation in OPERATIONS
 ] + TARGETED
 ERRATA_MODES = [None, "none"]

@@ -10,10 +10,11 @@
 //   valgrind --tool=cachegrind --cache-sim=no --instr-at-start=no
 //     <build>/nacar/bench/nacar-bench <shape> <nodes> <operation> [--stats]
 //
-// shape: flat | nested | text. operation: full | leaf-size | leaf-style |
-// no-change | root-resize. The tree is built and laid out once before the
-// counted region, so `full` counts the first layout and every other operation
-// counts only the change and the relayout that follows it.
+// shape: flat | nested | text | grid-flat | grid-nested | grid-text.
+// operation: full | leaf-size | leaf-style | no-change | root-resize. The tree
+// is built and laid out once before the counted region, so `full` counts the
+// first layout and every other operation counts only the change and the
+// relayout that follows it.
 
 #include <valgrind/cachegrind.h>
 
@@ -61,7 +62,15 @@ void operator delete(void* memory, std::size_t) noexcept {
 
 namespace {
 
-enum class Shape { Flat, Nested, Text, Percent };
+enum class Shape {
+  Flat,
+  Nested,
+  Text,
+  Percent,
+  GridFlat,
+  GridNested,
+  GridText
+};
 
 enum class Operation {
   Full,
@@ -90,6 +99,7 @@ constexpr float kPercentRootWidth = 300.0f;
 constexpr float kPercentDivisor = 7.0f;
 constexpr float kOwnerNoise = 1.0f / 32768.0f;
 constexpr std::size_t kFanout = 8;
+constexpr int kGridColumns = 4;
 constexpr float kCharWidth = 7.0f;
 constexpr float kLineHeight = 18.0f;
 constexpr std::uintptr_t kTextLengthEdit = 40;
@@ -134,9 +144,30 @@ YGSize measureText(
   return YGSize{.width = available, .height = lines * kLineHeight};
 }
 
-void buildFlat(Tree& tree, std::size_t nodes) {
+bool isText(Shape shape) {
+  return shape == Shape::Text || shape == Shape::GridText;
+}
+
+bool isGrid(Shape shape) {
+  return shape == Shape::GridFlat || shape == Shape::GridNested ||
+      shape == Shape::GridText;
+}
+
+void makeGrid(YGNodeRef node, int columns) {
+  YGNodeStyleSetDisplay(node, YGDisplayGrid);
+  YGNodeStyleSetGridTemplateColumnsCount(node, columns);
+  for (int i = 0; i < columns; i++) {
+    YGNodeStyleSetGridTemplateColumn(
+        node, static_cast<std::size_t>(i), YGGridTrackTypeFr, 1.0f);
+  }
+}
+
+void buildFlat(Tree& tree, std::size_t nodes, Shape shape) {
   tree.root = YGNodeNew();
   YGNodeStyleSetFlexDirection(tree.root, YGFlexDirectionColumn);
+  if (isGrid(shape)) {
+    makeGrid(tree.root, kGridColumns);
+  }
   for (std::size_t i = 1; i < nodes; ++i) {
     YGNodeRef leaf = YGNodeNew();
     YGNodeStyleSetHeight(leaf, 20.0f + static_cast<float>(i % 5) * 4.0f);
@@ -150,7 +181,7 @@ void buildFlat(Tree& tree, std::size_t nodes) {
 }
 
 void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
-  if (shape == Shape::Text) {
+  if (isText(shape)) {
     YGNodeSetMeasureFunc(leaf, measureText);
     YGNodeSetContext(
         leaf,
@@ -171,7 +202,8 @@ void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
 }
 
 // Breadth-first, so the tree is balanced: every container takes up to
-// kFanout children, and the containers alternate between columns and rows.
+// kFanout children, and the containers alternate between columns and rows. A
+// grid container has one column or kGridColumns.
 void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
   struct Pending {
     YGNodeRef node;
@@ -191,6 +223,9 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
     YGNodeStyleSetFlexWrap(parent.node, isColumn ? YGWrapNoWrap : YGWrapWrap);
     YGNodeStyleSetPadding(parent.node, YGEdgeAll, 4.0f);
     YGNodeStyleSetGap(parent.node, YGGutterAll, 2.0f);
+    if (isGrid(shape)) {
+      makeGrid(parent.node, isColumn ? 1 : kGridColumns);
+    }
     if (shape == Shape::Percent && parent.depth > 0) {
       YGNodeStyleSetWidth(parent.node, kPercentRootWidth / kPercentDivisor);
     }
@@ -207,8 +242,8 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
 }
 
 void build(Tree& tree, const Options& options) {
-  if (options.shape == Shape::Flat) {
-    buildFlat(tree, options.nodes);
+  if (options.shape == Shape::Flat || options.shape == Shape::GridFlat) {
+    buildFlat(tree, options.nodes, options.shape);
   } else {
     buildNested(tree, options.nodes, options.shape);
   }
@@ -217,7 +252,7 @@ void build(Tree& tree, const Options& options) {
 void changeLeaf(YGNodeRef leaf, Shape shape, Operation operation) {
   if (operation == Operation::LeafStyle) {
     YGNodeStyleSetPosition(leaf, YGEdgeLeft, 3.0f);
-  } else if (shape == Shape::Text) {
+  } else if (isText(shape)) {
     const auto length =
         reinterpret_cast<std::uintptr_t>(YGNodeGetContext(leaf));
     YGNodeSetContext(
@@ -296,6 +331,12 @@ bool parseShape(const std::string& text, Shape& shape) {
     shape = Shape::Text;
   } else if (text == "percent") {
     shape = Shape::Percent;
+  } else if (text == "grid-flat") {
+    shape = Shape::GridFlat;
+  } else if (text == "grid-nested") {
+    shape = Shape::GridNested;
+  } else if (text == "grid-text") {
+    shape = Shape::GridText;
   } else {
     return false;
   }
@@ -331,6 +372,12 @@ bool parseOperation(const std::string& text, Operation& operation) {
       return "text";
     case Shape::Percent:
       return "percent";
+    case Shape::GridFlat:
+      return "grid-flat";
+    case Shape::GridNested:
+      return "grid-nested";
+    case Shape::GridText:
+      return "grid-text";
   }
   return "";
 }
@@ -377,7 +424,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
 void printUsage() {
   std::fprintf(
       stderr,
-      "usage: nacar-bench <flat|nested|text|percent> <nodes> "
+      "usage: nacar-bench "
+      "<flat|nested|text|percent|grid-flat|grid-nested|grid-text> <nodes> "
       "<full|leaf-size|leaf-style|no-change|root-resize|owner-noise> "
       "[--stats]\n");
 }
