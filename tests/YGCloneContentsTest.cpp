@@ -197,8 +197,9 @@ TEST(CloneContents, contents_node_cloned_before_the_change) {
 
 // A layout under display: none copies the children it zeroes one at a time
 TEST(CloneContents, hidden_subtree_copied_child_by_child) {
+  // The root takes the width it is given, so that each layout visits its child
   const auto make = [] {
-    const YGNodeRef root = sized(100, 100);
+    const YGNodeRef root = YGNodeNew();
     const YGNodeRef n = YGNodeNew();
     const YGNodeRef x = YGNodeNew();
     append(root, n);
@@ -210,8 +211,13 @@ TEST(CloneContents, hidden_subtree_copied_child_by_child) {
   const YGNodeRef root = make();
   layOut(root, 100);
   const YGNodeRef copy = YGNodeClone(root);
-  YGNodeStyleSetDisplay(at(root, {0, 0}), YGDisplayContents);
+  // The copy takes its own n, and keeps sharing the child still zeroed out
   layOut(copy, 110);
+  ASSERT_EQ(YGNodeGetOwner(at(copy, {0})), copy);
+  ASSERT_NE(YGNodeGetOwner(at(copy, {0, 0})), at(copy, {0}));
+  YGNodeStyleSetDisplay(at(root, {0, 0}), YGDisplayContents);
+  layOut(copy, 115);
+  ASSERT_EQ(YGNodeGetOwner(at(copy, {0, 0})), at(copy, {0}));
   YGNodeStyleSetDisplay(at(copy, {0}), YGDisplayFlex);
 
   const YGNodeRef fresh = make();
