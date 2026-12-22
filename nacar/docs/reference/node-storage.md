@@ -15,7 +15,7 @@ Values that few nodes set live in one block of their own,
 | The [depth](depth.md) record, through a pointer of its own |
 
 The measure function and the context stay in the node, because every text leaf
-sets them. So does a 56-bit stamp, in bytes beside the node's flags that were
+sets them. So does a 32-bit clone number, beside the node's flags in what was
 padding: it tells whether a
 [replaced child](measurement-cache.md#a-child-replaced-by-ygnodeswapchild) can
 keep the cache.

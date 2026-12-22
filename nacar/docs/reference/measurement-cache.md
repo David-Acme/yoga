@@ -52,12 +52,15 @@ must hold:
 ## A child replaced by `YGNodeSwapChild`
 
 The parent is marked dirty unless the new child lays out as the replaced one
-(`Node::laysOutAs`), which means all of this:
+(`Node::laysOutAs`). A clean node put in its own place does. Another node does
+when all of this holds:
 
 - both are clean;
-- both carry the same stamp. A node gets one when it is made and a new one when
-  it is dirtied. `YGNodeClone` gives the copy of a clean node the same stamp, and
-  the copy of a dirty node a new one;
+- both carry the same number, and it is not 0. `YGNodeClone` numbers a clean
+  node and its copy, and dirtying a node takes its number away, so a new node, a
+  changed one and the copy of a dirty one have none. The number has 32 bits:
+  after 4,294,967,295 numbered nodes it repeats, and the other conditions still
+  have to hold;
 - the same layout visited both last;
 - both have the same node type, context, measure, min-content measure and
   baseline functions and `alwaysFormsContainingBlock`, which can be set without
