@@ -78,6 +78,7 @@ YG_ENUM_DECL(
     YGErrataFlexAspectRatioUsesBorderBox = 1024,
     YGErrataFlexAspectRatioOverridesCrossSize = 2048,
     YGErrataFlexFactorSumBelowOneIgnored = 4096,
+    YGErrataFlexShorthandAutoBasisUnderWebDefaults = 8192,
     YGErrataPixelGridRoundingFeedsLayout = 65536,
     YGErrataMaxDimensionOverridesMinDimension = 131072,
     YGErrataFlexAutoMarginUsesContainerDirection = 2097152,

@@ -34,8 +34,7 @@ struct FlexOneTree {
         config, YGExperimentalFeatureWebFlexBasis, webFlexBasis);
     if (errata != YGErrataNone) {
       YGConfigSetErrata(
-          config,
-          static_cast<YGErrata>(YGConfigGetErrata(config) | errata));
+          config, static_cast<YGErrata>(YGConfigGetErrata(config) | errata));
     }
     root = YGNodeNewWithConfig(config);
     YGNodeStyleSetFlexDirection(root, direction);
@@ -122,9 +121,9 @@ TEST(YGWebDefaultsFlexShorthandTest, column_that_gains_and_loses_its_height) {
             << webFlexBasis << " at " << height;
       }
       // A column sized by its content takes the items' content heights
-      EXPECT_FLOAT_EQ(height > 0 ? height / 2 : 100, live.height(0))
+      EXPECT_FLOAT_EQ(height > 0 ? height / 2 : 100.0f, live.height(0))
           << webFlexBasis;
-      EXPECT_FLOAT_EQ(height > 0 ? height / 2 : 20, live.height(1))
+      EXPECT_FLOAT_EQ(height > 0 ? height / 2 : 20.0f, live.height(1))
           << webFlexBasis;
     }
   }
@@ -135,8 +134,10 @@ TEST(YGWebDefaultsFlexShorthandTest, column_that_gains_and_loses_its_height) {
 TEST(YGWebDefaultsFlexShorthandTest, percentage_of_a_percentage_height) {
   for (const bool webFlexBasis : {false, true}) {
     const auto build = [&](float rootHeight) {
-      auto tree = std::make_unique<FlexOneTree>(
-          YGFlexDirectionColumn, webFlexBasis);
+      auto tree =
+          std::make_unique<FlexOneTree>(YGFlexDirectionColumn, webFlexBasis);
+      // As CSS, where a percentage of an indefinite height is `auto`
+      YGConfigSetErrata(tree->config, YGErrataNone);
       YGNodeStyleSetHeightPercent(tree->root, 50);
       YGNodeRef root = YGNodeNewWithConfig(tree->config);
       YGNodeInsertChild(root, tree->root, 0);
@@ -154,7 +155,7 @@ TEST(YGWebDefaultsFlexShorthandTest, percentage_of_a_percentage_height) {
         EXPECT_FLOAT_EQ(fresh->height(i), live->height(i))
             << webFlexBasis << " at " << height;
       }
-      EXPECT_FLOAT_EQ(height > 0 ? height / 4 : 100, live->height(0))
+      EXPECT_FLOAT_EQ(height > 0 ? height / 4 : 100.0f, live->height(0))
           << webFlexBasis;
       YGNodeRemoveAllChildren(freshRoot);
       YGNodeFree(freshRoot);
@@ -184,4 +185,108 @@ TEST(YGWebDefaultsFlexShorthandTest, wrapping_row) {
 
   EXPECT_FLOAT_EQ(150, tree.width(0));
   EXPECT_FLOAT_EQ(150, tree.width(1));
+}
+
+// In a column sized by its content a percentage basis stands for the content,
+// which the item's `height` is not. Chrome gives 5px (the content) for the
+// row, under `WebFlexBasis` too, where a basis of 0 points gave its height.
+// `FlexBasisKeptBetweenPasses` keeps that basis of 0 points.
+TEST(YGWebDefaultsFlexShorthandTest, content_sized_column_ignores_the_height) {
+  const auto rowHeight = [](bool webFlexBasis, YGErrata errata) {
+    const auto config = YGConfigNew();
+    YGConfigSetUseWebDefaults(config, true);
+    YGConfigSetErrata(config, errata);
+    YGConfigSetExperimentalFeatureEnabled(
+        config, YGExperimentalFeatureWebFlexBasis, webFlexBasis);
+    const auto root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+    YGNodeStyleSetWidth(root, 273);
+    const auto row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetHeight(row, 85);
+    YGNodeStyleSetFlex(row, 3);
+    YGNodeInsertChild(root, row, 0);
+    const auto column = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(column, YGFlexDirectionColumn);
+    YGNodeInsertChild(row, column, 0);
+    const auto content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, 93);
+    YGNodeStyleSetHeight(content, 5);
+    YGNodeInsertChild(column, content, 0);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    const float height = YGNodeLayoutGetHeight(row);
+    EXPECT_FLOAT_EQ(height, YGNodeLayoutGetHeight(root));
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+    return height;
+  };
+
+  for (const bool webFlexBasis : {false, true}) {
+    EXPECT_FLOAT_EQ(5, rowHeight(webFlexBasis, YGErrataNone)) << webFlexBasis;
+    EXPECT_FLOAT_EQ(
+        85, rowHeight(webFlexBasis, YGErrataFlexBasisKeptBetweenPasses))
+        << webFlexBasis;
+  }
+}
+
+// The erratum keeps the `auto` basis, so each item starts at its content width
+// and they share the free space from there. Classic sets it.
+TEST(YGWebDefaultsFlexShorthandTest, erratum_keeps_the_auto_basis) {
+  for (const auto errata :
+       {YGErrataFlexShorthandAutoBasisUnderWebDefaults, YGErrataClassic}) {
+    for (const bool webFlexBasis : {false, true}) {
+      const FlexOneTree tree(YGFlexDirectionRow, webFlexBasis, errata);
+      YGNodeStyleSetWidth(tree.root, 300);
+      tree.layout();
+
+      EXPECT_FLOAT_EQ(190, tree.width(0)) << errata << webFlexBasis;
+      EXPECT_FLOAT_EQ(110, tree.width(1)) << errata << webFlexBasis;
+    }
+  }
+}
+
+// Turning the erratum on or off after a layout lays out again.
+TEST(YGWebDefaultsFlexShorthandTest, changing_the_erratum_lays_out_again) {
+  const FlexOneTree tree(YGFlexDirectionRow, false);
+  YGNodeStyleSetWidth(tree.root, 300);
+  tree.layout();
+  EXPECT_FLOAT_EQ(150, tree.width(0));
+
+  YGConfigSetErrata(
+      tree.config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(tree.config) |
+          YGErrataFlexShorthandAutoBasisUnderWebDefaults));
+  tree.layout();
+  EXPECT_FLOAT_EQ(190, tree.width(0));
+}
+
+// Without web defaults the erratum changes nothing: `flex: 1` has a basis of
+// 0, as before.
+TEST(YGWebDefaultsFlexShorthandTest, erratum_needs_web_defaults) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) |
+          YGErrataFlexShorthandAutoBasisUnderWebDefaults));
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  for (size_t i = 0; i < 2; i++) {
+    const auto item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlex(item, 1);
+    YGNodeInsertChild(root, item, i);
+    const auto content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, i == 0 ? 100.0f : 20.0f);
+    YGNodeInsertChild(item, content, 0);
+  }
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(150, YGNodeLayoutGetWidth(YGNodeGetChild(root, 0)));
+  EXPECT_FLOAT_EQ(150, YGNodeLayoutGetWidth(YGNodeGetChild(root, 1)));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
