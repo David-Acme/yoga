@@ -216,15 +216,15 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 - **Upstream:** react/yoga#2067, react/yoga#2215, and the open
   react/yoga#2068.
 - **Effect:** default output changes. History oracle, 10000 seeds, mismatch
-  steps and seeds against `45542072`, with the two entries below: flex 12180 /
-  2929 to 10910 / 2449, grid 12023 / 2984 to 10561 / 2391, non-finite unchanged.
+  steps and seeds against `a40d0dbd`, with the two entries below: flex 12180 /
+  2929 to 10910 / 2449, grid 12022 / 2984 to 10561 / 2391, non-finite unchanged.
   Extended pass `mismatch` 4159 / 1266 to 3777 / 1094, `grid` 47980 / 5880 to
   1322 / 387, `clone-mismatch` 538 / 343 to 500 / 313, `clone-grid` 6044 / 2776
   to 163 / 102. No seed that passed now fails. Flex seed 2893, which fails on
   both, first fails one step earlier because of a flex basis kept from an earlier
-  layout, which rounding used to hide. 405 of the 720 2D determinism trees
+  layout, which rounding used to hide. 405 of the 480 2D determinism trees
   change, all through this rounding: with bit 16 forced on, the total is that of
-  `45542072`. The depth and `Classic` totals do not change. `Node` grows by 16
+  `a40d0dbd`. The depth and `Classic` totals do not change. `Node` grows by 16
   bytes. The instructions are in the next entry.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
