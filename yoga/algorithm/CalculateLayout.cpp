@@ -2979,9 +2979,13 @@ static bool isCachedForOwnerSize(
       (!node->style().resolvesAgainstOwnerHeight() ||
        yoga::inexactEquals(cachedMeasurement.ownerHeight, ownerHeight)) &&
       (node->getChildCount() == 0 ||
-       (cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight &&
-        (!node->getLayout().readsHeightDefiniteness() ||
-         cachedMeasurement.isHeightDefinite ==
+       (((cachedMeasurement.reuse &
+          CachedMeasurement::kDefiniteForPercentages) != 0) ==
+            hasDefiniteHeight &&
+        ((cachedMeasurement.reuse &
+          CachedMeasurement::kReadsFlexBasisDefiniteness) == 0 ||
+         ((cachedMeasurement.reuse &
+           CachedMeasurement::kDefiniteForFlexBases) != 0) ==
              node->getLayout().isHeightDefinite())));
 }
 
@@ -3219,8 +3223,13 @@ bool calculateLayoutInternal(
         layout->measuredDimension(Dimension::Height);
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
-    newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
-    newCacheEntry->isHeightDefinite = layout->isHeightDefinite();
+    newCacheEntry->reuse = static_cast<uint8_t>(
+        (hasDefiniteHeight ? CachedMeasurement::kDefiniteForPercentages : 0) |
+        (layout->isHeightDefinite() ? CachedMeasurement::kDefiniteForFlexBases
+                                    : 0) |
+        (layout->readsHeightDefiniteness()
+             ? CachedMeasurement::kReadsFlexBasisDefiniteness
+             : 0));
   }
 
   if (layout->readsHeightDefiniteness()) {

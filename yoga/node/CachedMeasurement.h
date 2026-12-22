@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 #include <yoga/Yoga.h>
 
@@ -17,6 +18,11 @@
 namespace facebook::yoga {
 
 struct CachedMeasurement {
+  // The bits of `reuse`
+  static constexpr uint8_t kDefiniteForPercentages = 1 << 0;
+  static constexpr uint8_t kDefiniteForFlexBases = 1 << 1;
+  static constexpr uint8_t kReadsFlexBasisDefiniteness = 1 << 5;
+
   float availableWidth{-1};
   float availableHeight{-1};
   float computedWidth{-1};
@@ -25,21 +31,19 @@ struct CachedMeasurement {
   float ownerWidth{-1};
   float ownerHeight{-1};
 
-  // Keep the two modes and the flag together in one four-byte slot
+  // Keep the two modes and the bits together in one four-byte slot
   SizingMode widthSizingMode{SizingMode::MaxContent};
   SizingMode heightSizingMode{SizingMode::MaxContent};
 
   // Whether the node's height was definite, so that its children's percentage
-  // heights resolved against it, and whether it was for their flex bases,
-  // which no erratum widens.
-  bool hasDefiniteHeight{true};
-  bool isHeightDefinite{true};
+  // heights resolved against it; whether it was for their flex bases, which no
+  // erratum widens; and whether the result can depend on the latter
+  uint8_t reuse{kDefiniteForPercentages | kDefiniteForFlexBases};
 
   bool operator==(CachedMeasurement measurement) const {
     bool isEqual = widthSizingMode == measurement.widthSizingMode &&
         heightSizingMode == measurement.heightSizingMode &&
-        hasDefiniteHeight == measurement.hasDefiniteHeight &&
-        isHeightDefinite == measurement.isHeightDefinite;
+        reuse == measurement.reuse;
 
     if (!yoga::isUndefined(availableWidth) ||
         !yoga::isUndefined(measurement.availableWidth)) {
