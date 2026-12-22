@@ -103,6 +103,7 @@ TEST(YogaTest, insert_child_with_out_of_bounds_index_is_rejected) {
   // An index beyond the end is rejected rather than constructing an invalid
   // iterator into the children vector.
   YGNodeRef stray = YGNodeNew();
+  ASSERT_THROW(YGNodeInsertChild(root, stray, 3), std::logic_error);
   ASSERT_THROW(YGNodeInsertChild(root, stray, 5), std::logic_error);
 
   YGNodeFree(stray);
