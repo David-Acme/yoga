@@ -3123,12 +3123,6 @@ static uint32_t nextGenerationCount() {
 
 // Whether an in-flow child of `node` has a size, margin, padding or horizontal
 // offset that is a percentage of the node's width.
-// Out of line: inlined into calculateLayout, its walk of the layout children
-// changes the register allocation there and costs instructions even when the
-// layout is answered from the cache.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
 static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
   for (const auto child : node->getLayoutChildren()) {
     const auto& style = child->style();
@@ -3140,6 +3134,45 @@ static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
     }
   }
   return false;
+}
+
+// The max-content width of a root whose children have percentages of its width,
+// or undefined when no child has one.
+// Out of line: inlined into calculateLayout, the walk and the measurement
+// change its register allocation and cost instructions even when the layout is
+// answered from the cache.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static FloatOptional percentageRootWidth(
+    yoga::Node* const node,
+    const float ownerWidth,
+    const float ownerHeight,
+    const Direction ownerDirection,
+    const float height,
+    const SizingMode heightSizingMode,
+    LayoutData& markerData,
+    const uint32_t generationCount) {
+  if (!hasChildWithPercentageOfWidth(node)) {
+    return FloatOptional{};
+  }
+  calculateLayoutInternal(
+      node,
+      YGUndefined,
+      height,
+      ownerDirection,
+      SizingMode::MaxContent,
+      heightSizingMode,
+      ownerWidth,
+      ownerHeight,
+      false,
+      LayoutPassReason::kInitial,
+      markerData,
+      0, // tree root
+      generationCount);
+  return FloatOptional{
+      node->getLayout().measuredDimension(Dimension::Width) +
+      node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth)};
 }
 
 void calculateLayout(
@@ -3222,25 +3255,20 @@ void calculateLayout(
   // lay it out at the width the measurement finds, as a node inside a tree is.
   // Measuring within a maximum width would resolve the percentages against it.
   if (widthSizingMode != SizingMode::StretchFit &&
-      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved) &&
-      hasChildWithPercentageOfWidth(node)) {
-    calculateLayoutInternal(
+      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved)) {
+    const FloatOptional contentWidth = percentageRootWidth(
         node,
-        YGUndefined,
-        height,
-        ownerDirection,
-        SizingMode::MaxContent,
-        heightSizingMode,
         ownerWidth,
         ownerHeight,
-        false,
-        LayoutPassReason::kInitial,
+        ownerDirection,
+        height,
+        heightSizingMode,
         markerData,
-        0, // tree root
         generationCount);
-    width = node->getLayout().measuredDimension(Dimension::Width) +
-        node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth);
-    widthSizingMode = SizingMode::StretchFit;
+    if (contentWidth.isDefined()) {
+      width = contentWidth.unwrap();
+      widthSizingMode = SizingMode::StretchFit;
+    }
   }
   const bool didLayout = calculateLayoutInternal(
       node,

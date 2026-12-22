@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <vector>
@@ -36,34 +37,10 @@ class OrderedChildren {
   explicit OrderedChildren(const yoga::Node* node)
       : children_(node->getChildren()) {
     if (node->hasContentsChildren()) [[unlikely]] {
-      const auto layoutChildren = node->getLayoutChildren();
-      copy_.emplace(layoutChildren.begin(), layoutChildren.end());
-      children_ = *copy_;
+      flatten(node);
     }
-
-    const auto order = [](const yoga::Node* child) {
-      return child->style().order();
-    };
-    if (!std::ranges::is_sorted(children_, {}, order)) [[unlikely]] {
-      if (children_.size() <= kInlineCapacity) {
-        // Stable insertion sort: equal `order` keeps document order.
-        std::size_t size = 0;
-        for (yoga::Node* child : children_) {
-          std::size_t slot = size++;
-          while (slot > 0 && order(child) < order(inline_[slot - 1])) {
-            inline_[slot] = inline_[slot - 1];
-            --slot;
-          }
-          inline_[slot] = child;
-        }
-        children_ = std::span<yoga::Node* const>{inline_.data(), size};
-      } else {
-        if (!copy_) {
-          copy_.emplace(children_.begin(), children_.end());
-        }
-        std::ranges::stable_sort(*copy_, {}, order);
-        children_ = *copy_;
-      }
+    if (!std::ranges::is_sorted(children_, {}, orderOf)) [[unlikely]] {
+      sortByOrder();
     }
   }
 
@@ -81,6 +58,46 @@ class OrderedChildren {
 
  private:
   static constexpr std::size_t kInlineCapacity = 16;
+
+  static int32_t orderOf(const yoga::Node* child) {
+    return child->style().order();
+  }
+
+  // flatten and sortByOrder stay out of line: inlined, the registers they use
+  // are saved by every container, including those that need neither.
+#if __has_cpp_attribute(gnu::noinline)
+  [[gnu::noinline]]
+#endif
+  void flatten(const yoga::Node* node) {
+    const auto layoutChildren = node->getLayoutChildren();
+    copy_.emplace(layoutChildren.begin(), layoutChildren.end());
+    children_ = *copy_;
+  }
+
+#if __has_cpp_attribute(gnu::noinline)
+  [[gnu::noinline]]
+#endif
+  void sortByOrder() {
+    if (children_.size() <= kInlineCapacity) {
+      // Stable insertion sort: equal `order` keeps document order.
+      std::size_t size = 0;
+      for (yoga::Node* child : children_) {
+        std::size_t slot = size++;
+        while (slot > 0 && orderOf(child) < orderOf(inline_[slot - 1])) {
+          inline_[slot] = inline_[slot - 1];
+          --slot;
+        }
+        inline_[slot] = child;
+      }
+      children_ = std::span<yoga::Node* const>{inline_.data(), size};
+    } else {
+      if (!copy_) {
+        copy_.emplace(children_.begin(), children_.end());
+      }
+      std::ranges::stable_sort(*copy_, {}, orderOf);
+      children_ = *copy_;
+    }
+  }
 
   std::span<yoga::Node* const> children_;
   // Engaged only when the children are copied, so a sorted container
