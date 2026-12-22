@@ -74,6 +74,20 @@ class Linker(unittest.TestCase):
         self.assertIn("not lld", str(stop.exception))
 
 
+class Slot(unittest.TestCase):
+    def test_both_sides_run_as_a_new_copy_at_one_path(self) -> None:
+        # A file of its own for each side keeps its memory pages from run to
+        # run, and its path may differ: either one could favour a side.
+        with tempfile.TemporaryDirectory() as directory:
+            slot = Path(directory) / "run"
+            for name in ("base", "head"):
+                program = Path(directory) / name
+                program.write_text(name)
+                run_scenarios.fresh_copy(program, slot)
+                self.assertEqual(slot.read_text(), name)
+                self.assertFalse(slot.samefile(program))
+
+
 class Build(unittest.TestCase):
     def cache(self, directory: str, build_type: str) -> Path:
         build = Path(directory)
