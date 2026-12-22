@@ -73,6 +73,10 @@ When a row that a change does not touch moves:
 - On the tree the change was made on, no scenario rises. Instructions fall by
   1.9 % on average with GCC (up to 5.4 %) and 5.0 % with Clang (up to 12 %).
   Layouts, hashes, type sizes and allocations are the same.
+- With GCC 13.3, which CI has, 79 of 103 rows fall, by 3.5 % on average and up
+  to 8.1 %. Four rise, all `grid-flat`: 200 nodes `full` by 0.74 % and
+  `root-resize` by 0.46 %, 2,000 nodes by 0.31 % and 0.19 %. These figures
+  include decisions 0039 and 0040 and the grid fix merged with this one.
 - The library's code grows from 447,951 to 493,862 bytes with GCC (+10.2 %) and
   from 399,605 to 410,011 with Clang (+2.6 %).
 - Stack for each level of a tree, flex and grid: 1,600 and 2,912 to 1,472 and
@@ -93,8 +97,7 @@ When a row that a change does not touch moves:
   0.1 %. A lost attribute shows there as rows that rise.
 - `ctest -R library_size` fails when the code is above the ceiling in
   [`check_size.py`](../../bench/check_size.py). It shows a flattened function
-  that starts to take in a cold one. CI's compiler has no ceiling yet, so there
-  the step only prints the size.
+  that starts to take in a cold one.
 
 ## Sources
 
