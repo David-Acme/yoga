@@ -216,19 +216,17 @@ Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
 - **Changed:** the minimum wins on every path
   ([reference](reference/layout-algorithm.md#size-limits)). The new erratum
   `MaxDimensionOverridesMinDimension`, bit 17, keeps the old behaviour.
-- **Commits:** `527bfcc5`, `ed74cb37`, `b02fc272`, `71963ff7`, tests
-  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327`, `0dc24662` and
-  `e0e24e06`, determinism
-  `109674ab`, oracle `da71d0f1`.
+- **Commits:** `527bfcc5`, `ed74cb37`, `b02fc272`, `71963ff7`, `b061ace5`, tests
+  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327`, `0dc24662` and `e0e24e06`,
+  determinism `109674ab`, oracle `da71d0f1`.
 - **Upstream:** none recorded.
 - **Effect:** only trees with a minimum above a maximum change. 318 of the 480
-  determinism trees are such trees, and Classic forced on all of them gives the
-  hash from before. Oracle, 10000 seeds: flex mismatch steps and seeds 14281 /
+  determinism trees change, and with Classic forced none does. Oracle, 10000 seeds: flex mismatch steps and seeds 14281 /
   3513 to 14230 / 3499, grid 14887 / 3729 to 14799 / 3704, grid non-finite 15 /
   5 to 10 / 4, extended mismatch 5208 / 1748 to 5207 / 1752. Some seeds that
   passed now fail, on history bugs that a definite size reaches. 45 scenarios,
-  GCC, against `7a01af0d`: every one runs fewer instructions. The library text
-  grows by 1,560 bytes.
+  GCC, against `27af0062`: none is above the margin, and the deltas run from
+  -0.22% to 0.00% instructions. The library text grows by 1,237 bytes.
 - **Decision:** [draft](decisions/draft-minimum-wins-over-maximum.md).
 
 ## Tools
