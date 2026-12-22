@@ -10,7 +10,9 @@
 - An absolute box with a `max-content` width ignores its left and right insets
   for sizing. The same holds for height, top and bottom.
 - With an aspect ratio, the ratio transfers one side to the other
-  ([css-sizing-4 §4](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)).
+  ([css-sizing-4 §4](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)). A
+  [size past the float range](aspect-ratio.md#sizes-past-the-float-range) is
+  not taken.
 - A root with a `max-content` size is sized as if its owner gave no size on
   that axis.
 

@@ -7,7 +7,9 @@ What it all adds up to in speed and results:
 
 ## Library changes
 
-Seven of them add an [erratum](reference/errata.md):
+Nine of them add an [erratum](reference/errata.md): the
+[`flex` shorthand under web defaults](#the-flex-shorthand-under-web-defaults),
+[sizes an aspect ratio gives](#sizes-that-an-aspect-ratio-gives),
 [pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
 [flex basis](#the-flex-basis-comes-from-the-request),
 [auto margins](#auto-margins-in-the-items-direction), the
@@ -741,6 +743,40 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `Classic`. No erratum bit.
 - **Decision:** [the flag of a layout](decisions/0034-overflow-from-layout-passes.md).
 
+### The `flex` shorthand under web defaults
+
+- **Wrong:** `flex: 1` got an `auto` basis under web defaults, so items started
+  at the width of their content.
+- **Changed:** the basis is `0%`, also with `WebFlexBasis`
+  ([reference](reference/flex-shorthand.md)). Erratum bit 13 restores `auto`.
+  `gentest` reads `data-web-defaults` on a fixture.
+- **Commits:** `b083d6f0`, test `62eae8ef`.
+- **Upstream:** react/yoga#1523.
+- **Effect:** fresh layouts under web defaults change. Of 4000 random trees
+  with web defaults, Chromium 159 agrees on 2880, 2197 before, and with
+  `WebFlexBasis` on 2900. Layouts without web defaults do not change.
+- **Decision:** [web defaults](decisions/draft-web-defaults-flex-shorthand.md).
+
+### Sizes that an aspect ratio gives
+
+- **Wrong:** a stretched border-box item came out short by its margin on the
+  side the ratio gives. A ratio near the float limits gave an infinite size,
+  which became NaN, or a cross size of 0 over a definite one.
+- **Changed:** the margin is added to the transferred size. A size past the
+  float range is bounded by the maximum, and what is still infinite is no size
+  ([reference](reference/aspect-ratio.md)). Erratum bit 18 keeps both old
+  results.
+- **Commits:** `ee889962`, `1dc8eee2`, `974cc29b`, `52a6d91c` and `a7a7fe34`, tests
+  `575adb44`, `beb31076`, `a1824df1` and `d886d2f8`.
+- **Upstream:** none recorded.
+- **Effect:** fresh layouts change. One 2D determinism tree changes, through
+  the margin, and returns with the bit. The oracle fails on the same steps in
+  every pass. Of a million random trees with ratios as small as 1e-45 and as
+  large as 1e38, those with a NaN or an infinity fall from 135,551 to 10,055,
+  and those that end in a failed assertion from 2,675 to 463.
+- **Decision:**
+  [aspect ratio sizes](decisions/draft-aspect-ratio-transfer-sizes.md).
+
 ### A changed configuration below a node
 
 - **Wrong:** a node answered from its layout cache when its own configuration
@@ -761,6 +797,27 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   steps in 23 seeds to 22 in 8, and its grid rule from 21 steps in 13 seeds to 3
   in 2. No seed gains one.
 - **Decision:** [a changed configuration](decisions/0036-config-changes.md).
+
+### The list that `YGNodeSetChildren` sets
+
+- **Wrong:** a dropped child got an empty layout and stayed clean, unlike after
+  `YGNodeRemoveChild`. The parent was marked dirty even for the list it had, so
+  a tree cloned with this call was laid out again. In the Java binding,
+  `swapChildAt` left the owner on the replaced child, and `removeChildAt`
+  cleared it also when the child was another node's.
+- **Changed:** dropped children go through the same release as in the other
+  calls. The parent is marked dirty only if some child does not lay out as the
+  one at its index
+  ([when the cache holds](reference/measurement-cache.md#the-list-set-by-ygnodesetchildren)).
+  The Java binding checks the owner. `yoga/YGNode.{h,cpp}` and
+  `java/com/facebook/yoga/YogaNodeJNIBase.kt`, which CI compiles and no test
+  runs.
+- **Upstream:** the code at `b38f9324` does both in C++; no issue or pull request
+  recorded.
+- **Effect:** cloning a tree of 2,101 nodes child by child with this call and
+  laying out the clone takes 1.32 million instructions (GCC -O3), against 8.26
+  million before. No erratum: fresh layouts do not change.
+- **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
 ## Tools
 
@@ -799,6 +856,7 @@ These can conflict on an upstream merge.
 | `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                    |
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                         |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
 | new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
 | `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |

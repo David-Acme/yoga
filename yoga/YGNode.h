@@ -151,9 +151,13 @@ YG_EXPORT void YGNodeRemoveAllChildren(YGNodeRef node);
 /**
  * Sets children according to the given list of nodes.
  *
- * A child that is dropped is reset and released if this node owns it, and left
- * as it is if another node does. A child taken from another tree belongs to
- * this one: the other tree may then only be cloned or freed.
+ * A child that is dropped is taken out as by YGNodeRemoveChild if this node
+ * owns it, and left as it is if another node does. A child taken from another
+ * tree belongs to this one: the other tree may then only be cloned or freed.
+ *
+ * The node is marked dirty, unless the list has as many children as before and
+ * each one is the child it replaces, not dirty, or a clone of it as
+ * YGNodeSwapChild accepts. A node must be in the list only once.
  */
 YG_EXPORT void
 YGNodeSetChildren(YGNodeRef owner, const YGNodeRef* children, size_t count);

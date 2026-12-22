@@ -90,8 +90,8 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
       return
     }
     val list = checkNotNull(children) { "YogaNode does not have children" }
-    list.removeAt(position)
-    list.add(position, newChild)
+    val previous = list.set(position, newChild)
+    if (previous.owner === this && list.none { it === previous }) previous.owner = null
     newChild.owner = this
     YogaNative.jni_YGNodeSwapChildJNI(nativePointer, newChild.nativePointer, position)
   }
@@ -137,7 +137,7 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
                 "Trying to remove a child of a YogaNode that does not have children",
             )
     val child = childList.removeAt(i)
-    child.owner = null
+    if (child.owner === this) child.owner = null
     YogaNative.jni_YGNodeRemoveChildJNI(nativePointer, child.nativePointer)
     return child
   }

@@ -68,12 +68,14 @@ float boundByTransferredHeightLimits(
 // `max-content` height and its aspect ratio: the height the ratio transfers
 // from the width, or its content height where that is larger and the content
 // height is the box's automatic minimum, which an explicit `min-height` or
-// clipping turns off (css-sizing-4 §4.2 and §4.3)
+// clipping turns off (css-sizing-4 §4.2 and §4.3). The content height where
+// the ratio gives no size
 float maxContentHeightWithAspectRatio(
     const yoga::Node* node,
     float width,
     Direction direction,
-    float ownerWidth);
+    float ownerWidth,
+    float ownerHeight);
 
 // Sizes a root with a `max-content` width or height: as though the owner gave
 // no size on that axis, and through its aspect ratio, which gives a

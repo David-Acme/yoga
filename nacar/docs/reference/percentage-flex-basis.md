@@ -24,8 +24,8 @@ pass or layout reads a basis that an earlier one stored
   item's `width` where its percentage basis does not resolve, as `auto` would.
 - **`flex: <number>`** stands for a basis of `0%`
   ([§7.1.1](https://www.w3.org/TR/css-flexbox-1/#flex-common)), so it counts as
-  the content where a percentage does. With web defaults it stands for `auto`,
-  and with `WebFlexBasis` for `0px`.
+  the content where a percentage does. With `WebFlexBasis` it stands for `0px`,
+  except under web defaults: see [the `flex` shorthand](flex-shorthand.md).
 - **Definite** ([§9.8](https://www.w3.org/TR/css-flexbox-1/#definite-sizes)): a
   width given to the container is definite. Its height is definite if the
   container is laid out at an exact height and, when it is a flex item of a
