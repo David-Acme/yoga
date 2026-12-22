@@ -111,7 +111,8 @@ which only `Classic` and `All` have.
 
 ## Confirmation
 
-- `tests/YGFlexBasisRequestTest.cpp`, each shape laid out three times and
-  compared with a fresh tree.
+- `nacar/oracle/test/FlexBasisHistoryTest.cpp`, chains of boxes laid out at up
+  to three sizes in every order and compared bit for bit with a fresh tree.
+  `tests/YGFlexBasisRequestTest.cpp` runs a short version of it.
 - `tests/generated/YGFlexBasisDefiniteTest.cpp`, from Chrome.
 - The oracle ratchets `nacar/oracle/*-baseline.txt` and the determinism hashes.
