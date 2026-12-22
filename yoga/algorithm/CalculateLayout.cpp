@@ -603,9 +603,10 @@ float calculateAvailableInnerDimension(
 // as long as the node's cached measurements hold, so a later layout walks only
 // the subtrees that changed: a leaf's measure callback runs again only once the
 // leaf is marked dirty or, for its height, given a new `ownerWidth`, and a
-// container is walked again for a new `ownerWidth` only when a percentage
-// padding or margin in it or below it resolves against it or, for its height,
-// when a measured leaf below it is measured at it.
+// container is walked again for a new `ownerWidth` only when its own percentage
+// padding resolves against it or, for its height, when a percentage padding or
+// margin or a measured leaf below it does. Below a box whose width is being
+// found, percentages of that width count as zero (css-sizing-3 §5.2.1).
 static MinContentSize computeMinContentMainSize(
     yoga::Node* const node,
     const FlexDirection requestedAxis,
@@ -672,7 +673,6 @@ static float computeMinContentInnerWidthOfFlexedRow(
     yoga::Node* const node,
     const FlexDirection mainAxis,
     const Direction direction,
-    const float ownerWidth,
     const float ownerHeight,
     const float availableInnerWidth,
     const uint32_t generationCount) {
@@ -688,7 +688,7 @@ static float computeMinContentInnerWidthOfFlexedRow(
       continue;
     }
     float contribution = computeChildMinContentContribution<false>(
-        node, i, mainAxis, direction, ownerWidth, ownerHeight, generationCount);
+        node, i, mainAxis, direction, YGUndefined, ownerHeight, generationCount);
     // Read the child again because measuring it may have cloned it
     const yoga::Node* const child = node->getChild(i);
     const auto styleFlexBasis = child->processFlexBasis();
@@ -699,7 +699,7 @@ static float computeMinContentInnerWidthOfFlexedRow(
                                       direction,
                                       mainAxis,
                                       availableInnerWidth,
-                                      availableInnerWidth)
+                                      YGUndefined)
                                   .unwrap();
       if (child->resolveFlexGrow() == 0) {
         contribution = yoga::minOrDefined(contribution, flexBasis);
@@ -708,14 +708,15 @@ static float computeMinContentInnerWidthOfFlexedRow(
         contribution = yoga::maxOrDefined(contribution, flexBasis);
       }
       contribution = boundAxis(
-          child, mainAxis, direction, contribution, YGUndefined, ownerWidth);
+          child, mainAxis, direction, contribution, YGUndefined, YGUndefined);
     }
     minContentInnerWidth += contribution +
-        child->style().computeMarginForAxis(mainAxis, ownerWidth);
+        child->style().computeMarginForAxis(mainAxis, YGUndefined);
     itemCount++;
   }
   // A percentage gap resolves against the size being found, so it counts as
-  // zero (css-sizing-3 §5.2.1)
+  // zero, as the items' percentage padding and margins do above (css-sizing-3
+  // §5.2.1)
   if (itemCount > 1) {
     minContentInnerWidth += node->style().computeGapForAxis(mainAxis, 0.0f) *
         static_cast<float>(itemCount - 1);
@@ -1962,7 +1963,6 @@ static bool sizeFlexLine(
           node,
           mainAxis,
           direction,
-          ownerWidth,
           ownerHeight,
           availableInnerWidth,
           generationCount);

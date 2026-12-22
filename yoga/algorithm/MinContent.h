@@ -35,8 +35,8 @@ inline bool hasMemoizedMinContent(
 }
 
 // A min-content size, and whether the walk behind it resolved a percentage
-// against the owner's width: the node's padding, or a padding or margin below
-// it, on either axis.
+// against the owner's width: the node's padding, on either axis, or, for a
+// height, a padding or margin below it.
 struct MinContentSize {
   float size;
   bool resolvesAgainstOwnerWidth;
@@ -213,16 +213,18 @@ inline MinContentSize measureOrWalkMinContentMainSize(
   const bool childrenAddUp = isRow(node->style().flexDirection()) == wantRow &&
       (node->style().flexWrap() == Wrap::NoWrap || !wantRow);
 
+  // A percentage in a child's padding or margin resolves against the node's
+  // content width: in a row walk, the size being found, so it counts as zero
+  // (css-sizing-3 §5.2.1).
+  //
   // A height measured at a leaf's width needs the width of each box above the
   // leaf. A column's children are walked against its content width, which a
   // stretched child fills. A row's children share its width by their content,
   // which the walk does not know, so they are walked against no width and
   // their text is as tall as it is unwrapped, the least it can be.
-  float childOwnerWidth = ownerWidth;
-  if (!wantRow) {
-    childOwnerWidth = childrenAddUp
-        ? contentWidthUnderOwner(node, direction, ownerWidth)
-        : YGUndefined;
+  float childOwnerWidth = YGUndefined;
+  if (!wantRow && childrenAddUp) {
+    childOwnerWidth = contentWidthUnderOwner(node, direction, ownerWidth);
   }
 
   float minContent = 0.0f;
@@ -250,7 +252,8 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     minContent = childrenAddUp ? minContent + childSize
                                : std::max(minContent, childSize);
     resolvesAgainstOwnerWidth = resolvesAgainstOwnerWidth ||
-        child.resolvesAgainstOwnerWidth || childStyle.hasPercentMargin();
+        (!wantRow &&
+         (child.resolvesAgainstOwnerWidth || childStyle.hasPercentMargin()));
   }
 
   // A percentage gap resolves against the size being found, so it counts as
