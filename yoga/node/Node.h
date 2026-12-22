@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -451,8 +452,9 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
-  // Renewed when the node is dirtied, so that equal ones mean copies
-  uint64_t stamp_ : 56 = 0;
+  // Renewed when the node is dirtied, so that equal ones mean copies. Plain
+  // bytes, as MSVC gives a bit field of another size 8 bytes of its own
+  std::array<uint8_t, 7> stamp_{};
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;

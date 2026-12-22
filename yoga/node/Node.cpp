@@ -223,7 +223,11 @@ void Node::setDirty(bool isDirty) {
 }
 
 void Node::renewStamp() {
-  stamp_ = nextStamp.fetch_add(1, std::memory_order_relaxed);
+  uint64_t next = nextStamp.fetch_add(1, std::memory_order_relaxed);
+  for (uint8_t& byte : stamp_) {
+    byte = static_cast<uint8_t>(next);
+    next >>= 8;
+  }
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
