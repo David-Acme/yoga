@@ -104,6 +104,7 @@ class LiveTree {
  public:
   LiveTree(Model& model, float scale) : model_{model}, config_{YGConfigNew()} {
     YGConfigSetPointScaleFactor(config_, scale);
+    enableLanes(config_, model.lanes());
   }
 
   LiveTree(const LiveTree&) = delete;
@@ -169,6 +170,7 @@ class FreshTree {
  public:
   FreshTree(Model& model, float scale) : config_{YGConfigNew()} {
     YGConfigSetPointScaleFactor(config_, scale);
+    enableLanes(config_, model.lanes());
     for (const auto index : model.alive()) {
       auto& state = model.node(index);
       refs_[index] = YGNodeNewWithConfig(config_);
@@ -469,7 +471,7 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
   }
   Report report;
   report.fingerprint = FNV_OFFSET;
-  Model model{scenario.scale, scenario.grid, scenario.dropped};
+  Model model{scenario};
   LiveTree live{model, scaleOf(model, options)};
   EmbedderCopy embedder;
   std::vector<Edit> edits;

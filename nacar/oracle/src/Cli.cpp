@@ -43,6 +43,8 @@ struct Options {
   std::uint64_t first = 1;
   std::size_t steps = nacar::oracle::DEFAULT_STEPS;
   bool grid = false;
+  bool lanes = false;
+  bool historyErrata = false;
   bool isolate = true;
   bool checkModel = false;
   bool finalLayoutOnly = false;
@@ -114,7 +116,11 @@ nacar::oracle::RunOptions runOptions(const Options& options) {
 
 nacar::oracle::Scenario scenarioOf(std::uint64_t seed, const Options& options) {
   if (options.extended) {
-    return nacar::oracle::generateExtended(seed, options.steps);
+    return nacar::oracle::generateExtended(
+        seed, options.steps, options.historyErrata);
+  }
+  if (options.lanes) {
+    return nacar::oracle::generateLanes(seed, options.steps);
   }
   return nacar::oracle::generate(seed, options.grid, options.steps);
 }
@@ -264,6 +270,11 @@ Options parse(int argc, char** argv) {
       options.scale = std::stof(value());
     } else if (arg == "--grid") {
       options.grid = true;
+    } else if (arg == "--grid-lanes") {
+      options.grid = true;
+      options.lanes = true;
+    } else if (arg == "--history-errata") {
+      options.historyErrata = true;
     } else if (arg == "--depth") {
       options.depth = true;
     } else if (arg == "--no-isolate") {
@@ -309,8 +320,7 @@ Options parse(int argc, char** argv) {
 }
 
 int printDetail(const Options& options, std::uint64_t seed) {
-  const auto scenario =
-      nacar::oracle::generate(seed, options.grid, options.steps);
+  const auto scenario = scenarioOf(seed, options);
   const auto report = nacar::oracle::runScenario(scenario, runOptions(options));
   std::cout << "seed " << seed << " steps " << report.stepsRun << "\n";
   if (report.depthSteps != 0) {
@@ -339,8 +349,7 @@ int printDetail(const Options& options, std::uint64_t seed) {
 }
 
 int printTrace(const Options& options, std::uint64_t seed) {
-  const auto scenario =
-      nacar::oracle::generate(seed, options.grid, options.steps);
+  const auto scenario = scenarioOf(seed, options);
   auto run = runOptions(options);
   run.trace = true;
   const auto report = nacar::oracle::runScenario(scenario, run);
@@ -402,8 +411,7 @@ std::string verdictOnBinary(
 }
 
 int printRepro(const Options& options, std::uint64_t seed) {
-  const auto scenario =
-      nacar::oracle::generate(seed, options.grid, options.steps);
+  const auto scenario = scenarioOf(seed, options);
   const auto report = nacar::oracle::runScenario(scenario);
   auto kind = FailureKind::Mismatch;
   auto key = nacar::oracle::firstKey(report, kind);
@@ -445,7 +453,7 @@ std::string identifierOf(const char* name) {
 }
 
 int printExtendedRepro(const Options& options, std::uint64_t seed) {
-  const auto scenario = nacar::oracle::generateExtended(seed, options.steps);
+  const auto scenario = scenarioOf(seed, options);
   const auto report = nacar::oracle::runScenario(scenario);
   bool any = false;
   for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
@@ -562,7 +570,8 @@ int runExtendedPass(const Options& options) {
   const auto elapsed =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
           .count();
-  std::cout << "mode extended first " << options.first << " seeds " << seedsRun
+  std::cout << "mode extended" << (options.historyErrata ? " history" : "")
+            << " first " << options.first << " seeds " << seedsRun
             << " steps/seed " << options.steps << "\n"
             << "steps_run " << stepsRun << "\n";
   for (std::size_t index = 0; index < CLASS_COUNT; ++index) {
@@ -606,8 +615,7 @@ int runExtendedPass(const Options& options) {
     for (std::size_t rank = 0; rank < ordered.size() && rank < options.clusters;
          ++rank) {
       const auto& [key, cluster] = ordered[rank];
-      const auto scenario =
-          nacar::oracle::generateExtended(cluster.firstSeed, options.steps);
+      const auto scenario = scenarioOf(cluster.firstSeed, options);
       const auto minimal = nacar::oracle::shrink(scenario, kind, key);
       std::cout << "\n// cluster " << key << " (" << cluster.seeds
                 << " seeds), minimal steps " << minimal.steps.size() << "\n"
@@ -642,6 +650,10 @@ int main(int argc, char** argv) {
                  "--trace-seed nor --against\n";
     return 2;
   }
+  if (options.historyErrata && !options.extended) {
+    std::cerr << "--history-errata needs --pass extended\n";
+    return 2;
+  }
   if (options.hasScenario) {
     return printScenario(options.scenarioText);
   }
@@ -661,6 +673,10 @@ int main(int argc, char** argv) {
   }
   if (options.grid && !nacar::oracle::HAS_GRID) {
     std::cerr << "--grid needs a Yoga with the grid API\n";
+    return 2;
+  }
+  if (options.lanes && !nacar::oracle::HAS_GRID_LANES) {
+    std::cerr << "--grid-lanes needs a Yoga with grid lanes\n";
     return 2;
   }
   if (options.extended) {
@@ -784,9 +800,10 @@ int main(int argc, char** argv) {
   const auto elapsed =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - started)
           .count();
-  std::cout << "mode " << (options.grid ? "grid" : "flex") << " first "
-            << options.first << " seeds " << seedsRun << " steps/seed "
-            << options.steps << "\n"
+  std::cout << "mode "
+            << (options.lanes ? "grid-lanes" : (options.grid ? "grid" : "flex"))
+            << " first " << options.first << " seeds " << seedsRun
+            << " steps/seed " << options.steps << "\n"
             << "steps_run " << stepsRun << "\n"
             << "mismatch_steps " << mismatchSteps << " seeds " << mismatchSeeds
             << "\n"
@@ -844,8 +861,7 @@ int main(int argc, char** argv) {
          index < ordered.size() && index < options.clusters;
          ++index) {
       const auto& [key, cluster] = ordered[index];
-      const auto scenario = nacar::oracle::generate(
-          cluster.firstSeed, options.grid, options.steps);
+      const auto scenario = scenarioOf(cluster.firstSeed, options);
       const auto minimal = nacar::oracle::shrink(scenario, kind, key);
       std::cout << "\n// cluster " << key << " (" << cluster.seeds
                 << " seeds), minimal steps " << minimal.steps.size() << "\n"
