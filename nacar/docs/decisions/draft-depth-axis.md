@@ -141,6 +141,8 @@ freed node.
   solver of the depth rules and against a fresh tree, and the 2D results against
   the same tree laid out in 2D, also with every depth at zero.
 - The [oracle](../../oracle/README.md) with `--depth`, and its `DepthPass` test.
+- The depth hash of the [determinism program](../../determinism/README.md), the
+  same on every platform that CI builds.
 - The gates for trees without depth: unchanged determinism hashes, identical
   oracle output and no benchmark row above +0.1%.
 

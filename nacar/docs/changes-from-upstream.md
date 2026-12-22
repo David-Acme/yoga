@@ -107,6 +107,8 @@ None of them adds an [erratum](reference/errata.md).
 - **Effect:** a tree without depth keeps its node sizes and the 2D layout
   algorithm. Inserting, swapping, setting and copying the style of nodes check
   for depth. A node with a block of rarely used data has 8 more bytes in it.
+- **Checked:** the [determinism program](../determinism/README.md) records a
+  second hash, of depth and z, and CI compares it between platforms.
 - **Decision:** [draft](decisions/draft-depth-axis.md).
 
 ### Floating-point contraction off in the library's build
