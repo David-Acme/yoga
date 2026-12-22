@@ -423,3 +423,27 @@ TEST(YGAspectRatioFiniteLayoutTest, live_layout_matches_a_new_one) {
   }
   YGNodeFreeRecursive(live);
 }
+
+// A percentage of a huge owner overflows. Such a definite cross size is no size
+// to keep, so the ratio still gives the cross size.
+TEST(
+    YGAspectRatioFiniteLayoutTest,
+    overflowing_percentage_cross_size_is_not_kept) {
+  const auto root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  const auto parent = YGNodeNew();
+  YGNodeStyleSetFlexDirection(parent, YGFlexDirectionRow);
+  YGNodeStyleSetMinWidth(parent, 10);
+  YGNodeStyleSetAspectRatio(parent, 1e-37f);
+  YGNodeInsertChild(root, parent, 0);
+  const auto item = YGNodeNew();
+  YGNodeStyleSetHeightPercent(item, 75);
+  YGNodeStyleSetAspectRatio(item, 2);
+  YGNodeInsertChild(parent, item, 0);
+
+  YGNodeCalculateLayout(root, 87, 175, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+}
