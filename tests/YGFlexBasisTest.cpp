@@ -430,8 +430,9 @@ TEST(
   YGConfigFree(config);
 }
 
-// A row whose minimum width is above its maximum width keeps its items' flex
-// bases, as it does without this handling of contributions.
+// A row whose minimum width is above its maximum width is as wide as the
+// minimum. With the errata it is as wide as the maximum and keeps its items'
+// flex bases, as it does without this handling of contributions.
 TEST(
     YogaTest,
     flex_basis_length_in_row_with_conflicting_bounds_keeps_flex_basis) {
@@ -469,6 +470,14 @@ TEST(
   YGNodeStyleSetHeight(root_child0_child1_child0, 10);
   YGNodeInsertChild(root_child0_child1, root_child0_child1_child0, 0);
 
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  ASSERT_FLOAT_EQ(80, YGNodeLayoutGetWidth(root_child0));
+
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) |
+          YGErrataMaxDimensionOverridesMinDimension));
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
   ASSERT_FLOAT_EQ(40, YGNodeLayoutGetWidth(root_child0));
 

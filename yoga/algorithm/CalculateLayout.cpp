@@ -105,21 +105,39 @@ static bool isHeightDefiniteForFlexBases(
       node, isOwnerIndefinite ? YGUndefined : ownerHeight);
 }
 
-void constrainMaxSizeForMode(
+// constrainMaxSizeForMode where there is a maximum. Its own function, so that
+// the call without one stays as cheap as it was
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static void constrainToBounds(
     const yoga::Node* node,
     Direction direction,
     FlexDirection axis,
+    FloatOptional maxDimension,
     float ownerAxisSize,
     float ownerWidth,
     /*in_out*/ SizingMode* mode,
     /*in_out*/ float* size) {
-  const auto maxDimension = node->style().resolvedMaxDimension(
-      direction, dimension(axis), ownerAxisSize, ownerWidth);
-  if (maxDimension.isUndefined()) {
+  const auto winningMin = minDimensionAboveMax(
+      node, direction, dimension(axis), ownerAxisSize, ownerWidth);
+  const FloatOptional margin{
+      node->style().computeMarginForAxis(axis, ownerWidth)};
+  // Where both limits are lengths, the winning minimum is the size on every
+  // path, so content is measured in it even where less space is offered. A
+  // percentage can resolve against another base on another path, so there it
+  // only caps.
+  if (winningMin.isDefined() &&
+      node->style().minDimension(dimension(axis)).isPoints() &&
+      node->style().maxDimension(dimension(axis)).isPoints()) {
+    *size = (winningMin + margin).unwrap();
+    if (*mode == SizingMode::MaxContent) {
+      *mode = SizingMode::FitContent;
+    }
     return;
   }
-  const FloatOptional maxSize = maxDimension +
-      FloatOptional(node->style().computeMarginForAxis(axis, ownerWidth));
+  const FloatOptional maxSize =
+      yoga::maxOrDefined(maxDimension, winningMin) + margin;
   switch (*mode) {
     case SizingMode::StretchFit:
     case SizingMode::FitContent:
@@ -134,6 +152,30 @@ void constrainMaxSizeForMode(
       }
       break;
   }
+}
+
+void constrainMaxSizeForMode(
+    const yoga::Node* node,
+    Direction direction,
+    FlexDirection axis,
+    float ownerAxisSize,
+    float ownerWidth,
+    /*in_out*/ SizingMode* mode,
+    /*in_out*/ float* size) {
+  const auto maxDimension = node->style().resolvedMaxDimension(
+      direction, dimension(axis), ownerAxisSize, ownerWidth);
+  if (maxDimension.isUndefined()) {
+    return;
+  }
+  constrainToBounds(
+      node,
+      direction,
+      axis,
+      maxDimension,
+      ownerAxisSize,
+      ownerWidth,
+      mode,
+      size);
 }
 
 // Keeps every layout above `node` from being answered from its cache, so that
@@ -1874,9 +1916,8 @@ static bool sizeFlexLine(
           .unwrap() -
       paddingAndBorderAxisMain;
   const float maxInnerMainDim =
-      style
-          .resolvedMaxDimension(
-              direction, mainDimension, mainAxisOwnerSize, ownerWidth)
+      usedMaxDimension(
+          node, direction, mainDimension, mainAxisOwnerSize, ownerWidth)
           .unwrap() -
       paddingAndBorderAxisMain;
 
@@ -2309,10 +2350,10 @@ std::optional<float> calculateLayoutImpl(
   // STEP 3: DETERMINE FLEX BASIS FOR EACH ITEM
 
   // Check the row config after cloning because a clone callback can change it.
-  // A row whose own minimum width is above its maximum width keeps its items'
-  // flex bases, as a row with such an item does. So does a row with a
-  // display: contents child, whose min-content width Yoga does not find from
-  // its flattened items.
+  // With the errata MaxDimensionOverridesMinDimension, a row or an item whose
+  // minimum width is above its maximum width keeps the items' flex bases. So
+  // does a row with a display: contents child, whose min-content width Yoga
+  // does not find from its flattened items.
   const bool canTakeRowContributions = node->getConfig()->useWebFlexBasis() &&
       isMainAxisRow && sizingModeMainDim != SizingMode::StretchFit &&
       !node->hasContentsChildren() &&
@@ -3368,7 +3409,6 @@ void calculateLayout(
   const Direction direction = node->resolveDirection(ownerDirection);
   float width = YGUndefined;
   SizingMode widthSizingMode = SizingMode::MaxContent;
-  const auto& style = node->style();
   if (node->hasDefiniteLength(Dimension::Width, ownerWidth)) {
     width =
         (node->getResolvedDimension(
@@ -3379,13 +3419,13 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Width, ownerWidth, ownerWidth)
-                 .isDefined()) {
-    width = style
-                .resolvedMaxDimension(
-                    direction, Dimension::Width, ownerWidth, ownerWidth)
+  } else if (
+      node->style()
+          .resolvedMaxDimension(
+              direction, Dimension::Width, ownerWidth, ownerWidth)
+          .isDefined()) {
+    width = usedMaxDimension(
+                node, direction, Dimension::Width, ownerWidth, ownerWidth)
                 .unwrap();
     widthSizingMode = SizingMode::FitContent;
   } else {
@@ -3406,13 +3446,13 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Height, ownerHeight, ownerWidth)
-                 .isDefined()) {
-    height = style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Height, ownerHeight, ownerWidth)
+  } else if (
+      node->style()
+          .resolvedMaxDimension(
+              direction, Dimension::Height, ownerHeight, ownerWidth)
+          .isDefined()) {
+    height = usedMaxDimension(
+                 node, direction, Dimension::Height, ownerHeight, ownerWidth)
                  .unwrap();
     heightSizingMode = SizingMode::FitContent;
   } else {

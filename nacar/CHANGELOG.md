@@ -49,6 +49,10 @@ upstream `b38f9324`.
   what the call had written.
 - A relayout no longer reuses a flex basis from an earlier layout, so a resized
   tree matches a fresh one.
+- A minimum size above the maximum size is the size, as in CSS. Before, the
+  result depended on the path the layout took. The
+  `MaxDimensionOverridesMinDimension` erratum, part of `Classic`, keeps the old
+  behaviour.
 - Grid and grid lanes place their items by `order`, as browsers do. The
   `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which

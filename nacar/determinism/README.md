@@ -185,7 +185,7 @@ FMA:
 
 | build                                                      | total sha256                                                       |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| GCC 16.2.1, Debug, `-ffp-contract=off`                     | the [recorded hash](expected-sha256.txt)                           |
+| GCC 16.2.1, Debug, `-ffp-contract=off`                     | `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7` |
 | GCC 16.2.1, Release, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Debug, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Release, `-ffp-contract=off`                 | same                                                               |

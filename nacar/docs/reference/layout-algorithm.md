@@ -92,6 +92,25 @@ Related code:
 - `MinContent.h`: min-content sizes, used by the automatic minimum size when the
   `MinSizeUndefinedInsteadOfAuto` erratum is off.
 
+## Size limits
+
+The maximum is applied first and then the minimum, so a minimum above the
+maximum is the size
+([CSS2 §10.4](https://www.w3.org/TR/CSS2/visudet.html#min-max-widths),
+[decision](../decisions/0028-minimum-wins-over-maximum.md)).
+
+- `BoundAxis.h` bounds a size: `boundAxisWithinMinAndMax` and `boundAxis`.
+  Bounding a result again does not change it.
+- Code that reads a maximum to limit the space on offer takes
+  `usedMaxDimension`, which is never below the minimum.
+- Where both limits are lengths and the minimum is above the maximum,
+  `minDimensionAboveMax` is the size before content is measured, even where less
+  space is offered. With a percentage in either limit it only raises the limit
+  on the space offered.
+
+With the `MaxDimensionOverridesMinDimension` [erratum](errata.md) the maximum
+wins wherever a size is bounded once, as upstream does.
+
 ## Walking children
 
 Layout reads a node's children through two views.

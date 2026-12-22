@@ -173,6 +173,11 @@ ENUMS = {
         # only unrounded values: a cached subtree is rounded from the unrounded
         # layout, as a fresh layout is.
         ("PixelGridRoundingFeedsLayout", 1 << 16),
+        # A minimum above the maximum does not always win: a size bounded once
+        # gets the maximum, and one bounded again the minimum, so the result
+        # depends on the path layout takes. CSS applies the maximum first and
+        # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
+        ("MaxDimensionOverridesMinDimension", 1 << 17),
         # Read the auto margins of flex and grid items with the container's
         # direction, as legacy Yoga did (the flex main axis counts them with
         # the direction the container inherits). CSS maps Start and End of an

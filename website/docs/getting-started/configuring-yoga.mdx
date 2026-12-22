@@ -95,6 +95,8 @@ A flex item's auto main-axis margins resolve against the item's own direction, a
 
 `FlexBasisKeptBetweenPasses` restores the legacy flex basis: a container keeps the basis that a layout pass stored on an item and reads it in later passes and layouts, so a live tree can differ from a new one after a resize. A percentage basis in a column resolves against the height given even if that height is only a limit, and `flex: <number>` stands for a basis of `0px`. Without it, the basis comes from the size the container is laid out for: a percentage basis or `flex: <number>` in a column sized to fit its content takes the item's content, as in a browser. It is not set by default, and `Classic` and `All` set it.
 
+`MaxDimensionOverridesMinDimension` restores the legacy order of size limits: where a minimum size is above the maximum, the maximum can win, depending on the path the layout takes. Without it, the minimum wins, as in a browser. It is not set by default, and `Classic` and `All` set it.
+
 `GridAbsoluteLegacyStaticPosition` places an absolute child of a grid by the grid's `flex-direction` and `flex-wrap`, and without insets a static grid starts it in its padding box. Without it, the child follows the grid's inline and block axes and starts in the content box, as in a browser. It is not set by default, and `Classic` and `All` set it.
 
 `GridIgnoresOrder` makes grid and grid lanes containers place their items in document order. Without it, they place them by `order`, as flex containers and browsers do. It is not set by default, and `Classic` and `All` set it.
