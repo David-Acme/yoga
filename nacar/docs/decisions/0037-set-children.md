@@ -1,6 +1,6 @@
-# Draft. A new child list keeps the cache when it lays out as the old one
+# 0037. A new child list keeps the cache when it lays out as the old one
 
-Status: Proposed, 2026-12-22.
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 

@@ -197,7 +197,7 @@ one and each child lays out as the one at its index, with the conditions above.
 So setting the same clean list again, or a clone of each child, keeps the cache.
 A child of the list that this node owns stays as it is. A child that only this
 node owned and that is not in the list is taken out as by `YGNodeRemoveChild`.
-Why: [decision record](../decisions/draft-set-children.md).
+Why: [decision record](../decisions/0037-set-children.md).
 
 ## Other values kept between layouts
 
