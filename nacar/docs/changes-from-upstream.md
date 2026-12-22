@@ -701,7 +701,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   each configuration on and off. On the same trees it falls from 47 failing
   steps in 23 seeds to 22 in 8, and its grid rule from 21 steps in 13 seeds to 3
   in 2. No seed gains one.
-- **Decision:** [a changed configuration](decisions/draft-config-changes.md).
+- **Decision:** [a changed configuration](decisions/0036-config-changes.md).
 
 ## Tools
 

@@ -1,6 +1,6 @@
-# Draft. A changed configuration shows wherever its nodes are
+# 0036. A changed configuration shows wherever its nodes are
 
-Status: Proposed, 2026-12-22.
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 

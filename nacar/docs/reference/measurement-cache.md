@@ -85,7 +85,7 @@ change clears the stamps of the nodes above, which have not seen it.
 `YGNodeSetConfig` with an equal configuration keeps the cache, unless the old
 one changed after the cache was computed. The web defaults that a node takes
 when it is made, its flex direction and align content, stay. Why:
-[decision record](../decisions/draft-config-changes.md).
+[decision record](../decisions/0036-config-changes.md).
 
 ## Matching
 
