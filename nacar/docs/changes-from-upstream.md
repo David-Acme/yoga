@@ -711,10 +711,10 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `575adb44`, `beb31076`, `a1824df1` and `d886d2f8`.
 - **Upstream:** none recorded.
 - **Effect:** fresh layouts change. One 2D determinism tree changes, through
-  the margin, and returns with the bit. The flex and grid oracle seeds do not
-  change. In the extended pass, seed 1015 now passes and seed 5047 fails: it
-  changes the errata of a configuration in place below a node that answers from
-  its cache.
+  the margin, and returns with the bit. The oracle fails on the same steps in
+  every pass. Of a million random trees with ratios as small as 1e-45 and as
+  large as 1e38, those with a NaN or an infinity fall from 135,551 to 10,055,
+  and those that end in a failed assertion from 2,675 to 463.
 - **Decision:**
   [aspect ratio sizes](decisions/draft-aspect-ratio-transfer-sizes.md).
 

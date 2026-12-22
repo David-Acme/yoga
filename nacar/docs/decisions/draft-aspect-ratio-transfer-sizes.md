@@ -70,6 +70,11 @@ Chromium fixtures `gentest/fixtures/YGAspectRatioStretchMarginTest.html` and
 `gentest/fixtures/YGAspectRatioOverflowTest.html`.
 [Reference](../reference/aspect-ratio.md).
 
+A program outside the repository laid out three million random new trees with
+extreme ratios, a million for each of three sets of errata. With this bit and
+the one of the [`flex` shorthand](draft-web-defaults-flex-shorthand.md) set,
+every tree that was finite before is the same, bit for bit.
+
 ## Sources
 
 - [css-sizing-4, aspect-ratio](https://www.w3.org/TR/css-sizing-4/#aspect-ratio)
