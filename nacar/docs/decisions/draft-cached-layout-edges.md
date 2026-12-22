@@ -6,8 +6,9 @@ Status: Proposed
 
 Every visit, measure passes included, wrote a node's layout margins, borders and
 paddings from the owner width of that call. A layout answered from a cache wrote
-none, so it kept whatever the last visit left. Percent and logical edges then
-depended on the history of the tree. They could also differ, in one layout, from
+none, so it kept whatever the last visit left. Percent edges then depended on the
+history of the tree, and so did what a measure or baseline callback read when it
+asked for its node's edges. They could also differ, in one layout, from
 the edges that placed the box: a grid of width 200 with a measured item that has
 a 10% top margin put the item at 20 and reported a margin of 0.
 

@@ -167,6 +167,7 @@ None of them adds an [erratum](reference/errata.md).
   fresh tree do not change; some of its reported margins and paddings do. Up to
   1.1% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
 - **Decision:** [draft](decisions/draft-cached-layout-edges.md).
+
 ### An optional depth axis
 
 - **Missing:** layout had two axes, so 3D content took no part in it.
@@ -197,6 +198,7 @@ None of them adds an [erratum](reference/errata.md).
   `Package.swift` turn contraction off for the library's sources, and fast math
   with it: `-ffast-math` assumes no NaN, which is Yoga's undefined value
   ([build](reference/build.md#floating-point-contraction)).
+- **Upstream:** none recorded.
 - **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
   goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
