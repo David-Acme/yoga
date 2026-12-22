@@ -7,6 +7,8 @@
 
 #include <yoga/Yoga.h>
 
+#include <algorithm>
+
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/CalculateLayout.h>
 #include <yoga/algorithm/PixelGrid.h>
@@ -28,6 +30,19 @@ void forgetBorrowedDepth(yoga::Node* node) {
   }
 }
 
+// Takes a child from the only owner it has, which it may outlive
+void detachOwnedChild(yoga::Node* child) {
+  child->setLayout({}); // layout is no longer valid
+  child->setOwner(nullptr);
+  // Mark dirty to invalidate cache, but suppress the dirtied callback
+  // since the node is being detached from the tree and should not
+  // propagate dirty signals through external callback mechanisms.
+  auto dirtiedFunc = child->getDirtiedFunc();
+  child->setDirtiedFunc(nullptr);
+  child->setDirty(true);
+  child->setDirtiedFunc(dirtiedFunc);
+}
+
 } // namespace
 
 YGNodeRef YGNodeNew(void) {
@@ -45,6 +60,8 @@ YGNodeRef YGNodeNewWithConfig(const YGConfigConstRef config) {
 
 YGNodeRef YGNodeClone(YGNodeConstRef oldNodeRef) {
   auto oldNode = resolveRef(oldNodeRef);
+  // Numbered before the copy, which takes the number with everything else
+  oldNode->stampForClone();
   const auto node = new yoga::Node(*oldNode);
   Event::publish<Event::NodeAllocation>(node, {node->getConfig()});
   node->setOwner(nullptr);
@@ -212,14 +229,12 @@ void YGNodeSwapChild(
       index < owner->getChildCount(),
       "Cannot swap child: index out of bounds.");
 
-  // The replaced child keeps pointing at its owner, which it may outlive
   yoga::Node* previous = owner->getChild(index);
-  if (previous != child && previous->getOwner() == owner) {
-    forgetBorrowedDepth(previous);
-  }
   if (child->getOwner() != owner) {
     forgetBorrowedDepth(child);
   }
+  // A clean clone put in place of its original keeps the cache
+  const bool isStale = !owner->isDirty() && !child->laysOutAs(*previous);
 
   if (previous != child) {
     leaveOwner(owner, previous);
@@ -227,6 +242,17 @@ void YGNodeSwapChild(
   joinOwner(owner, child);
   owner->replaceChild(child, index);
   child->setOwner(owner);
+
+  // As in YGNodeRemoveChild, a shared child is left to its owner. One that two
+  // swaps are moving to another index is still a child
+  if (previous->getOwner() == owner &&
+      std::ranges::find(owner->getChildren(), previous) ==
+          owner->getChildren().end()) {
+    detachOwnedChild(previous);
+  }
+  if (isStale) {
+    owner->markDirtyAndPropagate();
+  }
   // No layout follows for this change
   markRoundingStaleUpwards(owner);
 }
@@ -249,15 +275,7 @@ void YGNodeRemoveChild(
   if (owner->removeChild(excludedChild)) {
     if (owner == childOwner) {
       leaveOwner(owner, excludedChild);
-      excludedChild->setLayout({}); // layout is no longer valid
-      excludedChild->setOwner(nullptr);
-      // Mark dirty to invalidate cache, but suppress the dirtied callback
-      // since the node is being detached from the tree and should not
-      // propagate dirty signals through external callback mechanisms.
-      auto dirtiedFunc = excludedChild->getDirtiedFunc();
-      excludedChild->setDirtiedFunc(nullptr);
-      excludedChild->setDirty(true);
-      excludedChild->setDirtiedFunc(dirtiedFunc);
+      detachOwnedChild(excludedChild);
     }
     owner->markDirtyAndPropagate();
   }
@@ -275,15 +293,7 @@ void YGNodeRemoveAllChildren(const YGNodeRef ownerRef) {
     yoga::Node* oldChild = owner->getChild(i);
     if (oldChild->getOwner() == owner) {
       leaveOwner(owner, oldChild);
-      oldChild->setLayout({}); // layout is no longer valid
-      oldChild->setOwner(nullptr);
-      // Mark dirty to invalidate cache, but suppress the dirtied callback
-      // since the node is being detached from the tree and should not
-      // propagate dirty signals through external callback mechanisms.
-      auto dirtiedFunc = oldChild->getDirtiedFunc();
-      oldChild->setDirtiedFunc(nullptr);
-      oldChild->setDirty(true);
-      oldChild->setDirtiedFunc(dirtiedFunc);
+      detachOwnedChild(oldChild);
     }
   }
   owner->setChildren({});

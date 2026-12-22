@@ -200,11 +200,11 @@ values:
 
 | Class                    | Steps  | Seeds |
 | ------------------------ | ------ | ----- |
-| `mismatch`               | 4808   | 1588  |
+| `mismatch`               | 4800   | 1580  |
 | `nonfinite`              | 14     | 5     |
 | `dirty`                  | 0      | 0     |
-| `grid`                   | 1332   | 394   |
-| `clone-mismatch`         | 618    | 397   |
+| `grid`                   | 1327   | 389   |
+| `clone-mismatch`         | 616    | 397   |
 | `clone-nonfinite`        | 3      | 2     |
 | `clone-dirty`            | 0      | 0     |
 | `clone-grid`             | 163    | 102   |
@@ -212,10 +212,10 @@ values:
 | `clone-original-dirty`   | 0      | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `afa29cc79cc02feb`.
+Fingerprint `48aff57a88d4cadd`.
 
-Integrate `7a01af0d`, checked with the same rule: `mismatch` 5208 / 1748,
-`grid` 14498 / 2294, `clone-mismatch` 660 / 425, `clone-grid` 1910 / 941.
+Integrate `e9351eee`, with its own rule for the public position: `mismatch`
+5208 / 1748, `clone-mismatch` 656 / 425.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit

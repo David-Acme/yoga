@@ -5,15 +5,15 @@
 # fingerprint is recorded for reference and is not gated. See README.md.
 seeds=10000
 steps=30
-mismatch_steps=4808
-mismatch_seeds=1588
+mismatch_steps=4800
+mismatch_seeds=1580
 nonfinite_steps=14
 nonfinite_seeds=5
 dirty_steps=0
 dirty_seeds=0
-grid_steps=1332
-grid_seeds=394
-clone-mismatch_steps=618
+grid_steps=1327
+grid_seeds=389
+clone-mismatch_steps=616
 clone-mismatch_seeds=397
 clone-nonfinite_steps=3
 clone-nonfinite_seeds=2
@@ -25,4 +25,4 @@ clone-original-layout_steps=0
 clone-original-layout_seeds=0
 clone-original-dirty_steps=0
 clone-original-dirty_seeds=0
-fingerprint=afa29cc79cc02feb
+fingerprint=48aff57a88d4cadd

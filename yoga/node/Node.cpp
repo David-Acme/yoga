@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <iostream>
 
@@ -16,6 +17,20 @@
 #include <yoga/numeric/Comparison.h>
 
 namespace facebook::yoga {
+
+namespace {
+std::atomic<uint32_t> lastCloneStamp{0};
+// The last one given before the latest layout ended
+std::atomic<uint32_t> expiredCloneStamp{0};
+
+// Whether no layout has ended since the stamp was given
+bool isCurrentCloneStamp(const uint32_t stamp) {
+  // Acquire, so that `last` is not read as less than `expired`
+  const uint32_t expired = expiredCloneStamp.load(std::memory_order_acquire);
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  return stamp != 0 && stamp - expired - 1 < last - expired;
+}
+} // namespace
 
 Node::Node() : Node{&Config::getDefault()} {}
 
@@ -35,6 +50,7 @@ Node::Node(Node&& node) noexcept
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
       sharedMark_(std::move(node.sharedMark_)),
+      cloneStamp_(node.cloneStamp_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
       rareData_(std::move(node.rareData_)),
@@ -211,9 +227,33 @@ void Node::setDirty(bool isDirty) {
   }
   isDirty_ = isDirty;
   if (isDirty) {
+    cloneStamp_.store(0);
     if (const auto dirtiedFunc = getDirtiedFunc()) {
       dirtiedFunc(this);
     }
+  }
+}
+
+void Node::stampForClone() const {
+  const uint32_t stamp = cloneStamp_.load();
+  if (isDirty_ || isCurrentCloneStamp(stamp)) {
+    return;
+  }
+  // One number in 2^32 is 0, which says no copy and only loses a cache
+  cloneStamp_.replace(
+      stamp, lastCloneStamp.fetch_add(1, std::memory_order_relaxed) + 1);
+}
+
+void Node::expireCloneStamps() {
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  uint32_t expired = expiredCloneStamp.load(std::memory_order_relaxed);
+  // Another thread may have expired later ones
+  while (static_cast<int32_t>(last - expired) > 0 &&
+         !expiredCloneStamp.compare_exchange_weak(
+             expired,
+             last,
+             std::memory_order_release,
+             std::memory_order_relaxed)) {
   }
 }
 
@@ -469,6 +509,27 @@ void Node::cloneContentsChildrenIfNeeded() {
     }
     i += 1;
   }
+}
+
+bool Node::laysOutAs(const Node& other) const {
+  if (isDirty_) {
+    return false;
+  }
+  if (this == &other) {
+    return true;
+  }
+  // Every other change dirties the node or one above it, which takes its number
+  // away. A layout may leave other results without dirtying: other constraints,
+  // or the pixel rounding of a subtree that only moved. So none may have run
+  const uint32_t stamp = cloneStamp_.load();
+  return isCurrentCloneStamp(stamp) && stamp == other.cloneStamp_.load() &&
+      nodeType_ == other.nodeType_ &&
+      alwaysFormsContainingBlock_ == other.alwaysFormsContainingBlock_ &&
+      context_ == other.context_ && measureFunc_ == other.measureFunc_ &&
+      rareData_.get(&NodeRareData::baselineFunc) ==
+      other.rareData_.get(&NodeRareData::baselineFunc) &&
+      rareData_.get(&NodeRareData::minContentMeasureFunc) ==
+      other.rareData_.get(&NodeRareData::minContentMeasureFunc);
 }
 
 void Node::markDirtyAndPropagate() {

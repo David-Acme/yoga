@@ -217,6 +217,23 @@ class YG_EXPORT Node : public ::YGNode {
     return isDirty_;
   }
 
+  // Whether an owner's cached results hold with this node in place of `other`:
+  // both are clean copies of one state, and no layout has run since
+  bool laysOutAs(const Node& other) const;
+
+  // Numbers a clean node, so that a copy made now can be told for one. Const as
+  // YGNodeClone is, which may run on several threads for one source
+  void stampForClone() const;
+
+  // Called when a layout ends, on any tree. Shared children are cloned, and
+  // numbered, while it runs
+  static void expireCloneStamps();
+
+  // 0, or the number of this node and of its clean copies
+  uint32_t cloneStamp() const {
+    return cloneStamp_.load();
+  }
+
   Style::SizeLength getProcessedDimension(Dimension dimension) const {
     return style_.processedDimension(dimension);
   }
@@ -429,33 +446,38 @@ class YG_EXPORT Node : public ::YGNode {
 
  private:
   /**
-   * A pointer with relaxed atomic loads and stores. A node shared between trees
+   * A value with relaxed atomic loads and stores. A node shared between trees
    * can have its owner read by a layout pass on one thread while a clone of its
-   * previous owner, on another thread, writes it. Copies read the pointer once,
-   * so Node keeps its defaulted copy operations.
+   * previous owner, on another thread, writes it, and can be numbered by two
+   * clones at once. Copies read the value once, so Node keeps its defaulted copy
+   * operations.
    */
   template <typename T>
-  class RelaxedAtomicPointer {
+  class RelaxedAtomic {
    public:
-    RelaxedAtomicPointer() = default;
-    RelaxedAtomicPointer(const RelaxedAtomicPointer& other) noexcept
-        : value_(other.load()) {}
-    RelaxedAtomicPointer& operator=(
-        const RelaxedAtomicPointer& other) noexcept {
+    RelaxedAtomic() = default;
+    RelaxedAtomic(const RelaxedAtomic& other) noexcept : value_(other.load()) {}
+    RelaxedAtomic& operator=(const RelaxedAtomic& other) noexcept {
       store(other.load());
       return *this;
     }
 
-    T* load() const noexcept {
+    T load() const noexcept {
       return value_.load(std::memory_order_relaxed);
     }
 
-    void store(T* value) noexcept {
+    void store(T value) noexcept {
       value_.store(value, std::memory_order_relaxed);
     }
 
+    // Leaves a value other than `expected` as it is
+    void replace(T expected, T value) noexcept {
+      value_.compare_exchange_strong(
+          expected, value, std::memory_order_relaxed);
+    }
+
    private:
-    std::atomic<T*> value_{nullptr};
+    std::atomic<T> value_{};
   };
 
   // Used to allow resetting the node
@@ -472,6 +494,9 @@ class YG_EXPORT Node : public ::YGNode {
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
   SharedMark sharedMark_;
+  // Given by YGNodeClone and taken away by dirtying, so that equal ones other
+  // than 0 mean clean copies
+  mutable RelaxedAtomic<uint32_t> cloneStamp_;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;
@@ -479,7 +504,7 @@ class YG_EXPORT Node : public ::YGNode {
   LayoutResults layout_;
   size_t lineIndex_ = 0;
   size_t contentsChildrenCount_ = 0;
-  RelaxedAtomicPointer<Node> owner_;
+  RelaxedAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;
 };

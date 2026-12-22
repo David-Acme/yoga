@@ -120,15 +120,16 @@ the next one. They read 0:
 
 - before a 3D layout;
 - for a node taken out of its parent by `YGNodeRemoveChild`,
-  `YGNodeRemoveAllChildren` or `YGNodeSetChildren`, as its 2D results are reset
-  then.
+  `YGNodeRemoveAllChildren`, `YGNodeSwapChild` or `YGNodeSetChildren`, as its 2D
+  results are reset then. `YGNodeRemoveChild`, `YGNodeRemoveAllChildren` and
+  `YGNodeSwapChild` leave a child that another node owns as it is.
 
 A node with no depth style, and none below it, keeps no depth or z of its own:
-they are read from its parent. Such a node reads 0 from the moment its parent changes
-until it is laid out again, also where 2D results are kept: after
-`YGNodeSwapChild`, `YGNodeSetChildren`, `YGNodeInsertChild` of a clone, and on a
-clone made by `YGNodeClone`. A node with a depth style, or one below it, keeps
-its results in those cases.
+they are read from its parent. Such a node reads 0 from the moment its parent
+changes until it is laid out again, also where 2D results are kept: the new child
+of `YGNodeSwapChild`, a child that `YGNodeSetChildren` or `YGNodeInsertChild`
+brings from another parent or from `YGNodeClone`, and a clone itself. A node with
+a depth style, or one below it, keeps its results in those cases.
 
 A 3D layout of a cloned tree takes its own copies of shared children, as a 2D
 layout does, so the original keeps its results.
