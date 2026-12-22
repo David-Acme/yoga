@@ -70,6 +70,7 @@ include(GoogleTest)
 enable_testing()
 
 add_executable(nacar_oracle_test
+  test/FiniteLayoutTest.cpp
   test/FlexBasisHistoryTest.cpp
   test/GridRuleTest.cpp
   test/HistoryTest.cpp)

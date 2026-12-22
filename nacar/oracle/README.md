@@ -85,6 +85,10 @@ and no depth or z of the live tree may differ from a fresh tree.
 counts and fingerprints of a run without it do not change. CMake detects the API
 by looking for `yoga/YGNodeDepth.h`.
 
+[`test/FiniteLayoutTest.cpp`](test/FiniteLayoutTest.cpp) lays out 4000 random
+trees under each of the default errata, `Classic` and `None`, and every size of
+them must be finite. It draws what often freezes every growing item of a line.
+
 ### The ratchets
 
 `FlexPass`, `GridPass` and `GridLanesPass` compare five counts and a
