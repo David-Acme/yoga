@@ -26,6 +26,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | When is a result reused?              | [Measurement cache](reference/measurement-cache.md)         |
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)                     |
 | Which style values are precomputed?   | [Style](reference/style.md)                                 |
+| What does a node store?               | [Node storage](reference/node-storage.md)                   |
 | Which errata bits exist?              | [Errata registry](reference/errata.md)                      |
 | How does `max-content` size a box?    | [`max-content` sizes](reference/max-content.md)             |
 | When is a flex basis resolved again?  | [Percentage flex bases](reference/percentage-flex-basis.md) |

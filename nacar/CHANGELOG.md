@@ -15,7 +15,8 @@ upstream `b38f9324`.
   by default and add nothing to the library.
 - `width`, `height` and `flex-basis` honour
   [`max-content`](docs/reference/max-content.md)
-  ([react/yoga#2228](https://github.com/react/yoga/pull/2228)).
+  ([react/yoga#2228](https://github.com/react/yoga/pull/2228)). A minimum or
+  maximum of `max-content` on its own still changes nothing.
 
 ### Changed
 
@@ -48,3 +49,6 @@ upstream `b38f9324`.
 - Layout runs about 3% fewer instructions, because width, height and their limits
   are now resolved when a style is written. Each `Style` is 16 bytes larger;
   `Node` is unchanged.
+- A node is 24 bytes smaller: 664 bytes on 64-bit with GCC and Clang. A node
+  that sets a baseline, dirtied or min-content callback, or a min-content size,
+  allocates a 32-byte block for them.

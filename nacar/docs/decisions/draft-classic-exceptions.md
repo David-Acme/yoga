@@ -37,6 +37,7 @@ changes.
 ## Confirmation
 
 The determinism corpus with `YGErrataClassic` forced on every tree, compared
-with the base: 16 trees change. All have the `GridLanes` feature. Built alone,
-react/yoga#2136 changes those 16, and react/yoga#2228 changes one of them, tree
-424, only in nodes under a `max-content` keyword.
+with the base: 16 trees change. All have the `GridLanes` feature. With
+react/yoga#2136 reverted, the hash is the base's, so react/yoga#2228 changes no
+tree of the corpus. The corpus sets `max-content` only as a lone minimum or
+maximum, which changes nothing, so it does not cover the keyword.

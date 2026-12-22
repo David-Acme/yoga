@@ -7,7 +7,9 @@
 
 // Memory footprint of the layout core. Prints the size and alignment of the
 // types a node owns, and the heap bytes of the scenario trees (flat, nested,
-// text at 200 and 10 000 nodes) measured with a counting operator new. Each
+// text at 200 and 10 000 nodes) and of the text tree whose leaves also set the
+// min-content, baseline and dirtied callbacks, measured with a counting
+// operator new. Each
 // allocation carries its requested size in a header, so the live bytes are
 // exact after every free, not estimated.
 //
@@ -21,6 +23,7 @@
 #include <yoga/node/CachedMeasurement.h>
 #include <yoga/node/LayoutResults.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/NodeRareData.h>
 #include <yoga/style/GridStyle.h>
 #include <yoga/style/GridTrackSize.h>
 #include <yoga/style/Style.h>
@@ -103,7 +106,7 @@ namespace {
 
 using namespace facebook::yoga;
 
-enum class Shape { Flat, Nested, Text };
+enum class Shape { Flat, Nested, Text, TextCallbacks };
 
 constexpr std::size_t kFanout = 8;
 constexpr float kCharWidth = 7.0f;
@@ -129,8 +132,19 @@ YGSize measureText(
   return YGSize{.width = available, .height = lines * kLineHeight};
 }
 
+float baselineAtBottom(YGNodeConstRef /*node*/, float /*width*/, float height) {
+  return height;
+}
+
+void ignoreDirtied(YGNodeConstRef /*node*/) {}
+
 void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
-  if (shape == Shape::Text) {
+  if (shape == Shape::Text || shape == Shape::TextCallbacks) {
+    if (shape == Shape::TextCallbacks) {
+      YGNodeSetMinContentMeasureFunc(leaf, measureText);
+      YGNodeSetBaselineFunc(leaf, baselineAtBottom);
+      YGNodeSetDirtiedFunc(leaf, ignoreDirtied);
+    }
     YGNodeSetMeasureFunc(leaf, measureText);
     YGNodeSetContext(
         leaf,
@@ -209,6 +223,8 @@ const char* shapeName(Shape shape) {
       return "nested";
     case Shape::Text:
       return "text";
+    case Shape::TextCallbacks:
+      return "text+callbacks";
   }
   return "";
 }
@@ -229,6 +245,7 @@ void printSizes() {
 #define NACAR_ROW(Type) \
   std::printf("| %s | %zu | %zu |\n", #Type, sizeof(Type), alignof(Type))
   NACAR_ROW(Node);
+  NACAR_ROW(NodeRareData);
   NACAR_ROW(Style);
   NACAR_ROW(LayoutResults);
   NACAR_ROW(CachedMeasurement);
@@ -254,7 +271,8 @@ void printHeap() {
       "| Shape | Nodes | Live heap bytes | Node objects | Child lists "
       "(capacity) | Other | Heap per node | Child-list bytes per node |\n");
   std::printf("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
-  for (Shape shape : {Shape::Flat, Shape::Nested, Shape::Text}) {
+  for (Shape shape :
+       {Shape::Flat, Shape::Nested, Shape::Text, Shape::TextCallbacks}) {
     for (std::size_t nodes : {std::size_t{200}, std::size_t{10000}}) {
       Tree tree;
       tree.leaves.reserve(nodes);
