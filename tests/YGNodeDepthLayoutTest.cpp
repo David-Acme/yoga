@@ -606,8 +606,9 @@ TEST(YogaTest, depth_getters_change_only_with_a_layout) {
   expectResults("giving flat nodes a depth style");
 }
 
-// As in 2D, where YGNodeRemoveChild clears the results of the child it takes
-// out and YGNodeSwapChild keeps them
+// As in 2D, YGNodeRemoveChild clears the results of the child it takes out.
+// YGNodeSwapChild keeps them in 2D, but a node without a depth record keeps its
+// depth only in its parent, which the node taken out may outlive
 TEST(YogaTest, depth_of_a_node_taken_out_of_its_parent) {
   Tree tree;
   YGNodeStyleSetDepth(tree.root, 100);
@@ -616,27 +617,82 @@ TEST(YogaTest, depth_of_a_node_taken_out_of_its_parent) {
   YGNodeRef swapped = Tree::add(tree.root);
   YGNodeRef deep = Tree::add(tree.root);
   YGNodeStyleSetDepthPadding(deep, YGDepthEdgeBack, 1);
-  for (const auto node : {removed, swapped, deep}) {
+  YGNodeRef box = Tree::add(tree.root);
+  YGNodeStyleSetDisplay(box, YGDisplayContents);
+  YGNodeRef boxed = Tree::add(box);
+  YGNodeRef styled = Tree::add(tree.root);
+  YGNodeStyleSetDepth(styled, 30);
+  YGNodeRef within = Tree::add(styled);
+  for (const auto node : {removed, swapped, deep, boxed}) {
     YGNodeStyleSetWidth(node, 10);
   }
   tree.layout();
+  EXPECT_DEPTH(boxed, 100, 0);
 
   YGNodeRemoveChild(tree.root, removed);
   EXPECT_TRUE(std::isnan(YGNodeLayoutGetWidth(removed)));
   EXPECT_DEPTH(removed, 0, 0);
-  YGNodeRemoveChild(tree.root, deep);
-  EXPECT_TRUE(std::isnan(YGNodeLayoutGetWidth(deep)));
-  EXPECT_DEPTH(deep, 0, 0);
 
-  YGNodeRef other = YGNodeNew();
-  YGNodeSwapChild(tree.root, other, 0);
-  EXPECT_EQ(YGNodeLayoutGetWidth(swapped), 10);
+  // Swapping a child for itself takes nothing out
+  YGNodeSwapChild(tree.root, swapped, 0);
   EXPECT_DEPTH(swapped, 100, 0);
-  EXPECT_DEPTH(other, 0, 0);
 
+  YGNodeRef other[] = {YGNodeNew(), YGNodeNew(), YGNodeNew()};
+  YGNodeSwapChild(tree.root, other[0], 0);
+  YGNodeSwapChild(tree.root, other[1], 2);
+  YGNodeSwapChild(tree.root, other[2], 3);
+  EXPECT_EQ(YGNodeLayoutGetWidth(swapped), 10);
+  EXPECT_DEPTH(swapped, 0, 0);
+  EXPECT_DEPTH(boxed, 0, 0);
+  EXPECT_DEPTH(other[0], 0, 0);
+  // Its record holds its results, and those of its children are read from it
+  EXPECT_DEPTH(styled, 30, 0);
+  EXPECT_DEPTH(within, 0, 0);
+
+  // Their owner is still the root, so they are freed before it
   YGNodeFree(removed);
   YGNodeFree(swapped);
-  YGNodeFree(deep);
+  YGNodeFreeRecursive(box);
+  YGNodeFreeRecursive(styled);
+}
+
+// A node without a depth record was given its depth by its parent's layout, so
+// with another parent it has none until a layout gives it one
+TEST(YogaTest, depth_of_a_node_given_another_parent) {
+  Tree tree;
+  YGNodeRef front = Tree::add(tree.root);
+  YGNodeStyleSetDepth(front, 50);
+  YGNodeStyleSetDepthAlignItems(front, YGDepthAlignStretch);
+  YGNodeRef source = Tree::add(tree.root);
+  YGNodeStyleSetDepth(source, 20);
+  YGNodeStyleSetDepthAlignItems(source, YGDepthAlignStretch);
+  YGNodeRef flat = Tree::add(source);
+  YGNodeRef moved = Tree::add(source);
+  YGNodeRef second = Tree::add(source);
+  YGNodeRef replaced = Tree::add(front);
+  tree.layout();
+  EXPECT_DEPTH(flat, 20, 0);
+
+  YGNodeRef inserted = YGNodeClone(flat);
+  EXPECT_DEPTH(inserted, 0, 0);
+  YGNodeInsertChild(front, inserted, 0);
+  EXPECT_DEPTH(inserted, 0, 0);
+
+  YGNodeRef swappedIn = YGNodeClone(second);
+  YGNodeSwapChild(front, swappedIn, 1);
+  EXPECT_DEPTH(swappedIn, 0, 0);
+
+  const YGNodeRef children[] = {inserted, swappedIn, moved};
+  YGNodeSetChildren(front, children, 3);
+  EXPECT_DEPTH(moved, 0, 0);
+
+  tree.layout();
+  for (const auto node : children) {
+    EXPECT_DEPTH(node, 50, 0);
+  }
+  YGNodeFree(replaced);
+  // Still a child of `source` too
+  YGNodeRemoveChild(source, moved);
 }
 
 // A clone shares its children with the original, and a 2D layout answered from
