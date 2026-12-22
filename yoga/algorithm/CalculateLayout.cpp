@@ -2186,11 +2186,11 @@ std::optional<float> calculateLayoutImpl(
 
   // At this point we know we're going to perform work. Ensure that each child
   // has a mutable copy.
-  const bool hadContentsChildren = node->hasContentsChildren();
   node->cloneChildrenIfNeeded();
-  // A shared child had become display: contents, which its copy has counted.
-  // Start again, as the number of layout children may have been wrong
-  if (!hadContentsChildren && node->hasContentsChildren()) [[unlikely]] {
+  // The copies count a shared child that had become display: contents. Start
+  // again if the number of layout children taken above was wrong for that
+  if (node->hasContentsChildren() && node->getLayoutChildCount() != childCount)
+      [[unlikely]] {
     return calculateLayoutImpl(
         node,
         availableWidth,
