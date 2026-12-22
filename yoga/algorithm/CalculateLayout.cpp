@@ -57,9 +57,8 @@ constinit std::atomic<uint32_t> gCurrentGenerationCount(0);
 // A percentage basis cannot resolve there and stands for the content, so the
 // `height` beside it sets no main size. `flex: <number>` is the web's `0%`.
 // The errata that keep a stored flex basis take the height in both cases.
-// The items of a grid are no items of a column: their height is their own or
-// that of their area (css-grid-1 §11), and a grid reads no flex-direction. Grid
-// lanes keep the column rule, which gives what Chrome does in column lanes.
+// The items of a grid container are no items of a column: their height is their
+// own or that of their area (css-grid-1 §11), and it reads no flex-direction.
 static bool isIndefiniteMainSizeOfColumnItem(
     const yoga::Node* const node,
     const float ownerHeight) {
@@ -70,7 +69,7 @@ static bool isIndefiniteMainSizeOfColumnItem(
   while (owner != nullptr && owner->style().display() == Display::Contents) {
     owner = owner->getOwner();
   }
-  return owner != nullptr && owner->style().display() != Display::Grid &&
+  return owner != nullptr && !isGridContainer(owner) &&
       isColumn(owner->style().flexDirection()) &&
       (node->getProcessedDimension(Dimension::Height)
            .resolve(ownerHeight)
