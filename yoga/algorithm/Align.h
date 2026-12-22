@@ -37,6 +37,35 @@ inline Justify resolveChildJustification(
       : child->style().justifySelf();
 }
 
+// The direction an item's auto margins resolve against. Items without one skip
+// the lookup
+inline Direction resolveAutoMarginDirection(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    const Direction direction) {
+  if (!child->style().hasAutoMargin() ||
+      node->hasErrata(Errata::FlexAutoMarginUsesContainerDirection)) {
+    return direction;
+  }
+  return child->resolveDirection(direction);
+}
+
+// Whether the item has an auto margin on either side of `axis`. Start wins over
+// Left, so which side is auto depends on the direction the edges are read in
+inline bool hasAutoMarginOnAxis(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    const FlexDirection axis,
+    const Direction direction) {
+  if (!child->style().hasAutoMargin()) {
+    return false;
+  }
+  const Direction autoMarginDirection =
+      resolveAutoMarginDirection(node, child, direction);
+  return child->style().flexStartMarginIsAuto(axis, autoMarginDirection) ||
+      child->style().flexEndMarginIsAuto(axis, autoMarginDirection);
+}
+
 /**
  * Fallback alignment to use on overflow
  * https://www.w3.org/TR/css-align-3/#distribution-values

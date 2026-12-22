@@ -5,7 +5,10 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Four of them add an [erratum](reference/errata.md): pixel rounding, the
+Six of them add an [erratum](reference/errata.md):
+[pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
+[flex basis](#the-flex-basis-comes-from-the-request),
+[auto margins](#auto-margins-in-the-items-direction), the
 [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
 the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 [`order` on grid items](#order-on-grid-items).
@@ -375,6 +378,35 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   ([decision 0019](decisions/0019-a-fix-may-cost.md)).
 - **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
 
+### Auto margins in the item's direction
+
+- **Wrong:** `Start` and `End` auto margins of an item were mapped with the
+  container's direction, which browsers do not do. The flex main axis also
+  counted them with the direction of the container's owner and placed them with
+  the container's own. Where the two differ, a line could divide free space by
+  zero: sizes became infinite or NaN, or the layout stopped on the assertion
+  that an indefinite available height goes with `MaxContent` sizing.
+- **Changed:** they follow the item's own direction
+  ([auto margins](reference/auto-margins.md)). Bit 21,
+  `FlexAutoMarginUsesContainerDirection`, keeps the old mapping; the division is
+  guarded with it too.
+- **Commits:** `4fcdaf86`, `5a5def92` and `c57dfe3d`.
+- **Upstream:** none recorded.
+- **Effect:** layout changes only for an item with an auto margin and `Start`
+  or `End`, whose direction differs from the container's or the container's from
+  its owner's. Determinism trees 248 and 330 change, and bit 21 gives the old
+  total back. Oracle, 10000 seeds: on top of the two changes above, no pass has
+  an infinite or NaN size any more, where flex had 21 / 8 steps and seeds, grid
+  14 / 4 and extended 14 / 5, and the mismatch counts stay the same. Alone, on
+  `a40d0dbd`, flex went from 12180 / 2929 to 12165 / 2930 and grid from 12022 /
+  2984 to 12010 / 2982: flex seeds 4597 and 9138 and grid seed 9327 newly failed
+  because of an older fault, and pass on top of the changes above.
+- **Cost:** 46 scenarios against `a40d0dbd`, none with more instructions. Clang:
+  flat trees 8% to 10% fewer, text trees 1% to 5% fewer, nested trees up to 0.4%
+  fewer. GCC: flat trees 9% to 12% fewer, text trees 2% to 6% fewer, nested
+  trees 0.2% to 1.6% fewer ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
+- **Decision:** [auto margin direction](decisions/0027-auto-margin-item-direction.md).
+
 ### Static position of a grid's absolute child
 
 - **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
@@ -422,7 +454,6 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   `Classic` includes it. The ordered view now counts `display: contents`
   children before copying them, so the copy is one allocation, in flex too.
 - **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
-- **Upstream:** none recorded.
 - **Effect:** a tree without `order` on grid items lays out as before, in 60,000
   random grids a new tree equals one whose children are sorted by hand, and with
   the erratum forced the grid output is the same as before. Oracle, 10000 seeds,

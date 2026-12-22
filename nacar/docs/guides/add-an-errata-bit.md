@@ -9,7 +9,7 @@ number, gets no bit.
 
 ## 1. Take a bit
 
-Bits 0 to 12, 16, 22, 24, 27 and 29 are used. Agree the next number with the
+Bits 0 to 12, 16, 21, 22, 24, 27 and 29 are used. Agree the next number with the
 auditor before you write code, because other open work may hold it. Never reuse a
 number.
 

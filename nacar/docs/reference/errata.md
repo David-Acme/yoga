@@ -9,7 +9,8 @@ every language. The policy for new bits is
 ## Bits on `integrate`
 
 Bits 0 to 12 come from upstream. The fork adds bits 16
-([decision](../decisions/0024-pixel-rounding.md)), 22
+([decision](../decisions/0024-pixel-rounding.md)), 21
+([decision](../decisions/0027-auto-margin-item-direction.md)), 22
 ([decision](../decisions/0022-cache-exact-sizes.md)), 24
 ([decision](../decisions/0026-flex-basis-from-the-request.md)), 27
 ([decision](../decisions/0021-grid-absolute-static-position.md)) and 29
@@ -32,6 +33,7 @@ configuration has the bit on (`yoga/config/Config.h`).
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                                                         |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                                                                    |
 | 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                                                                       |
+| 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                                                        |
 | 22  | `CacheReusesNearbySizes`                       | no      | A node with a measure function reuses a result for available sizes that round to the same pixel, and for owner sizes less than 0.0001 apart |
 | 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                  |
 | 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                            |

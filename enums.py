@@ -173,6 +173,12 @@ ENUMS = {
         # only unrounded values: a cached subtree is rounded from the unrounded
         # layout, as a fresh layout is.
         ("PixelGridRoundingFeedsLayout", 1 << 16),
+        # Read the auto margins of flex and grid items with the container's
+        # direction, as legacy Yoga did (the flex main axis counts them with
+        # the direction the container inherits). CSS maps Start and End of an
+        # item with the item's own direction. Clear this bit for the CSS
+        # behavior; Classic keeps the legacy one.
+        ("FlexAutoMarginUsesContainerDirection", 1 << 21),
         # Reuse a cached result for a nearby size: compare available sizes after
         # rounding them to the pixel grid, and owner sizes within 0.0001. Clear
         # by default, where both must be the same. Set by Classic and All to

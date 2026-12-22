@@ -361,8 +361,7 @@ inline bool canStretchAspectRatioItemForBasis(
     const float ownerCrossSize) {
   return node->style().flexWrap() == Wrap::NoWrap &&
       hasStretchableAspectRatioCrossSize(child, crossAxis, ownerCrossSize) &&
-      !child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-      !child->style().flexEndMarginIsAuto(crossAxis, direction);
+      !hasAutoMarginOnAxis(node, child, crossAxis, direction);
 }
 
 // Computes the flex base size of `child` if it has a `max-content` flex basis,

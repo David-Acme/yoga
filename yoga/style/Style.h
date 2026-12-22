@@ -169,7 +169,13 @@ class YG_EXPORT Style {
     pool_.store(margin_[yoga::to_underlying(edge)], value);
     hasMargin_ = std::any_of(
         margin_.begin(), margin_.end(), [](auto h) { return h.isDefined(); });
+    hasAutoMargin_ = std::any_of(
+        margin_.begin(), margin_.end(), [](auto h) { return h.isAuto(); });
     updateOwnerDependentEdges();
+  }
+
+  bool hasAutoMargin() const {
+    return hasAutoMargin_;
   }
 
   Style::Length position(Edge edge) const {
@@ -1187,6 +1193,7 @@ class YG_EXPORT Style {
   // Placed after the other bitfields so that they keep their bit offsets
   bool hasMaxContentSize_ : 1 = false;
   bool hasOwnerDependentEdges_ : 1 = false;
+  bool hasAutoMargin_ : 1 = false;
 
   StyleValueHandle flex_{};
   StyleValueHandle flexGrow_{};

@@ -1553,9 +1553,8 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
   auto justifySelf = resolveChildJustification(node, item.node);
   auto alignSelf = resolveChildAlignment(node, item.node);
 
-  bool hasMarginInlineAuto = item.node->style().inlineStartMarginIsAuto(
-                                 FlexDirection::Row, direction) ||
-      item.node->style().inlineEndMarginIsAuto(FlexDirection::Row, direction);
+  bool hasMarginInlineAuto =
+      hasAutoMarginOnAxis(node, item.node, FlexDirection::Row, direction);
   bool hasMarginBlockAuto = item.node->style().inlineStartMarginIsAuto(
                                 FlexDirection::Column, direction) ||
       item.node->style().inlineEndMarginIsAuto(
