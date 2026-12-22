@@ -14,15 +14,23 @@
 
 namespace facebook::yoga {
 
-bool hasCurrentConfigs(
+static bool hasCurrentConfigsBelow(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember);
+
+// Whether the config of `node` is the one its cached layouts were computed with
+static bool hasCurrentConfig(const yoga::Node* const node) {
+  const uint32_t stamp = node->getLayout().configVersion;
+  return stamp != 0 &&
+      !isConfigChangeAfter(node->getConfig()->changedAt(), stamp);
+}
+
+static bool hasCurrentConfigsBelow(
     const yoga::Node* const node,
     const uint32_t configCount,
     const bool remember) {
-  const uint32_t stamp = node->getLayout().configVersion;
-  // A display: contents node has no layout, so none of its config's
-  bool current = node->style().display() == Display::Contents ||
-      (stamp != 0 &&
-       !isConfigChangeAfter(node->getConfig()->changedAt(), stamp));
+  bool current = true;
   for (yoga::Node* const child : node->getChildren()) {
     // A hidden subtree keeps no cache, and showing it dirties it
     if (child->style().display() == Display::None ||
@@ -31,13 +39,30 @@ bool hasCurrentConfigs(
     }
     // A node shared with another tree is only read
     const bool keeps = remember && child->getOwner() == node;
-    const bool isChildCurrent = hasCurrentConfigs(child, configCount, keeps);
+    // A display: contents node below another has no layout, so nothing was
+    // computed with its config. Asked for itself, as the root of a layout, it
+    // is laid out like any other node
+    const bool isBelowCurrent =
+        hasCurrentConfigsBelow(child, configCount, keeps);
+    const bool isChildCurrent = isBelowCurrent &&
+        (child->style().display() == Display::Contents ||
+         hasCurrentConfig(child));
     if (keeps) {
       child->getLayout().configVersion = isChildCurrent ? configCount : 0;
     }
     current = current && isChildCurrent;
   }
   return current;
+}
+
+bool hasCurrentConfigs(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember) {
+  // The walk comes first, as each node below keeps what it finds
+  const bool isBelowCurrent =
+      hasCurrentConfigsBelow(node, configCount, remember);
+  return isBelowCurrent && hasCurrentConfig(node);
 }
 
 // The comparison of CacheReusesNearbySizes
