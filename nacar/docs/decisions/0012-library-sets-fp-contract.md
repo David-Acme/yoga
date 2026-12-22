@@ -17,17 +17,20 @@ with GCC and `-march=x86-64-v3` the determinism hash changes.
 
 - Every build of the library in this repository turns contraction off for the
   library's own sources ([build](../reference/build.md#floating-point-contraction)).
-- The option is private. Users of the public headers do not get it.
+- They turn fast math off too (`-fno-fast-math`). It assumes that no value is a
+  NaN, and Yoga's undefined value is one.
+- The options are private. Users of the public headers do not get them.
 - CI passes no floating-point flag, so its arm64 builds test the library's own.
 
 ## Consequences
 
-- A user flag cannot turn contraction on again in these builds.
+- A user flag cannot turn contraction or fast math on again in these builds.
+  Before, GCC with `-ffast-math` built a library that gave NaN sizes.
 - The layout may run a little slower than a contracted build on FMA hardware.
   Not measured.
 - The Swift package carries an unsafe flag. SwiftPM refuses it in a dependency
   taken by version number; the fork has no such tags.
-- A build system outside this repository must pass the flag itself.
+- A build system outside this repository must pass the flags itself.
 
 ## Options considered
 

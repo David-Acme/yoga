@@ -20,7 +20,13 @@
 
 The library's build turns contraction off for its own sources, so that every
 compiler gives [the same bits](../decisions/0004-determinism-and-floating-point.md).
-No user flag is needed, and the library's option follows `CMAKE_CXX_FLAGS`.
+No user flag is needed, and the library's options follow `CMAKE_CXX_FLAGS`.
+
+It turns fast math off in the same places: `-ffast-math` assumes there is no NaN,
+and Yoga's undefined value is one. With GCC and Clang the option is
+`-fno-fast-math`, before the one in the table. An app may still use
+`-ffast-math` for its own code, but then `YGFloatIsUndefined` is the way to test
+a value, not a comparison compiled there.
 
 | Build                                                  | Option of the library's sources                         |
 | ------------------------------------------------------ | ------------------------------------------------------- |
@@ -41,7 +47,7 @@ no layout arithmetic. Code that includes internal headers and calls the layout
 functions defined there (`algorithm/FlexBasis.h`, `algorithm/MinContent.h`)
 compiles its own copy of them, and must pass the flag itself.
 
-`ctest -L determinism` fails if a library source loses the option.
+`ctest -L determinism` fails if a library source loses either option.
 
 ## A build for the fork's checks
 

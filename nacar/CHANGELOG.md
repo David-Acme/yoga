@@ -25,6 +25,8 @@ upstream `b38f9324`.
 
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
+- An app built with `-ffast-math` gets the right layout. Before, GCC built a
+  library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
 

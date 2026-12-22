@@ -25,7 +25,9 @@ add_library(yogacore STATIC ${SOURCES})
 
 # The same layout bits from every compiler needs floating-point contraction off:
 # GCC and Clang may otherwise join a multiply and an add into one FMA, which
-# rounds once. These options follow CMAKE_CXX_FLAGS on the command line.
+# rounds once. It also needs fast math off: it assumes there is no NaN, and an
+# undefined value is one. These options follow CMAKE_CXX_FLAGS on the command
+# line.
 if(MSVC)
   # Visual Studio 2022 stopped contracting under /fp:precise. Older versions
   # contract there too, and only /fp:strict turns that off on the command line.
@@ -36,10 +38,12 @@ if(MSVC)
   endif()
   # clang-cl reads /fp:precise as Clang's model, which contracts.
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    target_compile_options(yogacore PRIVATE /clang:-ffp-contract=off)
+    target_compile_options(yogacore PRIVATE
+      /clang:-fno-fast-math /clang:-ffp-contract=off)
   endif()
 else()
-  target_compile_options(yogacore PRIVATE -ffp-contract=off)
+  # In this order: in Clang, -fno-fast-math can set the contraction too.
+  target_compile_options(yogacore PRIVATE -fno-fast-math -ffp-contract=off)
 endif()
 
 # Yoga conditionally uses <android/log> when building for Android

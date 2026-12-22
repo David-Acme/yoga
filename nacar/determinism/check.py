@@ -11,9 +11,9 @@ Usage:
   check.py hash <nacar_determinism> <expected-sha256.txt>
 
 hash fails unless the program's total is the recorded one. flags fails unless
-every library source is compiled with contraction off, as the last contraction
-option of its command, and unless the builds that do not use
-yoga/CMakeLists.txt (javascript/ and Package.swift) pass it too.
+every library source is compiled with contraction and fast math off, as the last
+such options of its command, and unless the builds that do not use
+yoga/CMakeLists.txt (javascript/ and Package.swift) pass them too.
 """
 
 import json
@@ -29,7 +29,17 @@ CONTRACTION = re.compile(
     r"(?<!\S)(?:/clang:)?(-ffp-contract=\S+|-ffp-model=\S+|-ffast-math"
     r"|-Ofast|[/-]fp:(?:precise|strict|fast|contract))(?!\S)"
 )
-OFF = {"-ffp-contract=off", "/fp:precise", "/fp:strict", "-fp:precise", "-fp:strict"}
+# Every option that lets the compiler assume there is no NaN. An undefined value
+# is a NaN in Yoga.
+FAST_MATH = re.compile(
+    r"(?<!\S)(?:/clang:)?(-f(?:no-)?fast-math|-f(?:no-)?finite-math-only"
+    r"|-ffp-model=\S+|-Ofast|[/-]fp:(?:precise|strict|fast))(?!\S)"
+)
+MSVC_OFF = {"/fp:precise", "/fp:strict", "-fp:precise", "-fp:strict"}
+RULES = (
+    ("contraction", CONTRACTION, {"-ffp-contract=off"} | MSVC_OFF),
+    ("fast math", FAST_MATH, {"-fno-fast-math"} | MSVC_OFF),
+)
 OTHER_BUILDS = ("javascript/CMakeLists.txt", "Package.swift")
 
 
@@ -43,18 +53,20 @@ def flag_problems(commands: Path, root: Path) -> List[str]:
             continue
         checked += 1
         command = entry.get("command") or " ".join(entry["arguments"])
-        options = CONTRACTION.findall(command)
-        if not options or options[-1] not in OFF:
-            problems.append(
-                f"{source.relative_to(library.parent)}: contraction is not off "
-                f"(options: {' '.join(options) or 'none'})"
-            )
+        for name, pattern, off in RULES:
+            options = pattern.findall(command)
+            if not options or options[-1] not in off:
+                problems.append(
+                    f"{source.relative_to(library.parent)}: {name} is not off "
+                    f"(options: {' '.join(options) or 'none'})"
+                )
     if not checked:
         problems.append(f"no library source in {commands}")
     for name in OTHER_BUILDS:
-        text = (root / name).read_text()
-        if not re.search(r"""^\s*(?:\.unsafeFlags\(\[")?-ffp-contract=off\b""", text, re.M):
-            problems.append(f"{name}: does not pass -ffp-contract=off")
+        code = re.sub(r"(?m)^\s*(?:#|//).*$", "", (root / name).read_text())
+        for option in ("-fno-fast-math", "-ffp-contract=off"):
+            if option not in re.split(r"[\s\"(),\[\]]+", code):
+                problems.append(f"{name}: does not pass {option}")
     return problems
 
 

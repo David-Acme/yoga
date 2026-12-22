@@ -96,7 +96,8 @@ None of them adds an [erratum](reference/errata.md).
   rounds once. On arm64, where FMA is always present, an app that built the
   library without `-ffp-contract=off` got different layout bits.
 - **Changed:** `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt` and
-  `Package.swift` turn contraction off for the library's sources
+  `Package.swift` turn contraction off for the library's sources, and fast math
+  with it: `-ffast-math` assumes no NaN, which is Yoga's undefined value
   ([build](reference/build.md#floating-point-contraction)).
 - **Upstream:** none recorded.
 - **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
