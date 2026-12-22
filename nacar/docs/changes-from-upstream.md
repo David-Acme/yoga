@@ -171,6 +171,25 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### Margins, borders and paddings on a cached layout
+
+- **Wrong:** a layout answered from a cache kept the margins, borders and
+  paddings of whatever visit wrote them last, a measurement included. Percent
+  edges depended on the history of the tree. A measure callback of the
+  min-content probe, and a baseline callback after a cached measurement, could
+  read another call's edges.
+- **Changed:** a cache hit rewrites owner-dependent edges, a measurement puts
+  the previous ones back, and every callback reads the edges of its call
+  ([layout edges](reference/layout-edges.md)).
+- **Commits:** `e2574cb9`, `0333ffe0`, `c002fd00`, `6a5b566b`, `45e43297`,
+  `de513419`, `1f723a2d`, `a0c0190e`.
+- **Upstream:** none recorded.
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 14281 / 3513 to
+  12267 / 2952, grid 14887 / 3729 to 12441 / 3053. Positions and sizes of a
+  fresh tree do not change; some of its reported margins and paddings do. Up to
+  3.0% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
+- **Decision:** [0020](decisions/0020-edges-on-cached-layouts.md).
+
 ### Pixel rounding from unrounded absolute edges
 
 - **Wrong:** positions were rounded relative to the parent and sizes from
@@ -192,13 +211,15 @@ Only pixel rounding adds an [erratum](reference/errata.md).
 - **Commits:** from `e1e4332c` on `rounding-final`.
 - **Upstream:** react/yoga#2067, react/yoga#2215, and the open
   react/yoga#2068.
-- **Effect:** default output changes. History oracle, 10000 seeds, against
-  `1959db36`: flex mismatch steps and seeds 14281 / 3513 to 13078 / 3122, grid
-  14887 / 3729 to 13505 / 3256, non-finite unchanged. No seed that passed now
-  fails; flex seed 2893, which fails on both, first fails one step earlier
-  because of a flex basis kept from an earlier layout, which rounding used to
-  hide. Extended pass `grid` 14498 / 2294 to 1332 / 394 (against `7a01af0d`, both with the present rule). `Node`
-  grows by 16 bytes. The instructions are in the next entry.
+- **Effect:** default output changes. History oracle, 10000 seeds, mismatch
+  steps and seeds against `e98df37d`, with the two entries below: flex
+  12267 / 2952 to 10988 / 2475, grid 12441 / 3053 to 10970 / 2463, non-finite
+  unchanged. Extended pass `mismatch` 4184 / 1280 to 3801 / 1109, `grid`
+  47982 / 5881 to 1327 / 389, `clone-mismatch` 549 / 347 to 509 / 317,
+  `clone-grid` 6044 / 2776 to 163 / 102. No seed that passed now fails. Flex
+  seed 2893, which fails on both, first fails one step earlier because of a flex
+  basis kept from an earlier layout, which rounding used to hide. `Node` grows
+  by 16 bytes. The instructions are in the next entry.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
 ### A cached layout of a node with a parent
@@ -224,9 +245,9 @@ Only pixel rounding adds an [erratum](reference/errata.md).
 - **Commits:** from `fb730ba2` on `rounding-final`.
 - **Upstream:** none.
 - **Effect:** same results. `LayoutData::roundedNodes` counts the nodes a pass
-  computed. Bench, 66 scenarios against `27af0062`, which has neither this nor
-  the entry above, GCC: none more than 0.1 % above, 65 fewer, down to
-  -78 % (`nested-10000-leaf-style`)
+  computed. Bench, 67 scenarios against `e98df37d`, which has none of the three
+  entries above, GCC: all 67 fewer instructions, down to -78 %
+  (`nested-10000-leaf-style`)
   ([study](spikes/2026-12-22-round-only-what-changed.md)).
 - **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 

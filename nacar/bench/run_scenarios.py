@@ -68,6 +68,13 @@ SHAPES = {
     "text": OPERATIONS,
     "list": ["full", "grow-whole", "grow-fraction", "clone-leaf"],
 }
+TARGETED = [("percent", 200, "owner-noise")]
+MATRIX = [
+    (shape, nodes, operation)
+    for shape, operations in SHAPES.items()
+    for nodes in SIZES
+    for operation in operations
+] + TARGETED
 ERRATA_MODES = [None, "none"]
 
 SCENARIO_FIELDS = re.compile(
@@ -146,18 +153,16 @@ def run_matrix(
     valgrind: str, bench: str, out_dir: Path, repeat: int
 ) -> Iterator[Tuple[str, int, str, List[Dict[str, object]]]]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    for shape, operations in SHAPES.items():
-        for nodes in SIZES:
-            for operation in operations:
-                name = f"{shape}-{nodes}-{operation}"
-                runs = []
-                for index in range(repeat):
-                    out = out_dir / f"{name}.{index}.out"
-                    runs.append(
-                        run_cachegrind(valgrind, bench, shape, nodes, operation, out)
-                    )
-                (out_dir / f"{name}.json").write_text(json.dumps(runs))
-                yield shape, nodes, operation, runs
+    for shape, nodes, operation in MATRIX:
+        name = f"{shape}-{nodes}-{operation}"
+        runs = []
+        for index in range(repeat):
+            out = out_dir / f"{name}.{index}.out"
+            runs.append(
+                run_cachegrind(valgrind, bench, shape, nodes, operation, out)
+            )
+        (out_dir / f"{name}.json").write_text(json.dumps(runs))
+        yield shape, nodes, operation, runs
 
 
 def scenarios_mode(args: argparse.Namespace) -> int:

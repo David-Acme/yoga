@@ -106,14 +106,11 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
-The flex and grid baselines record the counts at `1959db36`, after the
-draw-order fix in `nacar/oracle/src/Properties.cpp` (commit `a3039e06`) and the
-dirty-flag fix under `display: none` (commit `5d9aa7db`). Flex is 14281
-mismatch steps in 3513 seeds, fingerprint `4c0e58ca4ec2560b`; grid is 14887 in
-3729, fingerprint `17ded34ad966fa7a`. Under GCC and Clang, in Debug and Release,
-the fingerprints are the same. The mismatch counts are not zero: both passes
-still have history-dependent mismatches, and the baselines hold them until a
-fix lowers them.
+`flex-baseline.txt` and `grid-baseline.txt` hold the current counts and
+fingerprints, which are the same under GCC and Clang, in Debug and Release. The
+mismatch counts are not zero: both passes still have history-dependent
+mismatches, and the baselines hold them until a fix lowers them. What each fix
+did to them is in [changes from upstream](../docs/changes-from-upstream.md).
 
 For a longer soak, use the runner, which is not part of the gate:
 
@@ -195,34 +192,16 @@ the class; the failure prints the first seed of that class with a shrunk
 reproduction. The fingerprint is recorded but not gated, since any fix changes
 it.
 
-10000 seeds, 30 steps, `--no-isolate`. These are the `extended-baseline.txt`
-values:
-
-| Class                    | Steps  | Seeds |
-| ------------------------ | ------ | ----- |
-| `mismatch`               | 4800   | 1580  |
-| `nonfinite`              | 14     | 5     |
-| `dirty`                  | 0      | 0     |
-| `grid`                   | 1327   | 389   |
-| `clone-mismatch`         | 616    | 397   |
-| `clone-nonfinite`        | 3      | 2     |
-| `clone-dirty`            | 0      | 0     |
-| `clone-grid`             | 163    | 102   |
-| `clone-original-layout`  | 0      | 0     |
-| `clone-original-dirty`   | 0      | 0     |
-
-No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `48aff57a88d4cadd`.
-
-Integrate `e9351eee`, with its own rule for the public position: `mismatch`
-5208 / 1748, `clone-mismatch` 656 / 425.
+The counts are for 10000 seeds of 30 steps with `--no-isolate`. No seed asserts,
+crashes, disagrees with the model or is nondeterministic.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit
   `5d9aa7db`). The baseline is 0, so any dirty node fails the gate.
-- Every `grid` and `clone-grid` failure left is history dependence: the node or
-  one of its ancestors differs from the fresh tree. Checking the rule on every
-  node of every fresh tree reports nothing.
+- `grid` was 35626 steps in 4392 seeds before the rule above. The rise to 48916
+  comes from the rule change, not from a change in Yoga's output: the new check
+  compares each node with its own scale and with the unrounded reference, and it
+  also checks scale-0 and Text nodes. Fixes have lowered the count since.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a

@@ -70,7 +70,7 @@ void operator delete(void* memory, std::size_t) noexcept {
 
 namespace {
 
-enum class Shape { Flat, Nested, Text, List };
+enum class Shape { Flat, Nested, Text, List, Percent };
 
 enum class Operation {
   Full,
@@ -80,7 +80,8 @@ enum class Operation {
   RootResize,
   CloneLeaf,
   GrowWhole,
-  GrowFraction
+  GrowFraction,
+  OwnerNoise
 };
 
 struct Options {
@@ -99,6 +100,9 @@ struct Tree {
 
 constexpr float kRootWidth = 1080.0f;
 constexpr float kResizedRootWidth = 864.0f;
+constexpr float kPercentRootWidth = 300.0f;
+constexpr float kPercentDivisor = 7.0f;
+constexpr float kOwnerNoise = 1.0f / 32768.0f;
 constexpr std::size_t kFanout = 8;
 constexpr float kCharWidth = 7.0f;
 constexpr float kLineHeight = 18.0f;
@@ -174,6 +178,10 @@ void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
   if (index % 6 == 0) {
     YGNodeStyleSetFlexGrow(leaf, 1.0f);
   }
+  if (shape == Shape::Percent) {
+    YGNodeStyleSetMarginPercent(leaf, YGEdgeAll, 7.0f);
+    YGNodeStyleSetPaddingPercent(leaf, YGEdgeHorizontal, 3.0f);
+  }
 }
 
 // Breadth-first, so the tree is balanced: every container takes up to
@@ -197,6 +205,9 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
     YGNodeStyleSetFlexWrap(parent.node, isColumn ? YGWrapNoWrap : YGWrapWrap);
     YGNodeStyleSetPadding(parent.node, YGEdgeAll, 4.0f);
     YGNodeStyleSetGap(parent.node, YGGutterAll, 2.0f);
+    if (shape == Shape::Percent && parent.depth > 0) {
+      YGNodeStyleSetWidth(parent.node, kPercentRootWidth / kPercentDivisor);
+    }
     for (std::size_t k = 0; k < kFanout && created < nodes; ++k, ++created) {
       YGNodeRef child = YGNodeNew();
       YGNodeInsertChild(parent.node, child, k);
@@ -260,6 +271,10 @@ void changeLeaf(YGNodeRef leaf, Shape shape, Operation operation) {
   }
 }
 
+float rootWidthFor(Shape shape) {
+  return shape == Shape::Percent ? kPercentRootWidth : kRootWidth;
+}
+
 // What a framework that keeps the old tree does to change a leaf: clones it and
 // every node above it, and leaves the rest shared
 YGNodeRef clonePath(Tree& tree, YGNodeRef leaf) {
@@ -300,7 +315,7 @@ void layout(Tree& tree, float width) {
   switch (options.operation) {
     case Operation::Full:
     case Operation::NoChange:
-      layout(tree, kRootWidth);
+      layout(tree, rootWidthFor(options.shape));
       break;
     case Operation::LeafSize:
     case Operation::LeafStyle:
@@ -310,7 +325,7 @@ void layout(Tree& tree, float width) {
           tree.leaves[tree.leaves.size() / 2],
           options.shape,
           options.operation);
-      layout(tree, kRootWidth);
+      layout(tree, rootWidthFor(options.shape));
       break;
     case Operation::RootResize:
       layout(tree, kResizedRootWidth);
@@ -320,7 +335,10 @@ void layout(Tree& tree, float width) {
           clonePath(tree, tree.leaves[tree.leaves.size() / 2]),
           options.shape,
           options.operation);
-      layout(tree, kRootWidth);
+      layout(tree, rootWidthFor(options.shape));
+      break;
+    case Operation::OwnerNoise:
+      layout(tree, rootWidthFor(options.shape) + kOwnerNoise);
       break;
   }
 }
@@ -357,6 +375,8 @@ bool parseShape(const std::string& text, Shape& shape) {
     shape = Shape::Text;
   } else if (text == "list") {
     shape = Shape::List;
+  } else if (text == "percent") {
+    shape = Shape::Percent;
   } else {
     return false;
   }
@@ -380,6 +400,8 @@ bool parseOperation(const std::string& text, Operation& operation) {
     operation = Operation::GrowWhole;
   } else if (text == "grow-fraction") {
     operation = Operation::GrowFraction;
+  } else if (text == "owner-noise") {
+    operation = Operation::OwnerNoise;
   } else {
     return false;
   }
@@ -396,6 +418,8 @@ bool parseOperation(const std::string& text, Operation& operation) {
       return "text";
     case Shape::List:
       return "list";
+    case Shape::Percent:
+      return "percent";
   }
   return "";
 }
@@ -418,6 +442,8 @@ bool parseOperation(const std::string& text, Operation& operation) {
       return "grow-whole";
     case Operation::GrowFraction:
       return "grow-fraction";
+    case Operation::OwnerNoise:
+      return "owner-noise";
   }
   return "";
 }
@@ -446,9 +472,9 @@ bool parseOptions(int argc, char** argv, Options& options) {
 void printUsage() {
   std::fprintf(
       stderr,
-      "usage: nacar-bench <flat|nested|text|list> <nodes> "
+      "usage: nacar-bench <flat|nested|text|list|percent> <nodes> "
       "<full|leaf-size|leaf-style|no-change|root-resize|clone-leaf|"
-      "grow-whole|grow-fraction> [--stats]\n");
+      "grow-whole|grow-fraction|owner-noise> [--stats]\n");
 }
 
 } // namespace
@@ -478,7 +504,7 @@ int main(int argc, char** argv) {
   const std::size_t buildAllocations = gAllocations - buildBefore;
 
   if (options.operation != Operation::Full) {
-    layout(tree, kRootWidth);
+    layout(tree, rootWidthFor(options.shape));
   }
 
   if (options.stats) {
