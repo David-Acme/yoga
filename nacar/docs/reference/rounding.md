@@ -56,15 +56,16 @@ A change that alters rounding without a layout makes the next pass visit again:
 
 | Change                                                               | What is visited again      |
 | -------------------------------------------------------------------- | -------------------------- |
-| Point scale factor or errata of a config                             | Every tree, once           |
+| Point scale factor of a config                                       | Every tree, once           |
 | `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out  | Every tree, once           |
-| `YGNodeSwapChild`                                                    | The node and its owners    |
 | A child that another tree may hold is removed or replaced            | Every tree, once           |
 | A layout started on a node that has an owner                         | Its owners                 |
 | A pass with the erratum `PixelGridRoundingFeedsLayout`               | Every tree, once           |
 
 Adding and removing children also marks the tree dirty, so it is laid out
-again. `layoutData->roundedNodes` of the `LayoutPassEnd` event counts the nodes
+again, and so does `YGNodeSwapChild` unless the new child is a
+[clean clone](measurement-cache.md#a-child-replaced-by-ygnodeswapchild) of the
+replaced one, which holds the same values. `layoutData->roundedNodes` of the `LayoutPassEnd` event counts the nodes
 a pass computed.
 
 ## How a skip stays exact

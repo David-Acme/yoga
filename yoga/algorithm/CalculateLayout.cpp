@@ -3397,9 +3397,6 @@ void calculateLayout(
     // A layout started below the root writes nodes that the root's next
     // rounding must visit
     if (node->getOwner() != nullptr) {
-      if (node->isMarkedShared()) {
-        invalidateRounding();
-      }
       markRoundingStaleUpwards(node->getOwner());
     }
   } else if (node->getOwner() == nullptr) {

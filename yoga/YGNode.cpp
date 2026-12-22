@@ -253,8 +253,6 @@ void YGNodeSwapChild(
   if (isStale) {
     owner->markDirtyAndPropagate();
   }
-  // No layout follows for this change
-  markRoundingStaleUpwards(owner);
 }
 
 void YGNodeRemoveChild(

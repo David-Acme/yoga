@@ -13,7 +13,7 @@
 namespace facebook::yoga {
 
 // Counts the changes that can alter what pixel rounding writes without a layout
-// of the nodes concerned: a config's point scale factor or errata, a node's
+// of the nodes concerned: a config's point scale factor, a node's
 // config or type, the earlier rounding, and a write below a node that another
 // tree may hold. A node remembers the count its subtree was rounded at, and
 // rounding visits the subtree again once the count has moved. 0 stands for a
