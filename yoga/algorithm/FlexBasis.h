@@ -262,12 +262,14 @@ inline bool hasConflictingWidthBounds(
     const yoga::Node* const node,
     const Direction direction,
     const float ownerWidth) {
+  if (!node->hasErrata(Errata::MaxDimensionOverridesMinDimension)) {
+    return false;
+  }
   const FloatOptional minWidth = node->style().resolvedMinDimension(
       direction, Dimension::Width, ownerWidth, ownerWidth);
   const FloatOptional maxWidth = node->style().resolvedMaxDimension(
       direction, Dimension::Width, ownerWidth, ownerWidth);
-  return node->hasErrata(Errata::MaxDimensionOverridesMinDimension) &&
-      minWidth >= FloatOptional{0} && maxWidth >= FloatOptional{0} &&
+  return minWidth >= FloatOptional{0} && maxWidth >= FloatOptional{0} &&
       minWidth > maxWidth;
 }
 
