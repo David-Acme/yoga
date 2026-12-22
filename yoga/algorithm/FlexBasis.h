@@ -15,6 +15,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
 #include <yoga/algorithm/FlexDirection.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/SizingMode.h>
 #include <yoga/node/Node.h>
 #include <yoga/numeric/Comparison.h>
@@ -620,10 +621,12 @@ inline bool computeFlexBasisForChild(
       // all major browsers appear to implement the following logic. A row that
       // shrinks its items to fit the space available would do so in this
       // measure too, and its flex base size in a row is its max-content width
-      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. Other
-      // items keep the space, so that text in them wraps to it.
+      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. So
+      // does a grid, which has no flex-direction. Other items keep the space,
+      // so that text in them wraps to it.
       const bool isRowThatShrinksToFit = isMainAxisRow &&
-          isRow(child->style().flexDirection()) && !child->hasMeasureFunc() &&
+          (isGridContainer(child) || isRow(child->style().flexDirection())) &&
+          !child->hasMeasureFunc() &&
           !child->hasErrata(Errata::StretchFlexBasis) &&
           !child->hasErrata(Errata::FitContentRowKeepsMaxContentWidth);
       if (!isRowThatShrinksToFit &&
