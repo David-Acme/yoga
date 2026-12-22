@@ -163,7 +163,6 @@ void YGNodeStyleSetDisplay(const YGNodeRef node, const YGDisplay display) {
 
   // The owner caches how many of its children use display: contents, so it
   // has to be recomputed when an attached child switches to or from it.
-  // The owner caches how many of its children use display: contents
   if (wasContents != (display == YGDisplayContents)) {
     resolveRef(node)->noteContentsChange();
   }
