@@ -68,9 +68,6 @@ another tree's configuration only leaves an older stamp.
 - With no counted change since a layout, a visit costs one load and one
   compare where it loaded the configuration's version before. `Node`,
   `LayoutResults` and `Config` keep their sizes.
-- With the change, GCC stopped inlining `yoga::dimension`, which put two
-  resizes of a nested tree of 10000 nodes above the instruction gate, at
-  +0.102% and +0.107%. It is now always inlined.
 - After a counted change, the next layout of every tree checks its nodes once,
   also a tree that cannot be affected. In a list of 6001 nodes with a
   configuration each, that is about 350,000 instructions.
