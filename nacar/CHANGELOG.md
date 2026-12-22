@@ -11,7 +11,7 @@ upstream `b38f9324`.
 ### Added
 
 - Tools to check the engine: a history-independence test, a cross-platform
-  determinism hash, an instruction benchmark and allocation tests. They are off
+  determinism hash, instruction and cycle benchmarks and allocation tests. They are off
   by default and add nothing to the library.
 - `width`, `height` and `flex-basis` honour
   [`max-content`](docs/reference/max-content.md)
@@ -25,11 +25,15 @@ upstream `b38f9324`.
 - An out-of-range child or grid track index is a fatal error
   ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
   [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
+- The library's build turns floating-point contraction off itself, so an app
+  gets the same layout bits on arm64 and x86-64 without passing a flag.
 
 ### Fixed
 
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
+- An app built with `-ffast-math` gets the right layout. Before, GCC built a
+  library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
 - Without the `ContentSizedPercentWidthUnresolved` erratum, percentage flex

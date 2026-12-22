@@ -1,6 +1,7 @@
 # 0006. Instruction counts are the performance gate, at 0.1%
 
 Status: Accepted, 2026-12-17 (merge `82b9f9be`).
+[0013](0013-measure-cycles-over-several-links.md) says when cycles overrule it.
 
 ## Context
 

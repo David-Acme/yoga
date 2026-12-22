@@ -20,3 +20,23 @@ target_include_directories(nacar-bench
 
 add_executable(nacar-footprint ${CMAKE_CURRENT_SOURCE_DIR}/Footprint.cpp)
 target_link_libraries(nacar-footprint yogacore)
+
+# Hardware counters of the same scenarios, for `run_scenarios.py cycles`.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(nacar-bench-counters ${CMAKE_CURRENT_SOURCE_DIR}/Counters.cpp)
+  target_link_libraries(nacar-bench-counters yogacore)
+  target_include_directories(nacar-bench-counters
+      PRIVATE
+      ${NACAR_BENCH_VALGRIND_INCLUDE_DIR})
+else()
+  message(STATUS
+    "nacar-bench-counters needs Linux perf events, so it is not built here")
+endif()
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME bench_tools
+      COMMAND Python3::Interpreter -B -m unittest discover
+          -s ${CMAKE_CURRENT_SOURCE_DIR})
+  set_tests_properties(bench_tools PROPERTIES LABELS bench)
+endif()
