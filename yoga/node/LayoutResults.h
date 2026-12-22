@@ -70,6 +70,8 @@ struct LayoutResults {
   // Instead of recomputing the entire layout every single time, we cache some
   // information to break early when nothing changed
   uint32_t generationCount = 0;
+  // The count of config changes the cached layout is current at, or 0 for a
+  // stale one. See gConfigEpoch in Config.h
   uint32_t configVersion = 0;
 
  private:

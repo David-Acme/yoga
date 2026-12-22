@@ -12,6 +12,22 @@
 
 namespace facebook::yoga {
 
+constinit std::atomic<uint32_t> gConfigEpoch{1};
+
+uint32_t configEpoch() {
+  return gConfigEpoch.load(std::memory_order_relaxed);
+}
+
+static uint32_t nextConfigEpoch() {
+  uint32_t current = gConfigEpoch.load(std::memory_order_relaxed);
+  uint32_t next = 0;
+  do {
+    next = current + 1 == 0 ? 1 : current + 1;
+  } while (!gConfigEpoch.compare_exchange_weak(
+      current, next, std::memory_order_relaxed));
+  return next;
+}
+
 bool configUpdateInvalidatesLayout(
     const Config& oldConfig,
     const Config& newConfig) {
@@ -21,8 +37,20 @@ bool configUpdateInvalidatesLayout(
       oldConfig.useWebDefaults() != newConfig.useWebDefaults();
 }
 
+bool Config::recordChange() {
+  version_++;
+  const bool wasRead = readByLayout_.take();
+  if (wasRead) {
+    changedAt_ = nextConfigEpoch();
+  }
+  return wasRead;
+}
+
 void Config::setUseWebDefaults(bool useWebDefaults) {
-  useWebDefaults_ = useWebDefaults;
+  if (useWebDefaults_ != useWebDefaults) {
+    useWebDefaults_ = useWebDefaults;
+    recordChange();
+  }
 }
 
 void Config::setExperimentalFeatureEnabled(
@@ -30,7 +58,7 @@ void Config::setExperimentalFeatureEnabled(
     bool enabled) {
   if (isExperimentalFeatureEnabled(feature) != enabled) {
     experimentalFeatures_.set(static_cast<size_t>(feature), enabled);
-    version_++;
+    recordChange();
   }
 }
 
@@ -43,7 +71,7 @@ void Config::setErrata(Errata errata) {
     errata_ = errata;
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
     cacheTolerance_ = cacheToleranceFor(errata_);
-    version_++;
+    recordChange();
   }
 }
 
@@ -52,7 +80,7 @@ void Config::addErrata(Errata errata) {
     errata_ |= errata;
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
     cacheTolerance_ = cacheToleranceFor(errata_);
-    version_++;
+    recordChange();
   }
 }
 
@@ -61,14 +89,14 @@ void Config::removeErrata(Errata errata) {
     errata_ &= (~errata);
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
     cacheTolerance_ = cacheToleranceFor(errata_);
-    version_++;
+    recordChange();
   }
 }
 
 void Config::setPointScaleFactor(float pointScaleFactor) {
   if (pointScaleFactor_ != pointScaleFactor) {
     pointScaleFactor_ = pointScaleFactor;
-    version_++;
+    recordChange();
     invalidateRounding();
   }
 }

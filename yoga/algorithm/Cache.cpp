@@ -14,6 +14,32 @@
 
 namespace facebook::yoga {
 
+bool hasCurrentConfigs(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember) {
+  const uint32_t stamp = node->getLayout().configVersion;
+  // A display: contents node has no layout, so none of its config's
+  bool current = node->style().display() == Display::Contents ||
+      (stamp != 0 &&
+       !isConfigChangeAfter(node->getConfig()->changedAt(), stamp));
+  for (yoga::Node* const child : node->getChildren()) {
+    // A hidden subtree keeps no cache, and showing it dirties it
+    if (child->style().display() == Display::None ||
+        child->getLayout().configVersion == configCount) {
+      continue;
+    }
+    // A node shared with another tree is only read
+    const bool keeps = remember && child->getOwner() == node;
+    const bool isChildCurrent = hasCurrentConfigs(child, configCount, keeps);
+    if (keeps) {
+      child->getLayout().configVersion = isChildCurrent ? configCount : 0;
+    }
+    current = current && isChildCurrent;
+  }
+  return current;
+}
+
 // The comparison of CacheReusesNearbySizes
 static bool isSameRoundedSize(
     const float availableSize,
