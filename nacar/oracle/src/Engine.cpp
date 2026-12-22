@@ -329,7 +329,18 @@ void verify(
   failure.step = step;
   failure.label = label;
   bool visible = false;
+  bool overflowDiffers = false;
   for (const auto node : model.alive()) {
+    if (!overflowDiffers &&
+        YGNodeLayoutGetHadOverflow(live.ref(node)) !=
+            YGNodeLayoutGetHadOverflow(fresh.ref(node))) {
+      overflowDiffers = true;
+      report.overflowSteps += 1;
+      if (report.overflowDetail.empty()) {
+        report.overflowDetail = "step " + std::to_string(step) + " " + label +
+            " node " + std::to_string(node);
+      }
+    }
     const auto actual = readLayout(live.ref(node));
     const auto expected = readLayout(fresh.ref(node));
     for (std::size_t field = 0; field < LAYOUT_FIELD_COUNT; ++field) {
@@ -373,6 +384,12 @@ void verify(
     }
     if (options.magnitudes && !visible) {
       visible = boxesDiffer(boxOf(live.ref(node)), boxOf(fresh.ref(node)));
+    }
+  }
+  if (hasSilentContainer(live.ref(0))) {
+    report.silentSteps += 1;
+    if (report.silentDetail.empty()) {
+      report.silentDetail = "step " + std::to_string(step) + " " + label;
     }
   }
   if (failure.mismatch || failure.nonFinite) {

@@ -62,6 +62,37 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
   return values;
 }
 
+/** Whether an item of `owner` reports an overflow: a child in flow, or one of a
+ * display: contents child of it. */
+inline bool anyItemHadOverflow(YGNodeRef owner) {
+  for (std::size_t index = 0; index < YGNodeGetChildCount(owner); ++index) {
+    const auto child = YGNodeGetChild(owner, index);
+    const auto display = YGNodeStyleGetDisplay(child);
+    if (display == YGDisplayContents ? anyItemHadOverflow(child)
+                                     : display != YGDisplayNone &&
+                YGNodeStyleGetPositionType(child) != YGPositionTypeAbsolute &&
+                YGNodeLayoutGetHadOverflow(child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a node under `node`, itself included, reports no overflow while an
+ * item of it reports one. */
+inline bool hasSilentContainer(YGNodeRef node) {
+  if (YGNodeStyleGetDisplay(node) != YGDisplayContents &&
+      !YGNodeLayoutGetHadOverflow(node) && anyItemHadOverflow(node)) {
+    return true;
+  }
+  for (std::size_t index = 0; index < YGNodeGetChildCount(node); ++index) {
+    if (hasSilentContainer(YGNodeGetChild(node, index))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Whether `root` has the legacy rounding pass. */
 inline bool legacyRounding(YGNodeRef root) {
 #if NACAR_ORACLE_HAS_ROUNDING_CHECK
