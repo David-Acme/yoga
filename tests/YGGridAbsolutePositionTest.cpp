@@ -1,0 +1,165 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include <gtest/gtest.h>
+#include <yoga/Yoga.h>
+
+namespace {
+
+// flex-direction and flex-wrap do not apply to a grid container
+struct Flow {
+  YGFlexDirection direction;
+  YGWrap wrap;
+};
+
+constexpr Flow kReversed[] = {
+    {YGFlexDirectionRowReverse, YGWrapNoWrap},
+    {YGFlexDirectionColumnReverse, YGWrapNoWrap},
+    {YGFlexDirectionColumn, YGWrapWrapReverse},
+    {YGFlexDirectionRow, YGWrapWrapReverse},
+};
+
+struct Tree {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef grid = YGNodeNewWithConfig(config);
+  YGNodeRef child = YGNodeNewWithConfig(config);
+
+  // The child's containing block is the grid, or else the root, 7 points left of
+  // and 5 above a static grid
+  Tree(Flow flow, bool staticGrid, YGErrata errata) {
+    YGConfigSetErrata(config, errata);
+    YGNodeStyleSetWidth(root, 200);
+    YGNodeStyleSetHeight(root, 200);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+    YGNodeStyleSetPadding(root, YGEdgeLeft, 7);
+    YGNodeStyleSetPadding(root, YGEdgeTop, 5);
+    YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+    if (staticGrid) {
+      YGNodeStyleSetPositionType(grid, YGPositionTypeStatic);
+    }
+    YGNodeStyleSetFlexDirection(grid, flow.direction);
+    YGNodeStyleSetFlexWrap(grid, flow.wrap);
+    YGNodeStyleSetWidth(grid, 101);
+    YGNodeStyleSetHeight(grid, 83);
+    YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+    YGNodeStyleSetWidth(child, 10);
+    YGNodeStyleSetHeight(child, 20);
+    YGNodeInsertChild(grid, child, 0);
+    YGNodeInsertChild(root, grid, 0);
+  }
+  ~Tree() {
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+
+  void layout(YGDirection direction = YGDirectionLTR) {
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, direction);
+  }
+  float left() const {
+    return YGNodeLayoutGetLeft(child);
+  }
+  float top() const {
+    return YGNodeLayoutGetTop(child);
+  }
+};
+
+} // namespace
+
+TEST(YogaTest, grid_absolute_child_ignores_reverse_flows) {
+  for (const Flow flow : kReversed) {
+    for (const bool staticGrid : {false, true}) {
+      SCOPED_TRACE(testing::Message() << flow.direction << " " << flow.wrap
+                                      << " static " << staticGrid);
+      Tree tree{flow, staticGrid, YGErrataNone};
+      tree.layout();
+      EXPECT_EQ(tree.left(), 0.0f);
+      EXPECT_EQ(tree.top(), 0.0f);
+      tree.layout(YGDirectionRTL);
+      EXPECT_EQ(tree.left(), 91.0f);
+      EXPECT_EQ(tree.top(), 0.0f);
+    }
+  }
+}
+
+TEST(YogaTest, grid_absolute_child_keeps_insets_in_reverse_flows) {
+  for (const Flow flow : kReversed) {
+    for (const bool staticGrid : {false, true}) {
+      SCOPED_TRACE(testing::Message() << flow.direction << " " << flow.wrap
+                                      << " static " << staticGrid);
+      Tree tree{flow, staticGrid, YGErrataNone};
+      YGNodeStyleSetPosition(tree.child, YGEdgeLeft, 30);
+      YGNodeStyleSetPosition(tree.child, YGEdgeTop, 40);
+      tree.layout();
+      // Relative to the grid, which a static one is not
+      EXPECT_EQ(tree.left(), staticGrid ? 23.0f : 30.0f);
+      EXPECT_EQ(tree.top(), staticGrid ? 35.0f : 40.0f);
+    }
+  }
+}
+
+// Only a grid left the edges of an earlier layout on the child: `right` from a
+// right-to-left one, or all four from the time it was a flex container
+TEST(YogaTest, grid_absolute_child_forgets_earlier_layouts) {
+  for (const YGErrata errata :
+       {YGErrataNone, YGErrataGridAbsoluteChildFollowsFlexFlow}) {
+    for (const Flow flow : kReversed) {
+      for (const bool insets : {false, true}) {
+        for (const bool wasFlex : {false, true}) {
+          SCOPED_TRACE(testing::Message()
+                       << errata << " " << flow.direction << " " << flow.wrap
+                       << " insets " << insets << " was flex " << wasFlex);
+          Tree live{flow, true, errata};
+          Tree fresh{flow, true, errata};
+          for (Tree* tree : {&live, &fresh}) {
+            YGNodeStyleSetMargin(tree->child, YGEdgeAll, 3);
+            if (insets) {
+              YGNodeStyleSetPosition(tree->child, YGEdgeLeft, 30);
+              YGNodeStyleSetPosition(tree->child, YGEdgeTop, 40);
+            }
+          }
+          if (wasFlex) {
+            YGNodeStyleSetDisplay(live.grid, YGDisplayFlex);
+            live.layout();
+            YGNodeStyleSetDisplay(live.grid, YGDisplayGrid);
+          } else {
+            live.layout(YGDirectionRTL);
+          }
+          live.layout();
+          fresh.layout();
+          EXPECT_EQ(live.left(), fresh.left());
+          EXPECT_EQ(live.top(), fresh.top());
+          EXPECT_EQ(
+              YGNodeLayoutGetRight(live.child),
+              YGNodeLayoutGetRight(fresh.child));
+          EXPECT_EQ(
+              YGNodeLayoutGetBottom(live.child),
+              YGNodeLayoutGetBottom(fresh.child));
+        }
+      }
+    }
+  }
+}
+
+TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
+  for (const YGErrata errata :
+       {YGErrataGridAbsoluteChildFollowsFlexFlow, YGErrataClassic}) {
+    SCOPED_TRACE(errata);
+    Tree row{kReversed[0], false, errata};
+    row.layout();
+    EXPECT_EQ(row.left(), 91.0f);
+    EXPECT_EQ(row.top(), 0.0f);
+    Tree column{kReversed[1], false, errata};
+    column.layout();
+    EXPECT_EQ(column.left(), 0.0f);
+    EXPECT_EQ(column.top(), 63.0f);
+    Tree wrapped{kReversed[2], false, errata};
+    wrapped.layout();
+    EXPECT_EQ(wrapped.left(), 0.0f);
+    EXPECT_EQ(wrapped.top(), 63.0f);
+  }
+}

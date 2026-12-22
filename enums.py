@@ -167,6 +167,12 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Let an absolutely positioned child of a grid container follow the
+        # container's flex-direction and flex-wrap, which do not apply to a grid
+        # container (css-flexbox-1 §5.1, §5.2). A reverse direction measures the
+        # child from the far edge, over its insets, and wrap-reverse swaps the
+        # start and end of its align-self.
+        ("GridAbsoluteChildFollowsFlexFlow", 1 << 27),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
         # Enable all errata except for "StretchFlexBasis" (Defaults behavior
