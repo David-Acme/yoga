@@ -203,6 +203,7 @@ export class JavaEmitter extends Emitter {
     experiments: string[],
     errata: string | null,
     disabled: boolean,
+    webDefaults: boolean,
   ): void {
     this.push('@Test');
     if (disabled) {
@@ -221,6 +222,9 @@ export class JavaEmitter extends Emitter {
     }
     if (errata != null) {
       this.push('config.setErrata(YogaErrata.' + toJavaUpper(errata) + ');');
+    }
+    if (webDefaults) {
+      this.push('config.setUseWebDefaults(true);');
     }
     this.push('');
   }

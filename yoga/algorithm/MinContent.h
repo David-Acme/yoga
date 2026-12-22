@@ -355,18 +355,28 @@ computeChildMinContentContribution(
         : FloatOptional{};
     if (statedAcross.isDefined()) {
       // Leave percentage bounds unresolved while walking intrinsic sizes
+      const yoga::Node* const child = node->getChild(index);
+      const float transferred = usesContentBoxAspectRatio(child)
+          ? transferBoundedContentBoxCrossSize(
+                child,
+                statedAcross.unwrap(),
+                isRow(axis) ? FlexDirection::Column : FlexDirection::Row,
+                direction,
+                YGUndefined,
+                ownerWidth)
+          : (isRow(axis) ? statedAcross.unwrap() * aspectRatio.unwrap()
+                         : statedAcross.unwrap() / aspectRatio.unwrap());
+      // A transfer that is not a size leaves the contribution as it is
       contribution.size = std::max(
           contribution.size,
-          usesContentBoxAspectRatio(node->getChild(index))
-              ? transferBoundedContentBoxCrossSize(
-                    node->getChild(index),
-                    statedAcross.unwrap(),
-                    isRow(axis) ? FlexDirection::Column : FlexDirection::Row,
-                    direction,
-                    YGUndefined,
-                    ownerWidth)
-              : (isRow(axis) ? statedAcross.unwrap() * aspectRatio.unwrap()
-                             : statedAcross.unwrap() / aspectRatio.unwrap()));
+          boundTransferredSize(
+              child,
+              axis,
+              direction,
+              transferred,
+              0.0f,
+              YGUndefined,
+              ownerWidth));
     }
   }
 

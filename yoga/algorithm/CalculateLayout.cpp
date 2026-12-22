@@ -985,6 +985,43 @@ static bool resolveCrossSizeBeforeAspectRatio(
   return true;
 }
 
+// Whether a definite cross size of `child` moves across its aspect ratio to a
+// main size that is not a size, which leaves the ratio nothing to override the
+// cross size with
+static bool aspectRatioTransferOverflows(
+    yoga::Node* const child,
+    const FlexDirection mainAxis,
+    const FlexDirection crossAxis,
+    const Direction direction,
+    const float ownerCrossSize,
+    const float ownerMainSize,
+    const float ownerWidth) {
+  const Dimension crossDimension = dimension(crossAxis);
+  if (!child->hasDefiniteLength(crossDimension, ownerCrossSize)) {
+    return false;
+  }
+  const float crossSize =
+      child
+          ->getResolvedDimension(
+              direction, crossDimension, ownerCrossSize, ownerWidth)
+          .unwrap();
+  // A percentage of a huge owner can overflow: that is no size to keep
+  if (yoga::isinf(crossSize)) {
+    return false;
+  }
+  const float transferred = transferAspectRatio(
+      child, crossSize, crossDimension, direction, ownerWidth);
+  return yoga::isinf(transferred) &&
+      yoga::isUndefined(boundTransferredSize(
+          child,
+          mainAxis,
+          direction,
+          transferred,
+          0.0f,
+          ownerMainSize,
+          ownerWidth));
+}
+
 // Resolves the `max-content` cross size of a flex item in the line loop, kept
 // out of line so that the loop's common path stays small.
 #if __has_cpp_attribute(gnu::noinline)
@@ -1190,6 +1227,61 @@ static float distributeFreeSpaceSecondPass(
     const FloatOptional aspectRatio = childStyle.aspectRatio();
     const bool respectCrossSize = aspectRatio.isDefined() &&
         !currentLineChild->hasErrata(Errata::FlexAspectRatioOverridesCrossSize);
+    // Sizes the cross axis by the ratio, or keeps a cross size that it
+    // respects. A transfer that is not a size leaves it to the rules below.
+    const auto sizeCrossByAspectRatio = [&]() {
+      if ((respectCrossSize ||
+           aspectRatioTransferOverflows(
+               currentLineChild,
+               mainAxis,
+               crossAxis,
+               direction,
+               ownerCrossDimForChildren,
+               ownerMainDimForChildren,
+               availableInnerWidth)) &&
+          resolveCrossSizeBeforeAspectRatio(
+              node,
+              currentLineChild,
+              crossAxis,
+              direction,
+              ownerCrossDimForChildren,
+              availableInnerCrossDim,
+              availableInnerWidth,
+              marginCross,
+              isNodeFlexWrap,
+              sizingModeCrossDim,
+              childCrossSize,
+              childCrossSizingMode)) {
+        return true;
+      }
+      float transferred = YGUndefined;
+      if (usesContentBoxAspectRatio(currentLineChild)) [[unlikely]] {
+        transferred = transferContentBoxAspectRatio(
+            childStyle,
+            childMainSize - marginMain,
+            dimension(mainAxis),
+            direction,
+            availableInnerWidth);
+      } else {
+        transferred = isMainAxisRow
+            ? (childMainSize - marginMain) / aspectRatio.unwrap()
+            : (childMainSize - marginMain) * aspectRatio.unwrap();
+      }
+      const float size = boundTransferredSize(
+          currentLineChild,
+          crossAxis,
+          direction,
+          transferred,
+          marginCross,
+          ownerCrossDimForChildren,
+          availableInnerWidth);
+      if (yoga::isUndefined(size) && yoga::isDefined(transferred)) {
+        return false;
+      }
+      childCrossSize = size;
+      childCrossSizingMode = SizingMode::StretchFit;
+      return true;
+    };
     if (!hasDefiniteCrossSize && childStyle.hasMaxContentSize() &&
         currentLineChild->getProcessedDimension(dimension(crossAxis))
             .isMaxContent()) [[unlikely]] {
@@ -1209,36 +1301,8 @@ static float distributeFreeSpaceSecondPass(
           childCrossSizingMode);
       flexLine.layout.hasMaxContentCrossSize = true;
       hasDefiniteCrossSize = true;
-    } else if (aspectRatio.isDefined()) {
-      if (!respectCrossSize ||
-          !resolveCrossSizeBeforeAspectRatio(
-              node,
-              currentLineChild,
-              crossAxis,
-              direction,
-              ownerCrossDimForChildren,
-              availableInnerCrossDim,
-              availableInnerWidth,
-              marginCross,
-              isNodeFlexWrap,
-              sizingModeCrossDim,
-              childCrossSize,
-              childCrossSizingMode)) {
-        if (usesContentBoxAspectRatio(currentLineChild)) [[unlikely]] {
-          childCrossSize = transferContentBoxAspectRatio(
-              childStyle,
-              childMainSize - marginMain,
-              dimension(mainAxis),
-              direction,
-              availableInnerWidth);
-        } else {
-          childCrossSize = isMainAxisRow
-              ? (childMainSize - marginMain) / aspectRatio.unwrap()
-              : (childMainSize - marginMain) * aspectRatio.unwrap();
-        }
-        childCrossSizingMode = SizingMode::StretchFit;
-        childCrossSize += marginCross;
-      }
+    } else if (aspectRatio.isDefined() && sizeCrossByAspectRatio()) {
+      // The ratio, or a cross size that it respects, sized the cross axis
     } else if (
         !std::isnan(availableInnerCrossDim) && !hasDefiniteCrossSize &&
         sizingModeCrossDim == SizingMode::StretchFit &&
@@ -2729,18 +2793,29 @@ std::optional<float> calculateLayoutImpl(
             } else if (aspectRatio.isDefined()) {
               const float margin = childStyle.computeMarginForAxis(
                   crossAxis, availableInnerWidth);
+              float transferred = YGUndefined;
               if (usesContentBoxAspectRatio(child)) [[unlikely]] {
-                childCrossSize = margin +
-                    transferContentBoxAspectRatio(
-                                     childStyle,
-                                     childMainSize,
-                                     dimension(mainAxis),
-                                     direction,
-                                     availableInnerWidth);
+                transferred = transferContentBoxAspectRatio(
+                    childStyle,
+                    childMainSize,
+                    dimension(mainAxis),
+                    direction,
+                    availableInnerWidth);
               } else {
-                childCrossSize = margin +
-                    (isMainAxisRow ? childMainSize / aspectRatio.unwrap()
-                                   : childMainSize * aspectRatio.unwrap());
+                transferred = isMainAxisRow
+                    ? childMainSize / aspectRatio.unwrap()
+                    : childMainSize * aspectRatio.unwrap();
+              }
+              const float size = boundTransferredSize(
+                  child,
+                  crossAxis,
+                  direction,
+                  transferred,
+                  margin,
+                  ownerCrossDimForChildren,
+                  availableInnerWidth);
+              if (yoga::isDefined(size)) {
+                childCrossSize = size;
               }
             }
 

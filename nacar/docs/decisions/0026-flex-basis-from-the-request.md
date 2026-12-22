@@ -1,6 +1,8 @@
 # 0026. A flex basis comes from the request, never from an earlier pass
 
 Status: Accepted, 2026-12-22 (auditor).
+[A draft](0039-web-defaults-flex-shorthand.md) proposes to change
+`flex: <number>` under web defaults.
 
 ## Context
 

@@ -62,6 +62,7 @@ export interface LayoutNode {
   styleAttr: string;
   experiments: string[];
   errata: string | null;
+  webDefaults: boolean;
   disabled: boolean;
   innerText: string;
   children: LayoutNode[];
@@ -74,5 +75,6 @@ export interface TestCase {
   styleAttr: string;
   experiments: string[];
   errata: string | null;
+  webDefaults: boolean;
   disabled: boolean;
 }

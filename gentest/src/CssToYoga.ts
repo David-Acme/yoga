@@ -173,6 +173,7 @@ export function applyStyles(
   nodeName: string,
   styles: ParsedStyles,
   isRoot: boolean,
+  webDefaults = false,
 ): void {
   // Root nodes get implicit absolute positioning from the template CSS.
   if (isRoot && !styles.has('position')) {
@@ -192,7 +193,7 @@ export function applyStyles(
         break;
 
       case 'flex-direction':
-        if (value !== 'column') {
+        if (value !== (webDefaults ? 'row' : 'column')) {
           emitter.setFlexDirection(nodeName, flexDirectionValue(value));
         }
         break;
@@ -281,7 +282,7 @@ export function applyStyles(
         break;
 
       case 'flex-shrink':
-        if (value !== '0') {
+        if (value !== (webDefaults ? '1' : '0')) {
           emitter.setFlexShrink(nodeName, value);
         }
         break;

@@ -31,6 +31,9 @@ upstream `b38f9324`.
   browsers do. The erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- Under web defaults, `flex` without a basis uses `0%`, as CSS does, so items
+  no longer start at the width of their content. The erratum
+  `FlexShorthandAutoBasisUnderWebDefaults` restores `auto`.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
   touching. A rounding pass can call the clone callback, and sets the
   new-layout flag on the nodes it changes. The erratum
@@ -47,6 +50,12 @@ upstream `b38f9324`.
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
   live tree could differ from a new one.
+- A stretched border-box item with an aspect ratio keeps its size when it has a
+  margin on the side that the ratio gives.
+- An aspect ratio that gives a size past the float range is bounded by the
+  maximum size or ignored, not turned into NaN, infinity or a size of 0. The
+  erratum `FlexAspectRatioTransferDropsSizes`, part of `Classic`, keeps both old
+  results.
 - A change to a configuration shows in the next layout, wherever its nodes are.
   Before, a tree could keep the old result after `YGConfigSetErrata`,
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
