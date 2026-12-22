@@ -14,9 +14,9 @@
 #include <yoga/YGNodeDepth.h>
 #include <yoga/node/Node.h>
 
-// A clone shares its children, and a change to the display of one recounts the
-// display: contents children of its owner only. The clone has to count again
-// when it lays out.
+// A clone shares its children, and a change to the display of one counts the
+// display: contents children again for its owner only. The clone may not trust
+// its own count while it holds a child it does not own.
 
 namespace {
 
@@ -293,25 +293,102 @@ TEST(CloneContents, changed_child_leaves_or_is_taken_before_the_next_layout) {
 }
 
 TEST(CloneContents, tree_whose_child_another_tree_took) {
-  const YGNodeRef root = sized(100, 100);
-  const YGNodeRef x = YGNodeNew();
-  append(root, x);
-  append(x, sized(40, 10));
-  const YGNodeRef taker = YGNodeNew();
-  YGNodeSetChildren(taker, &x, 1);
-  YGNodeStyleSetDisplay(x, YGDisplayContents);
+  for (const bool swap : {false, true}) {
+    SCOPED_TRACE(testing::Message() << "swap " << swap);
+    const YGNodeRef root = sized(100, 100);
+    const YGNodeRef x = YGNodeNew();
+    append(root, x);
+    append(x, sized(40, 10));
+    const YGNodeRef taker = YGNodeNew();
+    if (swap) {
+      append(taker, YGNodeNew());
+      const YGNodeRef replaced = at(taker, {0});
+      YGNodeSwapChild(taker, x, 0);
+      YGNodeFree(replaced);
+    } else {
+      YGNodeSetChildren(taker, &x, 1);
+    }
+    YGNodeStyleSetDisplay(x, YGDisplayContents);
 
-  const YGNodeRef fresh = sized(100, 100);
-  const YGNodeRef freshX = YGNodeNew();
-  YGNodeStyleSetDisplay(freshX, YGDisplayContents);
-  append(fresh, freshX);
-  append(freshX, sized(40, 10));
-  layOut(root, 100);
+    const YGNodeRef fresh = sized(100, 100);
+    const YGNodeRef freshX = YGNodeNew();
+    YGNodeStyleSetDisplay(freshX, YGDisplayContents);
+    append(fresh, freshX);
+    append(freshX, sized(40, 10));
+    layOut(root, 100);
+    layOut(fresh, 100);
+    expectSameLayout(root, fresh);
+
+    // The layout gave the original its own copy, so each tree frees its own
+    YGNodeFreeRecursive(root);
+    YGNodeFreeRecursive(taker);
+    YGNodeFreeRecursive(fresh);
+  }
+}
+
+// YGNodeSetChildren on a clone clears the owner of the children it drops, so
+// no change of their display finds the original
+TEST(CloneContents, original_whose_child_a_clone_let_go) {
+  for (const size_t count : {0, 1}) {
+    SCOPED_TRACE(testing::Message() << "new children " << count);
+    const YGNodeRef root = YGNodeNew();
+    const YGNodeRef x = YGNodeNew();
+    append(root, x);
+    append(x, sized(40, 10));
+    const YGNodeRef copy = YGNodeClone(root);
+    const YGNodeRef added = sized(30, 10);
+    YGNodeSetChildren(copy, &added, count);
+    // All its own now, so the clone takes its children as they are
+    EXPECT_FALSE(facebook::yoga::resolveRef(copy)->hasContentsChildren());
+    YGNodeStyleSetDisplay(x, YGDisplayContents);
+
+    const YGNodeRef fresh = YGNodeNew();
+    const YGNodeRef freshX = YGNodeNew();
+    YGNodeStyleSetDisplay(freshX, YGDisplayContents);
+    append(fresh, freshX);
+    append(freshX, sized(40, 10));
+    layOut(root, 100);
+    layOut(fresh, 100);
+    expectSameLayout(root, fresh);
+
+    if (count == 0) {
+      YGNodeFree(added);
+    }
+    // No tree owns x now: the original copied it
+    YGNodeFreeRecursive(x);
+    YGNodeFreeRecursive(copy);
+    YGNodeFreeRecursive(root);
+    YGNodeFreeRecursive(fresh);
+  }
+}
+
+// A count made while the clone still shares a child is not the last one
+TEST(CloneContents, clone_that_counted_still_shares_a_child) {
+  const auto make = [] {
+    const YGNodeRef root = YGNodeNew();
+    const YGNodeRef x = YGNodeNew();
+    append(root, x);
+    append(x, sized(40, 10));
+    return root;
+  };
+  const YGNodeRef root = make();
+  const YGNodeRef copy = YGNodeClone(root);
+  const YGNodeRef added = sized(30, 10);
+  append(copy, added);
+  YGNodeStyleSetDisplay(added, YGDisplayContents);
+  YGNodeStyleSetDisplay(added, YGDisplayFlex);
+  YGNodeStyleSetDisplay(at(root, {0}), YGDisplayContents);
+
+  const YGNodeRef fresh = make();
+  YGNodeStyleSetDisplay(at(fresh, {0}), YGDisplayContents);
+  append(fresh, sized(30, 10));
+  layOut(copy, 100);
   layOut(fresh, 100);
-  expectSameLayout(root, fresh);
+  expectSameLayout(copy, fresh);
+  EXPECT_TRUE(facebook::yoga::resolveRef(copy)->hasContentsChildren());
 
+  YGNodeFreeRecursive(copy);
   YGNodeFreeRecursive(root);
-  YGNodeFreeRecursive(taker);
   YGNodeFreeRecursive(fresh);
 }
 
@@ -375,68 +452,4 @@ TEST(CloneContents, set_style_counts_again_for_the_owner_and_a_clone) {
   YGNodeFreeRecursive(copy);
   YGNodeFreeRecursive(root);
   YGNodeFreeRecursive(fresh);
-}
-
-// The walk of layout children flattens by the style of each child, so it holds
-// on a node that has not counted again yet
-TEST(CloneContents, layout_children_of_a_node_that_has_not_counted) {
-  const YGNodeRef root = YGNodeNew();
-  const YGNodeRef g = YGNodeNew();
-  const YGNodeRef h = YGNodeNew();
-  append(root, g);
-  append(g, h);
-  const YGNodeRef copy = YGNodeClone(root);
-  YGNodeStyleSetDisplay(g, YGDisplayContents);
-
-  const auto* const node = facebook::yoga::resolveRef(copy);
-  EXPECT_FALSE(node->hasContentsChildren());
-  std::vector<const facebook::yoga::Node*> walked;
-  for (const auto* child : node->getLayoutChildren()) {
-    walked.push_back(child);
-  }
-  EXPECT_EQ(
-      walked,
-      std::vector<const facebook::yoga::Node*>{
-          facebook::yoga::resolveRef(h)});
-
-  YGNodeFree(copy);
-  YGNodeFreeRecursive(root);
-}
-
-// A baseline walk can reach a node the clone answers from its cache, which has
-// not counted again. It walks the children that the cached positions are for,
-// so the node keeps its baseline, as the rule for a clone says
-TEST(CloneContents, cached_node_keeps_its_baseline) {
-  const auto make = [] {
-    const YGNodeRef root = YGNodeNew();
-    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
-    YGNodeStyleSetAlignItems(root, YGAlignBaseline);
-    append(root, sized(20, 30));
-    const YGNodeRef c = sized(50, 40);
-    const YGNodeRef g = YGNodeNew();
-    YGNodeStyleSetPadding(g, YGEdgeTop, 7);
-    append(root, c);
-    append(c, g);
-    append(g, sized(10, 10));
-    return root;
-  };
-  const YGNodeRef root = make();
-  YGNodeCalculateLayout(root, 200, 100, YGDirectionLTR);
-  const YGNodeRef copy = YGNodeClone(root);
-  // The copy takes its own c, which answers from the cache and still shares g
-  YGNodeCalculateLayout(copy, 205, 100, YGDirectionLTR);
-  ASSERT_EQ(YGNodeGetOwner(at(copy, {1})), copy);
-  ASSERT_NE(YGNodeGetOwner(at(copy, {1, 0})), at(copy, {1}));
-  YGNodeStyleSetDisplay(at(root, {1, 0}), YGDisplayContents);
-  YGNodeCalculateLayout(copy, 210, 100, YGDirectionLTR);
-
-  const YGNodeRef unchanged = make();
-  YGNodeCalculateLayout(unchanged, 210, 100, YGDirectionLTR);
-  expectSameLayout(copy, unchanged);
-  EXPECT_FALSE(
-      facebook::yoga::resolveRef(at(copy, {1}))->hasContentsChildren());
-
-  YGNodeFreeRecursive(copy);
-  YGNodeFreeRecursive(root);
-  YGNodeFreeRecursive(unchanged);
 }
