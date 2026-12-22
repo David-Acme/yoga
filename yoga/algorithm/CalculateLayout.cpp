@@ -2913,6 +2913,17 @@ std::optional<float> calculateLayoutImpl(
   return std::nullopt;
 }
 
+// Whether a cached result was computed against this owner size.
+// CacheReusesNearbySizes also accepts one less than 0.0001 away.
+static bool isSameOwnerSize(
+    const yoga::Node* const node,
+    const float cachedOwnerSize,
+    const float ownerSize) {
+  return node->hasErrata(Errata::CacheReusesNearbySizes)
+      ? yoga::inexactEquals(cachedOwnerSize, ownerSize)
+      : isSameSize(cachedOwnerSize, ownerSize);
+}
+
 //
 // This is a wrapper around the calculateLayoutImpl function. It determines
 // whether the layout request is redundant and can be skipped.
@@ -2932,9 +2943,9 @@ static bool isCachedForOwnerSize(
     const float ownerHeight,
     const bool hasDefiniteHeight) {
   return (!node->style().resolvesAgainstOwnerWidth() ||
-          yoga::inexactEquals(cachedMeasurement.ownerWidth, ownerWidth)) &&
+          isSameOwnerSize(node, cachedMeasurement.ownerWidth, ownerWidth)) &&
       (!node->style().resolvesAgainstOwnerHeight() ||
-       yoga::inexactEquals(cachedMeasurement.ownerHeight, ownerHeight)) &&
+       isSameOwnerSize(node, cachedMeasurement.ownerHeight, ownerHeight)) &&
       (node->getChildCount() == 0 ||
        cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight);
 }
@@ -3004,7 +3015,7 @@ bool calculateLayoutInternal(
         node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth);
 
     // First, try to use the layout cache.
-    if (canUseCachedMeasurement(
+    if (node->getConfig()->getCachedMeasurementTest()(
             widthSizingMode,
             availableWidth,
             heightSizingMode,
@@ -3028,7 +3039,7 @@ bool calculateLayoutInternal(
     } else {
       // Try to use the measurement cache.
       for (size_t i = 0; i < layout->nextCachedMeasurementsIndex; i++) {
-        if (canUseCachedMeasurement(
+        if (node->getConfig()->getCachedMeasurementTest()(
                 widthSizingMode,
                 availableWidth,
                 heightSizingMode,

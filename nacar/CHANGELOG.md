@@ -62,6 +62,10 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- A node with a measure function no longer reuses a cached result for another
+  available size or owner size, so a live tree no longer keeps the size of a
+  text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
+  `Classic`, restores the old reuse.
 
 ### Performance
 
