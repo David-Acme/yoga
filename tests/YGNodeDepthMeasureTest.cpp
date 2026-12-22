@@ -341,6 +341,16 @@ TEST(YogaTest, depth_of_a_leaf_of_fixed_width_and_height) {
   EXPECT_EQ(model.offeredWidth, 30.0f);
   EXPECT_EQ(model.offeredHeight, 20.0f);
   EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 80.0f);
+
+  // Nor is a depth asked for that is known from a percentage or from stretch
+  YGNodeStyleSetDepthPercent(leaf, 50);
+  tree.layout(100);
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 50.0f);
+  YGNodeStyleSetDepthAuto(leaf);
+  YGNodeStyleSetDepthAlignSelf(leaf, YGDepthAlignStretch);
+  tree.layout(100);
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 100.0f);
+  EXPECT_EQ(model.calls, 1);
 }
 
 TEST(YogaTest, depth_limit_from_a_percentage_needs_a_known_depth) {
@@ -471,6 +481,16 @@ TEST(YogaTest, depth_limit_under_display_none_and_contents) {
   tree.layout(100);
   EXPECT_EQ(hidden.calls, 0);
   EXPECT_OFFER(inside, YGMeasureModeAtMost, 100.0f);
+
+  // A hidden leaf is offered nothing, so a new limit around it changes nothing,
+  // not even above the tree being laid out
+  const YGNodeRef below = Tree::add(tree.root);
+  const YGNodeRef unseen = Tree::add(below, hidden);
+  YGNodeStyleSetDisplay(unseen, YGDisplayNone);
+  tree.layout(100);
+  YGNodeCalculateLayout3D(below, 200, 100, 50, YGDirectionLTR);
+  EXPECT_FALSE(YGNodeIsDirty(tree.root));
+  EXPECT_EQ(hidden.calls, 0);
 }
 
 TEST(YogaTest, depth_limit_of_a_root_that_is_a_leaf) {

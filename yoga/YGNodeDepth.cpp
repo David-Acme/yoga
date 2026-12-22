@@ -9,10 +9,17 @@
 #include <yoga/algorithm/CalculateDepth.h>
 #include <yoga/node/Node.h>
 
+#include <atomic>
+
 using namespace facebook;
 using namespace facebook::yoga;
 
 namespace {
+
+// Whether a node of the process has had a 3D measure function. Until then no
+// tree has a leaf to offer a depth to, and a 3D layout skips that pass, so that
+// trees with depth and no 3D leaf do not pay for it.
+std::atomic<bool> hasMeasureFunc3D{false};
 
 // A depth edit leaves the 2D tree clean, since it cannot change the 2D layout:
 // every 3D layout reads the current depth styles. A value equal to the one the
@@ -90,6 +97,7 @@ void YGNodeSetMeasureFunc3D(YGNodeRef nodeRef, YGMeasureFunc3D measureFunc) {
   } else {
     node->setMeasureFunc(measureWidthAndHeight);
     node->ensureDepth().leaf.measure = measureFunc;
+    hasMeasureFunc3D.store(true, std::memory_order_relaxed);
   }
   node->markDirtyAndPropagate();
 }
@@ -220,7 +228,9 @@ void YGNodeCalculateLayout3D(
     float availableHeight,
     float availableDepth,
     YGDirection ownerDirection) {
-  offerDepth(resolveRef(node), availableDepth);
+  if (hasMeasureFunc3D.load(std::memory_order_relaxed)) {
+    offerDepth(resolveRef(node), availableDepth);
+  }
   YGNodeCalculateLayout(node, availableWidth, availableHeight, ownerDirection);
   calculateDepthLayout(resolveRef(node), availableDepth);
 }

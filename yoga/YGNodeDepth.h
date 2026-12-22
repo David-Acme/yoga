@@ -44,11 +44,12 @@ typedef struct YGSize3D {
  * Measures a 3D leaf: the width, height and depth offered, each with its mode,
  * as YGMeasureFunc has them for width and height. All three are content box
  * sizes. The 2D layout calls it for the width and height, and a 3D layout calls
- * it once more, with both exactly those of the content box, for the depth.
+ * it once more, with both exactly those of the content box as laid out, for the
+ * depth.
  *
- * The depth offered is undefined where nothing bounds it, at most where
- * something does, and exactly where the depth of the node does not come from
- * its content, in which case the depth returned is not used.
+ * The depth offered is exactly where the depth of the node is known before the
+ * 2D layout, at most where something bounds it, else undefined. A known depth
+ * is not asked for.
  */
 typedef YGSize3D (*YGMeasureFunc3D)(
     YGNodeConstRef node,
