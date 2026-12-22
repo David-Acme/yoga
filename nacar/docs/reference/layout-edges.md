@@ -46,4 +46,4 @@ probes, which is small next to the host callback that follows.
 `yoga/algorithm/LayoutEdges.h`, `calculateLayoutInternal` in
 `yoga/algorithm/CalculateLayout.cpp` and the min-content probe in
 `yoga/algorithm/MinContent.h`. The reasons are in the
-[decision](../decisions/draft-cached-layout-edges.md).
+[decision](../decisions/0020-edges-on-cached-layouts.md).

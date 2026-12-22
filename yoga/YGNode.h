@@ -121,6 +121,12 @@ YG_EXPORT void YGNodeInsertChild(YGNodeRef node, YGNodeRef child, size_t index);
 
 /**
  * Replaces the child node at a given index with a new one.
+ *
+ * A replaced child that only this node owns is taken out as by
+ * YGNodeRemoveChild. The node is marked dirty, unless the new child is a clone
+ * of the replaced one, neither has been changed since and no layout of any tree
+ * has run since. After changing the context or a function of a node below the
+ * new child, call YGNodeMarkDirty, as after changing it in place.
  */
 YG_EXPORT void YGNodeSwapChild(YGNodeRef node, YGNodeRef child, size_t index);
 

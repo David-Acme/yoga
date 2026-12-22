@@ -1,4 +1,4 @@
-# Lay out depth after the 2D layout, and leave the 2D tree alone
+# 0015. Lay out depth after the 2D layout, and leave the 2D tree alone
 
 Status: Accepted, 2026-12-21 (auditor).
 

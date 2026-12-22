@@ -513,6 +513,44 @@ TEST(YogaTest, edge_stamp_logical_edge_direction_flip_matches_fresh) {
   YGConfigFree(config);
 }
 
+// The row measures the container at the row's own width, and then answers its
+// layout from the cache, at the 60 that the sibling leaves it both times.
+TEST(YogaTest, edge_stamp_measure_pass_keeps_the_laid_out_margin) {
+  const auto config = newConfig();
+  std::deque<Leaf> leaves;
+  const auto build = [&](float rootWidth, float siblingWidth) {
+    const auto root = newRoot(config, rootWidth);
+    YGNodeStyleSetHeight(root, 50.0F);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const auto container = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexShrink(container, 1.0F);
+    const auto child = newLeaf(config, leaves, 80.0F, 20.0F);
+    YGNodeStyleSetMarginPercent(child, YGEdgeAll, 10.0F);
+    YGNodeInsertChild(container, child, 0);
+    YGNodeInsertChild(root, container, 0);
+    const auto sibling = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(sibling, siblingWidth);
+    YGNodeInsertChild(root, sibling, 1);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    return root;
+  };
+
+  const auto live = build(100.0F, 40.0F);
+  const auto child = YGNodeGetChild(YGNodeGetChild(live, 0), 0);
+  EXPECT_EQ(YGNodeLayoutGetMargin(child, YGEdgeLeft), 6.0F);
+  YGNodeStyleSetWidth(live, 120.0F);
+  YGNodeStyleSetWidth(YGNodeGetChild(live, 1), 60.0F);
+  YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  const auto fresh = build(120.0F, 60.0F);
+  EXPECT_EQ(YGNodeLayoutGetMargin(child, YGEdgeLeft), 6.0F);
+  expectSameLayout(child, YGNodeGetChild(YGNodeGetChild(fresh, 0), 0));
+
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+  YGConfigFree(config);
+}
+
 TEST(YogaTest, edge_stamp_baseline_callback_reads_padding_in_measure_pass) {
   const auto root = YGNodeNew();
   YGNodeStyleSetWidth(root, 200.0F);

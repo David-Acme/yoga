@@ -100,13 +100,13 @@ YG_EXPORT void YGNodeCalculateLayout3D(
 
 /**
  * The depth of the node, along z, not rounded to pixels. 0 before a 3D layout,
- * and after YGNodeRemoveChild or a layout under display: none, as the 2D
- * results are reset then.
+ * and after YGNodeRemoveChild or YGNodeSwapChild takes the node out, or a
+ * layout under display: none, as the 2D results are reset then.
  *
  * A node that sets no depth style, with none below it, keeps no depth or z of
  * its own: they are read from its parent's last 3D layout. So it has none, and
  * reads 0, from the moment its parent changes until it is laid out again, also
- * where the 2D results are kept, as after YGNodeSwapChild.
+ * where the 2D results are kept, as on the new child of YGNodeSwapChild.
  */
 YG_EXPORT float YGNodeLayoutGetDepth(YGNodeConstRef node);
 /**

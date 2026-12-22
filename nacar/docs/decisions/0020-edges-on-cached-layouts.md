@@ -1,6 +1,6 @@
-# Edges on cached layouts
+# 0020. Edges on cached layouts
 
-Status: Proposed
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 
@@ -34,8 +34,11 @@ the history of the tree.
 - A subtree that the layout cache reuses within its tolerance keeps the edges of
   the reused layout.
 - `position` takes no part: the parent's algorithm writes it.
-- The bench margin of 0.1% is not met. The figures are in the
-  [study](../spikes/2026-12-21-cached-edge-designs.md).
+- The bench margin of 0.1% is not met: a full layout of a flat tree takes about
+  3% more cycles, and the other cases measured stay within the noise. It is
+  accepted under [decision 0019](0019-a-fix-may-cost.md). The
+  [study](../spikes/2026-12-21-cached-edge-designs.md#ways-to-lower-the-cost)
+  traces the cost and lists the forms that did not lower it.
 
 ## Options considered
 
