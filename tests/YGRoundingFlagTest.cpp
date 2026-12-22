@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <random>
 #include <vector>
 
 namespace {
@@ -299,13 +300,13 @@ TEST(YogaTest, rounding_flags_the_way_to_an_item_of_a_measured_grid) {
          float height,
          YGMeasureMode heightMode) {
         return YGSize{
-            widthMode == YGMeasureModeUndefined ? 60
+            widthMode == YGMeasureModeUndefined ? 60.0F
                 : widthMode == YGMeasureModeExactly
                 ? width
                 : std::floor(std::min(width, 60.0F)),
             heightMode == YGMeasureModeExactly        ? height
-                : widthMode == YGMeasureModeUndefined ? 7
-                                                      : 56};
+                : widthMode == YGMeasureModeUndefined ? 7.0F
+                                                      : 56.0F};
       });
   YGNodeInsertChild(grid, item, 0);
   View view;
@@ -315,6 +316,198 @@ TEST(YogaTest, rounding_flags_the_way_to_an_item_of_a_measured_grid) {
   read(root, view);
   EXPECT_EQ(stale(root, view), 0);
   YGNodeFreeRecursive(root);
+}
+
+// A random tree that goes through random changes. Every draw is a statement of
+// its own, so that every compiler draws the same tree.
+class RandomTree {
+ public:
+  explicit RandomTree(uint32_t seed) : random_(seed) {
+    constexpr std::array<float, 4> scales{1, 2, 1.5F, 3};
+    YGConfigSetPointScaleFactor(config_, scales[pick(4)]);
+    const size_t count = 4 + pick(9);
+    for (size_t i = 0; i < count; i++) {
+      addNode(i);
+    }
+    width_ = 80 + part(200);
+    height_ = pick(2) != 0 ? YGUndefined : 60 + part(200);
+  }
+  RandomTree(const RandomTree&) = delete;
+  RandomTree& operator=(const RandomTree&) = delete;
+  ~RandomTree() {
+    YGNodeFreeRecursive(nodes_.front());
+    YGConfigFree(config_);
+  }
+
+  YGNodeRef root() const {
+    return nodes_.front();
+  }
+
+  void layout() {
+    YGNodeCalculateLayout(root(), width_, height_, YGDirectionLTR);
+  }
+
+  void change() {
+    const uint32_t kind = pick(4);
+    if (kind == 0) {
+      constexpr std::array<float, 4> steps{0.3F, -0.3F, 0.5F, -7};
+      width_ += steps[pick(4)];
+    } else if (kind == 1) {
+      YGNodeStyleSetPadding(root(), YGEdgeLeft, part(3));
+    } else {
+      const size_t at = pick(static_cast<uint32_t>(nodes_.size()));
+      YGNodeRef node = nodes_[at];
+      if (!YGNodeHasMeasureFunc(node)) {
+        restyle(node, at == 0);
+      } else if (kind == 2) {
+        YGNodeStyleSetMargin(node, YGEdgeLeft, part(4));
+      } else {
+        texts_[at] = 1 + pick(14);
+        YGNodeMarkDirty(node);
+      }
+    }
+  }
+
+ private:
+  uint32_t pick(uint32_t count) {
+    return static_cast<uint32_t>(random_()) % count;
+  }
+
+  // A length of up to `count` points that is rarely a whole number of pixels
+  float part(uint32_t count) {
+    return static_cast<float>(pick(count * 10)) / 10 * 1.037F;
+  }
+
+  static YGSize measure(
+      YGNodeConstRef node,
+      float width,
+      YGMeasureMode widthMode,
+      float height,
+      YGMeasureMode heightMode) {
+    const float full = static_cast<float>(*static_cast<const uint32_t*>(
+                           YGNodeGetContext(node))) *
+        7.3F;
+    const float got =
+        widthMode == YGMeasureModeUndefined ? full : std::min(full, width);
+    const float lines = std::ceil(full / std::max(got, 7.3F));
+    return {
+        widthMode == YGMeasureModeExactly ? width : got,
+        heightMode == YGMeasureModeExactly ? height : lines * 9.7F};
+  }
+
+  void addNode(size_t at) {
+    YGNodeRef node = YGNodeNewWithConfig(config_);
+    YGNodeRef owner = nullptr;
+    while (at > 0 && (owner == nullptr || YGNodeHasMeasureFunc(owner))) {
+      owner = nodes_[pick(static_cast<uint32_t>(at))];
+    }
+    const bool text = at > 0 && pick(3) == 0;
+    if (text) {
+      texts_[at] = 1 + pick(14);
+      YGNodeSetContext(node, &texts_[at]);
+      YGNodeSetMeasureFunc(node, measure);
+      if (pick(2) != 0) {
+        YGNodeSetNodeType(node, YGNodeTypeText);
+      }
+    }
+    for (uint32_t i = pick(4) + 1; i > 0; i--) {
+      restyle(node, at == 0);
+    }
+    if (text) {
+      YGNodeStyleSetDisplay(node, YGDisplayFlex);
+    }
+    if (owner != nullptr) {
+      YGNodeInsertChild(owner, node, YGNodeGetChildCount(owner));
+    }
+    nodes_.push_back(node);
+  }
+
+  // The root gets only what keeps it a box: no size, display or position
+  void restyle(YGNodeRef node, bool root) {
+    const uint32_t property = pick(root ? 4 : 12);
+    const auto edge = static_cast<YGEdge>(pick(4));
+    switch (property) {
+      case 0:
+        YGNodeStyleSetPadding(node, edge, part(4));
+        break;
+      case 1:
+        YGNodeStyleSetFlexDirection(
+            node, static_cast<YGFlexDirection>(pick(4)));
+        break;
+      case 2:
+        YGNodeStyleSetAlignItems(node, static_cast<YGAlign>(1 + pick(5)));
+        break;
+      case 3:
+        YGNodeStyleSetJustifyContent(node, static_cast<YGJustify>(pick(6)));
+        break;
+      case 4:
+        YGNodeStyleSetWidth(node, part(80));
+        break;
+      case 5:
+        YGNodeStyleSetHeight(node, part(60));
+        break;
+      case 6:
+        YGNodeStyleSetWidthPercent(node, part(90));
+        break;
+      case 7:
+        YGNodeStyleSetMargin(node, edge, part(5));
+        break;
+      case 8:
+        YGNodeStyleSetFlexGrow(node, static_cast<float>(pick(2)));
+        break;
+      case 9:
+        YGNodeStyleSetFlexShrink(node, static_cast<float>(pick(2)));
+        break;
+      case 10: {
+        constexpr std::array<YGDisplay, 4> displays{
+            YGDisplayFlex, YGDisplayNone, YGDisplayContents, YGDisplayGrid};
+        YGNodeStyleSetDisplay(node, displays[pick(4)]);
+        break;
+      }
+      default:
+        YGNodeStyleSetPositionType(node, static_cast<YGPositionType>(pick(3)));
+        YGNodeStyleSetPosition(node, YGEdgeLeft, part(9));
+        break;
+    }
+  }
+
+  std::mt19937 random_;
+  YGConfigRef config_ = YGConfigNew();
+  std::vector<YGNodeRef> nodes_;
+  std::array<uint32_t, 12> texts_{};
+  float width_ = 0;
+  float height_ = 0;
+};
+
+// The first layout after which the copy that an embedder keeps by following the
+// flags is not the tree, or -1
+int firstStaleLayout(uint32_t seed) {
+  RandomTree tree{seed};
+  View view;
+  for (int i = 0; i < 14; i++) {
+    if (i > 0) {
+      tree.change();
+    }
+    // Twice: the second time the root answers from its cache
+    for (int again = 0; again < 2; again++) {
+      tree.layout();
+      read(tree.root(), view);
+      if (stale(tree.root(), view) != 0) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+TEST(YogaTest, rounding_flags_lead_to_every_change_of_random_trees) {
+  for (uint32_t seed = 0; seed < 300; seed++) {
+    ASSERT_EQ(firstStaleLayout(seed), -1) << "seed " << seed;
+  }
+  // Rarer ways to leave a box behind, which those seeds do not reach
+  for (const uint32_t seed : {958U, 2400U}) {
+    ASSERT_EQ(firstStaleLayout(seed), -1) << "seed " << seed;
+  }
 }
 
 } // namespace

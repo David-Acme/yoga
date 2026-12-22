@@ -80,7 +80,8 @@ same code without writing and without skipping.
 ## Confirmation
 
 `tests/YGRoundingSkipTest.cpp` counts the nodes a pass computes and checks each
-case against a full pass. The history oracle does that check after every layout,
+case against a full pass. `tests/YGRoundingFlagTest.cpp` reads trees only where
+the flags lead, among them random ones. The history oracle does that check after every layout,
 for flex, grid and the extended pass with clones, also at point scale factors 1,
 1.5, 2, 3 and 100 (`HistoryOracle.SkippedRoundingMatchesFullPass`). The bench
 scenarios `list … grow-whole`, `list … grow-fraction` and `… clone-leaf` hold the

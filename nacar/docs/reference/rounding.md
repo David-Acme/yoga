@@ -15,13 +15,13 @@ never reads these rounded values. A fraction within 0.0001 of a whole pixel
 counts as whole. A half rounds up, and so does a fraction within 0.0001 of a
 half.
 
-| Node                                              | Public position                                                               | Public size                                                                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Point scale above 0                               | Its rounded absolute leading edge, relative to its parent's public edge       | Distance between its rounded absolute edges                                                                       |
-| `Text` node, point scale above 0                  | Its unrounded relative position, rounded down                                 | The unrounded size if it is a whole number of pixels or the float nearest to one, else the far edge rounded up minus the near edge rounded down |
-| Point scale 0                                     | Unrounded                                                                     | Unrounded                                                                                                         |
-| `display: none`, and every node below it          | 0                                                                             | 0                                                                                                                 |
-| `display: contents` (not the root)                | 0. Its children are placed from its parent's public edge                      | 0                                                                                                                 |
+| Node                                     | Public position                                                         | Public size                                                                                                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Point scale above 0                      | Its rounded absolute leading edge, relative to its parent's public edge | Distance between its rounded absolute edges                                                                                                     |
+| `Text` node, point scale above 0         | Its unrounded relative position, rounded down                           | The unrounded size if it is a whole number of pixels or the float nearest to one, else the far edge rounded up minus the near edge rounded down |
+| Point scale 0                            | Unrounded                                                               | Unrounded                                                                                                                                       |
+| `display: none`, and every node below it | 0                                                                       | 0                                                                                                                                               |
+| `display: contents` (not the root)       | 0. Its children are placed from its parent's public edge                | 0                                                                                                                                               |
 
 - Two boxes of the same scale that share an unrounded edge share the public edge.
 - Adding the public positions from the root down to a node gives its public
@@ -48,27 +48,34 @@ path to what changed and the siblings along it, not the whole tree.
   visiting them. By a fraction of a pixel, they are visited.
 - A root answered from its cache that did not move is rounded alone.
 - The result is bit for bit that of a pass over the whole tree.
-- What the pass changes it flags
-  ([the new-layout flag](layout-algorithm.md#the-new-layout-flag)).
 
 Some subtrees are always visited: a `Text` node with children, and every node
 above a descendant that has another point scale factor.
 
 A change that alters rounding without a layout makes the next pass visit again:
 
-| Change                                                               | What is visited again      |
-| -------------------------------------------------------------------- | -------------------------- |
-| Point scale factor of a config                                       | Every tree, once           |
-| `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out  | Every tree, once           |
-| A child that another tree may hold is removed or replaced            | Every tree, once           |
-| A layout started on a node that has an owner                         | Its owners                 |
-| A pass with the erratum `PixelGridRoundingFeedsLayout`               | Every tree, once           |
+| Change                                                              | What is visited again |
+| ------------------------------------------------------------------- | --------------------- |
+| Point scale factor of a config                                      | Every tree, once      |
+| `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out | Every tree, once      |
+| A child that another tree may hold is removed or replaced           | Every tree, once      |
+| A layout started on a node that has an owner                        | Its owners            |
+| A pass with the erratum `PixelGridRoundingFeedsLayout`              | Every tree, once      |
 
 Adding and removing children also marks the tree dirty, so it is laid out
 again, and so does `YGNodeSwapChild` unless the new child is a
 [clean clone](measurement-cache.md#a-child-replaced-by-ygnodeswapchild) of the
 replaced one, which holds the same values. `layoutData->roundedNodes` of the
 `LayoutPassEnd` event counts the nodes a pass computed.
+
+## What an embedder can rely on
+
+After a layout of a root, read the public position and size of a node only where
+[`hasNewLayout`](layout-algorithm.md#the-new-layout-flag) is set, starting at the
+root, and clear the flag. The copy made that way is the whole tree's, also where
+a node moved or grew by rounding alone and nothing laid it out. A test checks
+this on random trees (`tests/YGRoundingFlagTest.cpp`). It does not hold with the
+erratum [`PixelGridRoundingFeedsLayout`](errata.md).
 
 ## How a skip stays exact
 
