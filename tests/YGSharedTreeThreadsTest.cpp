@@ -32,6 +32,24 @@ YGSize measure(
   return {widthMode == YGMeasureModeUndefined ? 33.0f : width, 7.0f};
 }
 
+// A box 30 wide, 20 high and 80 deep that shrinks to the depth offered
+YGSize3D solid(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  const float scale = depthMode == YGMeasureModeUndefined || depth >= 80.0f
+      ? 1.0f
+      : depth / 80.0f;
+  return {
+      widthMode == YGMeasureModeExactly ? width : 30.0f * scale,
+      heightMode == YGMeasureModeExactly ? height : 20.0f * scale,
+      80.0f * scale};
+}
+
 float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
   return height / 2.0f;
 }
@@ -123,12 +141,20 @@ class Source {
     YGNodeStyleSetPaddingPercent(half, YGEdgeLeft, 5);
     YGNodeStyleSetWidthPercent(add(add(half), YGUndefined, 3), 30);
 
+    // Leaves with a 3D measure function, one that the 2D layout measures and
+    // one of a fixed size
+    const YGNodeRef models = add(root);
+    const YGNodeRef model = add(models);
+    const YGNodeRef fixedModel = add(models, 41, 8);
+
     if (depth) {
       YGNodeStyleSetDepth(root, 50);
       YGNodeStyleSetDepth(lines, 20);
       YGNodeStyleSetDepth(absolute, 6);
       YGNodeStyleSetDepth(YGNodeGetChild(grid, 0), 9);
       YGNodeStyleSetDepthPercent(leaf, 50);
+      YGNodeSetMeasureFunc3D(model, solid);
+      YGNodeSetMeasureFunc3D(fixedModel, solid);
     }
     layout(root, 300);
 
@@ -170,9 +196,9 @@ class Source {
   Source(const Source&) = delete;
   Source& operator=(const Source&) = delete;
 
-  void layout(YGNodeRef node, float width) const {
+  void layout(YGNodeRef node, float width, float depth = 50) const {
     if (depth_) {
-      YGNodeCalculateLayout3D(node, width, 200, 50, YGDirectionLTR);
+      YGNodeCalculateLayout3D(node, width, 200, depth, YGDirectionLTR);
     } else {
       YGNodeCalculateLayout(node, width, 200, YGDirectionLTR);
     }
@@ -349,7 +375,11 @@ void expectSourceKept(
 TEST(YGSharedTreeThreadsTest, layouts_of_clones) {
   expectSourceKept(
       [](const Source& source, YGNodeRef clone, Turn turn, auto& /*made*/) {
-        source.layout(clone, 280.0f + static_cast<float>(turn.number % 3));
+        // Another depth around the clone offers its 3D leaves another limit
+        source.layout(
+            clone,
+            280.0f + static_cast<float>(turn.number % 3),
+            40.0f + 20.0f * static_cast<float>(turn.number % 2));
         // Copied, down to the children of its children
         const YGNodeRef lines = YGNodeGetChild(clone, 0);
         EXPECT_EQ(YGNodeGetOwner(lines), clone);
