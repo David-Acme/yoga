@@ -53,13 +53,15 @@ float paddingSum(const DepthLayout& layout) {
   return finite(layout.paddingBack + layout.paddingFront);
 }
 
-void resolvePadding(const DepthStyle& style, float base, DepthLayout& layout) {
+inline void
+resolvePadding(const DepthStyle& style, float base, DepthLayout& layout) {
   layout.paddingBack = resolvedPadding(style.padding[YGDepthEdgeBack], base);
   layout.paddingFront = resolvedPadding(style.padding[YGDepthEdgeFront], base);
 }
 
 // The minimum wins over the maximum, as in CSS, and the padding over both
-float bound(const DepthStyle& style, float depth, float base, float padding) {
+inline float
+bound(const DepthStyle& style, float depth, float base, float padding) {
   const float maximum = resolvedSize(style.maxDepth, base);
   if (depth > maximum) {
     depth = maximum;
