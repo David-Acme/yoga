@@ -54,6 +54,22 @@ std::string formatLayoutArgument(float value) {
   return std::isnan(value) ? std::string{"YGUndefined"} : formatFloat(value);
 }
 
+/** The layout experiments of a config, one bit of `features` each. */
+constexpr std::array<std::pair<YGExperimentalFeature, const char*>, 2> FEATURES{
+    {
+        {YGExperimentalFeatureWebFlexBasis,
+         "YGExperimentalFeatureWebFlexBasis"},
+        {YGExperimentalFeatureFixFlexBasisFitContent,
+         "YGExperimentalFeatureFixFlexBasisFitContent"},
+    }};
+
+void setFeatures(YGConfigRef config, std::uint32_t features) {
+  for (std::size_t bit = 0; bit < FEATURES.size(); ++bit) {
+    YGConfigSetExperimentalFeatureEnabled(
+        config, FEATURES[bit].first, (features >> bit & 1U) != 0);
+  }
+}
+
 /** Live handles of one tree and its measure-context storage. The original
  * and a clone session each have one. */
 struct TreeState {
@@ -75,6 +91,7 @@ class FreshTree {
       YGConfigSetPointScaleFactor(
           ref, unrounded ? 0.0F : (scale > 0 ? scale : config.scale));
       YGConfigSetErrata(ref, static_cast<YGErrata>(config.errata));
+      setFeatures(ref, config.features);
       configs_.push_back(ref);
     }
     for (const auto index : model.alive()) {
@@ -275,6 +292,7 @@ class Run {
         YGConfigSetPointScaleFactor(configs_[edit.config], scaleOf(edit));
         YGConfigSetErrata(
             configs_[edit.config], static_cast<YGErrata>(edit.errata));
+        setFeatures(configs_[edit.config], edit.features);
         return;
       case EditKind::ConfigScale:
         YGConfigSetPointScaleFactor(configs_[edit.config], scaleOf(edit));
@@ -282,6 +300,7 @@ class Run {
       case EditKind::ConfigErrata:
         YGConfigSetErrata(
             configs_[edit.config], static_cast<YGErrata>(edit.errata));
+        setFeatures(configs_[edit.config], edit.features);
         return;
       case EditKind::NewNode: {
         auto* ref = YGNodeNewWithConfig(configs_[edit.config]);
@@ -675,6 +694,7 @@ class Printer {
              << ", " << formatFloat(edit.scale) << ");\n"
              << "  YGConfigSetErrata(" << configName(edit.config)
              << ", static_cast<YGErrata>(" << edit.errata << "));\n";
+        printFeatures(configName(edit.config), edit.features);
         return;
       case EditKind::ConfigScale:
         out_ << "  YGConfigSetPointScaleFactor(" << configName(edit.config)
@@ -683,6 +703,7 @@ class Printer {
       case EditKind::ConfigErrata:
         out_ << "  YGConfigSetErrata(" << configName(edit.config)
              << ", static_cast<YGErrata>(" << edit.errata << "));\n";
+        printFeatures(configName(edit.config), edit.features);
         return;
       case EditKind::NewNode:
         printNewNode(edit);
@@ -750,6 +771,14 @@ class Printer {
       case EditKind::CloneEnd:
         printCloneEnd();
         return;
+    }
+  }
+
+  void printFeatures(const std::string& config, std::uint32_t features) {
+    for (std::size_t bit = 0; bit < FEATURES.size(); ++bit) {
+      out_ << "  YGConfigSetExperimentalFeatureEnabled(" << config << ", "
+           << FEATURES[bit].second << ", "
+           << ((features >> bit & 1U) != 0 ? "true" : "false") << ");\n";
     }
   }
 
@@ -862,6 +891,7 @@ class Printer {
            << formatFloat(unrounded ? 0.0F : value.scale) << ");\n"
            << "  YGConfigSetErrata(" << name << ", static_cast<YGErrata>("
            << value.errata << "));\n";
+      printFeatures(name, value.features);
     }
     const auto alive = model.alive();
     for (const auto node : alive) {
