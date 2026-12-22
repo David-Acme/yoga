@@ -4,7 +4,8 @@
 >
 > **Still valid:** all of it.
 >
-> **Overtaken:** nothing yet.
+> **Overtaken:** the two walks under "Not decided here" are fixed
+> ([changes from upstream](../changes-from-upstream.md#a-grid-container-reads-no-flex-direction)).
 >
 > The reduced trees of the two walks below are not in the repository.
 
