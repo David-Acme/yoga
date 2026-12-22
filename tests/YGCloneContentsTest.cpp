@@ -124,7 +124,7 @@ displayChange(YGNodeRef node, YGDisplay display, Setter setter) {
 TEST(CloneContents, clone_lays_out_as_a_fresh_tree) {
   for (const Shape shape :
        {Shape::Flex, Shape::Grid, Shape::Depth, Shape::NestedContents}) {
-    for (const auto [before, after] :
+    for (const auto& [before, after] :
          {std::pair{YGDisplayFlex, YGDisplayContents},
           std::pair{YGDisplayContents, YGDisplayFlex}}) {
       for (const bool laidOutFirst : {false, true}) {
