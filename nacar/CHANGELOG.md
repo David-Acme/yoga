@@ -25,8 +25,8 @@ upstream `b38f9324`.
 
 - A [flex basis](docs/reference/percentage-flex-basis.md) comes from the size the
   container is laid out for. In a column sized to fit its content, a percentage
-  basis and `flex: <number>` take the content into account, as browsers do. The
-  erratum `FlexBasisKeptBetweenPasses` restores the old rules.
+  basis and `flex: <number>` take the item's content, not its `height`, as
+  browsers do. The erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
 - An out-of-range child or grid track index is a fatal error

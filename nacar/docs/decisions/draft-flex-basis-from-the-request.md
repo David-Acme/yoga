@@ -12,11 +12,14 @@ from a fresh one
 [react/yoga#2020](https://github.com/react/yoga/pull/2020)). The oracle found
 this far more often than any other history dependence.
 
-It also hid two differences from CSS. A column sized to fit its content resolved
+It also hid differences from CSS. A column sized to fit its content resolved
 a percentage basis against a height that CSS treats as indefinite
 ([css-flexbox-1 §9.8](https://www.w3.org/TR/css-flexbox-1/#definite-sizes)), and
 `flex: <number>` stood for a basis of `0px` where CSS has `0%`
-([§7.1.1](https://www.w3.org/TR/css-flexbox-1/#flex-common)).
+([§7.1.1](https://www.w3.org/TR/css-flexbox-1/#flex-common)). Where a percentage
+basis did not resolve in a column, the item's `height` was the basis, which is
+what `auto` means and CSS gives to `content`
+([§7.2.3](https://www.w3.org/TR/css-flexbox-1/#flex-basis-property)).
 
 ## Options considered
 
@@ -47,6 +50,12 @@ Figures are oracle mismatch steps over 10000 seeds of 30 steps, flex and grid.
   with no main size stored the item's contribution, and a later definite pass
   used it as the flex base size. An item with a basis of 118 grew to 194.5 in a
   row of 101.5. Do not reopen.
+- **Keep `auto` for an unresolved percentage basis of a column,** so that the
+  item's `height` is its basis. Measured on 8000 random flex trees against
+  Chrome 159, without errata and with the default ones: 6536 and 6336 match,
+  against 7257 and 7037 with `content`. With `0%` standing for
+  `flex: <number>`, this rule alone made several hundred trees that `integrate`
+  had right wrong. Do not reopen.
 - **Delete the clearing of percentage bases** that the `max-content` code does.
   Lost: under the erratum, which keeps stored values, an item is then 100 wide
   instead of 60. It runs under that erratum only.
@@ -75,6 +84,10 @@ A flex basis is computed from the request that its container is laid out for.
 - **An exact main size:** a length is the style value. A percentage is the style
   value if the main size is definite, else the content. `flex: <number>` stands
   for `0%`, except with web defaults or `WebFlexBasis`.
+
+In a column, a percentage basis that does not resolve stands for the item's
+content, and its `height` then does not make its main size definite either. A row
+still takes the item's `width`, which is what browsers count in the row's size.
 
 The definiteness follows §9.8 whatever `PercentHeightAgainstIndefiniteOwner`
 says: a column item's height is definite only where its owner's is. A cached
