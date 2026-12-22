@@ -169,6 +169,7 @@ class YG_EXPORT Style {
     pool_.store(margin_[yoga::to_underlying(edge)], value);
     hasMargin_ = std::any_of(
         margin_.begin(), margin_.end(), [](auto h) { return h.isDefined(); });
+    updateOwnerDependentEdges();
   }
 
   Style::Length position(Edge edge) const {
@@ -188,6 +189,7 @@ class YG_EXPORT Style {
     pool_.store(padding_[yoga::to_underlying(edge)], value);
     hasPadding_ = std::any_of(
         padding_.begin(), padding_.end(), [](auto h) { return h.isDefined(); });
+    updateOwnerDependentEdges();
   }
 
   Style::Length border(Edge edge) const {
@@ -460,6 +462,12 @@ class YG_EXPORT Style {
 
   bool hasPercentPadding() const {
     return hasPadding_ && anyIsPercent(padding_);
+  }
+
+  // Whether a margin or padding resolves against the owner's width, so that it
+  // can differ between two calls that do not change the style.
+  bool hasOwnerDependentEdges() const {
+    return hasOwnerDependentEdges_;
   }
 
   bool hasPercentHorizontalPosition() const {
@@ -925,6 +933,10 @@ class YG_EXPORT Style {
         });
   }
 
+  void updateOwnerDependentEdges() {
+    hasOwnerDependentEdges_ = anyIsPercent(margin_) || anyIsPercent(padding_);
+  }
+
   static inline bool numbersEqual(
       const StyleValueHandle& lhsHandle,
       const StyleValuePool& lhsPool,
@@ -1174,6 +1186,7 @@ class YG_EXPORT Style {
   BoxSizing boxSizing_ : bitCount<BoxSizing>() = BoxSizing::BorderBox;
   // Placed after the other bitfields so that they keep their bit offsets
   bool hasMaxContentSize_ : 1 = false;
+  bool hasOwnerDependentEdges_ : 1 = false;
 
   StyleValueHandle flex_{};
   StyleValueHandle flexGrow_{};

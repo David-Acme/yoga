@@ -18,6 +18,9 @@ owner width and height, whether the height was definite, and the computed size.
 When the ring is full, the next stored result of either kind resets its count
 to 0. All eight entries are then dropped.
 
+A reused layout also sets the node's margins, borders and paddings, as
+[layout edges](layout-edges.md) says.
+
 ## When the whole cache is dropped
 
 A node's cache is stale when one of these is true (`isCacheStale`):

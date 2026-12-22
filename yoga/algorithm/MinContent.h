@@ -14,6 +14,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/FlexBasis.h>
+#include <yoga/algorithm/LayoutEdges.h>
 
 namespace facebook::yoga {
 
@@ -177,16 +178,24 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     // measurers naturally answer with longest-word width. A min-content
     // height is the height the content takes at the box's width (css-sizing-3
     // §2.1), so the leaf is measured at its width with no limit on its height.
-    const float width = wantRow
-        ? 0.0f
-        : contentWidthUnderOwner(
-              node, node->resolveDirection(ownerDirection), ownerWidth);
+    const Direction direction = node->resolveDirection(ownerDirection);
+    const float width =
+        wantRow ? 0.0f : contentWidthUnderOwner(node, direction, ownerWidth);
     const MeasureMode widthMode =
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
+    // This probe is not a visit. Its callback still gets the direction and the
+    // edges of this call, and the previous ones are put back: the walk also
+    // reaches nodes that no visit writes again, such as display: contents ones.
+    const Direction laidOutDirection = layout.direction();
+    const LayoutResults::Edges laidOutEdges = layout.edges();
+    node->setLayoutDirection(direction);
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
+    node->setLayoutDirection(laidOutDirection);
+    layout.setEdges(laidOutEdges);
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;
     layout.setMinContentResolvesAgainstOwnerWidth(
