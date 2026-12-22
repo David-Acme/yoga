@@ -1,6 +1,7 @@
 # 0003. Errata policy
 
 Status: Accepted, 2026-12-21 (auditor).
+[0016](0016-classic-exceptions.md) names what `Classic` does not undo.
 
 ## Context
 

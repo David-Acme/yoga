@@ -25,11 +25,11 @@ upstream `b38f9324`.
 
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
-- The library's build turns floating-point contraction off itself, so an app
-  gets the same layout bits on arm64 and x86-64 without passing a flag.
 - An out-of-range child or grid track index is a fatal error
   ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
   [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
+- The library's build turns floating-point contraction off itself, so an app
+  gets the same layout bits on arm64 and x86-64 without passing a flag.
 
 ### Fixed
 

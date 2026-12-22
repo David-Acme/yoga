@@ -232,6 +232,45 @@ TEST(YogaTest, rounding_feature_with_custom_measure_keeps_height_when_cached) {
   YGConfigFree(config);
 }
 
+// The same along the width: the sibling sits before the container in a row
+TEST(YogaTest, rounding_feature_with_custom_measure_keeps_width_when_cached) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 100.0f);
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetHeight(root, 200);
+
+  YGNodeRef sibling = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(sibling, 10);
+  YGNodeStyleSetWidth(sibling, 527.37f);
+  YGNodeInsertChild(root, sibling, 0);
+
+  YGNodeRef container = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(container, YGFlexDirectionRow);
+  YGNodeInsertChild(root, container, 1);
+
+  YGNodeRef text = YGNodeNewWithConfig(config);
+  YGNodeSetMeasureFunc(
+      text, [](YGNodeConstRef, float, YGMeasureMode, float, YGMeasureMode) {
+        return YGSize{128.03f, 50};
+      });
+  YGNodeInsertChild(container, text, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  const float width = YGNodeLayoutGetWidth(text);
+
+  for (const float height : {11.0f, 12.0f, 13.0f, 14.0f, 15.0f}) {
+    YGNodeStyleSetHeight(sibling, height);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    ASSERT_FLOAT_EQ(width, YGNodeLayoutGetWidth(text)) << "height " << height;
+  }
+
+  YGNodeFreeRecursive(root);
+
+  YGConfigFree(config);
+}
+
 static int _measureLabelCount = 0;
 
 static YGSize _measureLabel(

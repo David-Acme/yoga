@@ -458,3 +458,106 @@ TEST(MaxContent, a_flex_basis_set_after_the_width_takes_effect) {
 
   YGNodeFreeRecursive(root);
 }
+
+// Clearing a percentage flex basis writes into a child, so it must first own
+// that child. A measurement answered from the cache has not cloned it.
+
+static bool hasFlexBasisResult(YGNodeRef node) {
+  return facebook::yoga::resolveRef(node)
+      ->getLayout()
+      .computedFlexBasis.isDefined();
+}
+
+// A child with a percentage basis and some content
+static YGNodeRef percentBasisItem(YGNodeRef owner, size_t index) {
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(owner, item, index);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetWidth(content, 40);
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeInsertChild(item, content, 0);
+  return item;
+}
+
+static YGNodeRef columnWithStartAlignedChildren() {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 500);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetWidthMaxContent(box);
+  YGNodeInsertChild(root, box, 0);
+  return root;
+}
+
+TEST(MaxContent, clearing_bases_leaves_a_shared_child_untouched) {
+  YGNodeRef root = columnWithStartAlignedChildren();
+  YGNodeRef box = YGNodeGetChild(root, 0);
+  YGNodeRef shared = percentBasisItem(box, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  ASSERT_TRUE(hasFlexBasisResult(shared));
+
+  // The clone's root is laid out again while its box is measured from cache
+  YGNodeRef clone = YGNodeClone(root);
+  YGNodeStyleSetPadding(clone, YGEdgeBottom, 1);
+  YGNodeCalculateLayout(clone, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_NE(YGNodeGetChild(YGNodeGetChild(clone, 0), 0), shared);
+  EXPECT_TRUE(hasFlexBasisResult(shared));
+
+  YGNodeFreeRecursive(clone);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(MaxContent, clearing_bases_clones_below_display_contents) {
+  YGNodeRef root = columnWithStartAlignedChildren();
+  YGNodeRef box = YGNodeGetChild(root, 0);
+  YGNodeRef contents = YGNodeNew();
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeInsertChild(box, contents, 0);
+  YGNodeRef shared = percentBasisItem(contents, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  ASSERT_TRUE(hasFlexBasisResult(shared));
+
+  // Swapping in a copy of the contents node dirties nothing, and the box owns
+  // the copy while the copy still shares its child
+  YGNodeRef copy = YGNodeClone(contents);
+  YGNodeSwapChild(box, copy, 0);
+  YGNodeStyleSetPadding(root, YGEdgeBottom, 1);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_NE(YGNodeGetChild(copy, 0), shared);
+  EXPECT_TRUE(hasFlexBasisResult(shared));
+
+  // The copy shares nodes with the original, so it is freed first
+  YGNodeRemoveChild(box, copy);
+  YGNodeFreeRecursive(copy);
+  YGNodeFreeRecursive(contents);
+  YGNodeFreeRecursive(root);
+}
+
+// Without the basis being resolved on every computation, the one stored while
+// the root was measured has to be dropped for the pass at the measured width
+TEST(MaxContent, a_measured_root_resolves_percentage_bases_again) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataContentSizedPercentWidthUnresolved);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidthMaxContent(root);
+  YGNodeStyleSetAspectRatio(root, 4);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef content = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(content, 100);
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeInsertChild(item, content, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}

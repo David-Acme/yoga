@@ -69,11 +69,11 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `9ed32cea`, `2fd9b858`, `d9b6a2e4`.
 - **Here:** a `min-*` or `max-*` set to `max-content` on its own changes
   nothing. A resolved size is held in `Style` for one pass
-  ([decision](decisions/draft-max-content-processed-override.md)).
+  ([decision](decisions/0017-max-content-processed-override.md)).
 - **Upstream:** react/yoga#2228, which supersedes #2012.
 - **Effect:** no determinism tree changes. A tree that uses `max-content` can
   change under Classic: see the
-  [decision](decisions/draft-classic-exceptions.md).
+  [decision](decisions/0016-classic-exceptions.md).
 
 ### Percentage flex bases follow the container
 

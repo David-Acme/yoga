@@ -78,3 +78,34 @@ TEST(YogaTest, grid_auto_row_index_out_of_range_throws) {
 
   YGNodeFree(node);
 }
+
+TEST(YogaTest, grid_track_index_equal_to_the_count_throws) {
+  YGNodeRef const node = YGNodeNew();
+  YGNodeStyleSetGridTemplateColumnsCount(node, 1);
+  YGNodeStyleSetGridTemplateRowsCount(node, 1);
+  YGNodeStyleSetGridAutoColumnsCount(node, 1);
+  YGNodeStyleSetGridAutoRowsCount(node, 1);
+  YGNodeStyleSetGridTemplateAreasCount(node, 1, 1, 1);
+
+  for (const auto set :
+       {YGNodeStyleSetGridTemplateColumn,
+        YGNodeStyleSetGridTemplateRow,
+        YGNodeStyleSetGridAutoColumn,
+        YGNodeStyleSetGridAutoRow}) {
+    EXPECT_THROW(set(node, 1, YGGridTrackTypePoints, 50.0f), std::logic_error);
+  }
+  for (const auto set :
+       {YGNodeStyleSetGridTemplateColumnMinMax,
+        YGNodeStyleSetGridTemplateRowMinMax,
+        YGNodeStyleSetGridAutoColumnMinMax,
+        YGNodeStyleSetGridAutoRowMinMax}) {
+    EXPECT_THROW(
+        set(node, 1, YGGridTrackTypePoints, 10.0f, YGGridTrackTypeFr, 1.0f),
+        std::logic_error);
+  }
+  EXPECT_THROW(
+      YGNodeStyleSetGridTemplateArea(node, 1, "a", 1, 2, 1, 2),
+      std::logic_error);
+
+  YGNodeFree(node);
+}

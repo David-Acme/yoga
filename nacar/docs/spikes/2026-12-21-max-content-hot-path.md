@@ -44,6 +44,23 @@ removes code. The 4 instructions left are paid once per call and do not grow wit
 the tree. With the savings of react/yoga#2054 and #2200 in place, no row costs
 more than the base, so the 0.1% gate holds.
 
+## At the merge
+
+On `53dfb8f6`, which has the changes of `Style` and `Node` that came in between,
+the rows that measure text again run more instructions: eight by 0.12% to 0.86%
+and `text-200-leaf-size` by 0.06%. Every other row runs fewer: 2.4% to 3.1% on
+the flat tree, 1.1% to 13% on the nested one, leaving out `no-change`. Cycles
+decide ([0013](../decisions/0013-measure-cycles-over-several-links.md)). GCC
+Release, 40 function orders, change against the base and two standard errors:
+
+| Row                   | Cycles         | Instructions |
+| --------------------- | -------------- | ------------ |
+| text 2000 root-resize | -0.56% (0.99%) | +0.87%       |
+| text 2000 full        | -0.86% (0.86%) | +0.66%       |
+| text 200 root-resize  | -0.74% (1.21%) | +0.43%       |
+
+No row of the three takes more cycles, so the change was accepted.
+
 ## Try again when
 
 The root entry of layout is rewritten, or a flag that the root already loads can

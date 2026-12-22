@@ -32,7 +32,7 @@ of a flex item with the size it resolved
 (`Style::overrideProcessedDimension`). The pass of the item's owner recomputes
 it from the style before it returns (`resetProcessedDimensions`), so between
 layouts the value always matches the style. The reason is in the
-[decision](../decisions/draft-max-content-processed-override.md).
+[decision](../decisions/0017-max-content-processed-override.md).
 
 ## Adding a writer
 

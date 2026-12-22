@@ -123,7 +123,8 @@ void roundLayoutResults(
             static_cast<float>(nodeWidth);
 
     const double scaledNodeHeight = nodeHeight * pointScaleFactor;
-    const double roundedNodeHeight = textRounding ? round(scaledNodeHeight) : 0.0;
+    const double roundedNodeHeight =
+        textRounding ? round(scaledNodeHeight) : 0.0;
     const bool hasFractionalHeight = textRounding &&
         !yoga::inexactEquals(roundedNodeHeight, scaledNodeHeight) &&
         static_cast<float>(roundedNodeHeight / pointScaleFactor) !=
