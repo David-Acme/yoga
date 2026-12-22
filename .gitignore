@@ -76,3 +76,6 @@ local.properties
 
 # Android Studio
 .idea
+
+# Python
+__pycache__/
