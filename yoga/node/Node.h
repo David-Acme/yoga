@@ -208,11 +208,6 @@ class YG_EXPORT Node : public ::YGNode {
   // numbered, while it runs
   static void expireCloneStamps();
 
-  // Called when a display changes to or from contents, on any tree
-  static void noteContentsChange() {
-    contentsChanges_.fetch_add(1, std::memory_order_relaxed);
-  }
-
   // A change of display counts the display: contents children again for the
   // owner of the node only. A clone, or a tree whose child another one took,
   // counts here before a walk reads the count
@@ -303,7 +298,20 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   void setStyle(const Style& style) {
+    const bool wasContents = style_.display() == Display::Contents;
     style_ = style;
+    if (wasContents != (style_.display() == Display::Contents)) [[unlikely]] {
+      noteContentsChange();
+    }
+  }
+
+  // To call when the display of this node has changed to or from contents. The
+  // owner counts at once, and every other node that holds it before it walks
+  void noteContentsChange() {
+    contentsChanges_.fetch_add(1, std::memory_order_relaxed);
+    if (Node* owner = getOwner()) {
+      owner->countContentsChildren();
+    }
   }
 
   void setLayout(const LayoutResults& layout) {

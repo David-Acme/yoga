@@ -342,8 +342,9 @@ TEST(CloneContents, clone_learns_of_a_change_when_it_lays_the_node_out) {
 
 // Node::setStyle is how C++ users replace a style
 TEST(CloneContents, set_style_counts_again_for_the_owner_and_a_clone) {
+  // No size of its own, so that each width lays the root out again
   const auto make = [] {
-    const YGNodeRef root = sized(100, 100);
+    const YGNodeRef root = YGNodeNew();
     YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
     const YGNodeRef x = YGNodeNew();
     append(root, x);
@@ -400,4 +401,42 @@ TEST(CloneContents, layout_children_of_a_node_that_has_not_counted) {
 
   YGNodeFree(copy);
   YGNodeFreeRecursive(root);
+}
+
+// A baseline walk can reach a node the clone answers from its cache, which has
+// not counted again. It walks the children that the cached positions are for,
+// so the node keeps its baseline, as the rule for a clone says
+TEST(CloneContents, cached_node_keeps_its_baseline) {
+  const auto make = [] {
+    const YGNodeRef root = YGNodeNew();
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignBaseline);
+    append(root, sized(20, 30));
+    const YGNodeRef c = sized(50, 40);
+    const YGNodeRef g = YGNodeNew();
+    YGNodeStyleSetPadding(g, YGEdgeTop, 7);
+    append(root, c);
+    append(c, g);
+    append(g, sized(10, 10));
+    return root;
+  };
+  const YGNodeRef root = make();
+  YGNodeCalculateLayout(root, 200, 100, YGDirectionLTR);
+  const YGNodeRef copy = YGNodeClone(root);
+  // The copy takes its own c, which answers from the cache and still shares g
+  YGNodeCalculateLayout(copy, 205, 100, YGDirectionLTR);
+  ASSERT_EQ(YGNodeGetOwner(at(copy, {1})), copy);
+  ASSERT_NE(YGNodeGetOwner(at(copy, {1, 0})), at(copy, {1}));
+  YGNodeStyleSetDisplay(at(root, {1, 0}), YGDisplayContents);
+  YGNodeCalculateLayout(copy, 210, 100, YGDirectionLTR);
+
+  const YGNodeRef unchanged = make();
+  YGNodeCalculateLayout(unchanged, 210, 100, YGDirectionLTR);
+  expectSameLayout(copy, unchanged);
+  EXPECT_FALSE(
+      facebook::yoga::resolveRef(at(copy, {1}))->hasContentsChildren());
+
+  YGNodeFreeRecursive(copy);
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(unchanged);
 }
