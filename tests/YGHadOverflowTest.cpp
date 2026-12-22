@@ -516,7 +516,6 @@ TEST_P(YogaTest_HadOverflowHistory, clone) {
   const auto content = YGNodeClone(original.content);
   YGNodeSwapChild(box, content, 0);
   YGNodeStyleSetHeight(content, 10);
-  YGNodeMarkDirty(content);
   layout(clone);
 
   const auto fresh = boxes(10);
