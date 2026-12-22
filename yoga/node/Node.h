@@ -196,6 +196,10 @@ class YG_EXPORT Node : public ::YGNode {
     return isDirty_;
   }
 
+  // Whether an owner's cached results hold with this node in place of `other`:
+  // both are clean copies of one laid out state, with the same 2D results
+  bool laysOutAs(const Node& other) const;
+
   Style::SizeLength getProcessedDimension(Dimension dimension) const {
     return style_.processedDimension(dimension);
   }
@@ -434,6 +438,8 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  // Renewed when a layout cleans the node. Copies keep it
+  uint64_t stamp_ : 56 = 0;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;

@@ -57,6 +57,10 @@ YGSize measureContext(
   return {side, side};
 }
 
+float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
+  return height;
+}
+
 } // namespace
 
 TEST(YogaTest, swap_child_lets_go_of_the_replaced_child) {
@@ -161,36 +165,22 @@ TEST(YogaTest, swap_child_keeps_the_cache_after_a_depth_layout) {
   YGNodeFreeRecursive(clone);
 }
 
-// Each of these clones is as clean as a fresh one, or looks it
-TEST(YogaTest, swap_child_marks_dirty_when_the_old_results_may_not_hold) {
-  static float side = 5;
-  static float otherSide = 7;
+// Changes that dirty the clone, made below it or to it
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_changed_below) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 3);
 
-  for (const int difference : {0, 1, 2, 3, 4, 5}) {
-    SCOPED_TRACE(difference);
+  for (const int change : {0, 1, 2}) {
+    SCOPED_TRACE(change);
     Tree tree;
-    YGNodeRef measured = YGNodeNew();
-    YGNodeSetContext(measured, &side);
-    YGNodeSetMeasureFunc(measured, measureContext);
-    YGNodeInsertChild(tree.child, measured, 1);
-    layout(tree.root);
-
     YGNodeRef added = cloneWithChildren(tree.child);
-    YGNodeRef grandchild = YGNodeGetChild(added, difference == 0 ? 0 : 1);
-    if (difference == 0) {
+    YGNodeRef grandchild = YGNodeGetChild(added, 0);
+    if (change == 0) {
       YGNodeStyleSetWidth(grandchild, 20);
-    } else if (difference == 1) {
-      YGNodeSetContext(grandchild, &otherSide);
-    } else if (difference == 2) {
-      YGNodeSetMeasureFunc(grandchild, nullptr);
-    } else if (difference == 3) {
+    } else if (change == 1) {
       YGNodeSetConfig(grandchild, config);
-    } else if (difference == 4) {
-      YGNodeSetIsReferenceBaseline(added, true);
     } else {
-      YGNodeSetNodeType(grandchild, YGNodeTypeText);
+      YGNodeSetIsReferenceBaseline(added, true);
     }
     YGNodeSwapChild(tree.root, added, 0);
 
@@ -198,4 +188,114 @@ TEST(YogaTest, swap_child_marks_dirty_when_the_old_results_may_not_hold) {
     YGNodeFreeRecursive(tree.child);
   }
   YGConfigFree(config);
+}
+
+// These setters do not dirty, so the clone is as clean as its original
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_with_other_inputs) {
+  static float side = 5;
+  static float otherSide = 7;
+
+  for (const int input : {0, 1, 2, 3, 4, 5}) {
+    SCOPED_TRACE(input);
+    YGNodeRef root = column(200, 100);
+    YGNodeRef measured = YGNodeNew();
+    YGNodeSetContext(measured, &side);
+    YGNodeSetMeasureFunc(measured, measureContext);
+    YGNodeInsertChild(root, measured, 0);
+    layout(root);
+
+    YGNodeRef added = YGNodeClone(measured);
+    if (input == 0) {
+      YGNodeSetContext(added, &otherSide);
+    } else if (input == 1) {
+      YGNodeSetMeasureFunc(added, nullptr);
+    } else if (input == 2) {
+      YGNodeSetBaselineFunc(added, baseline);
+    } else if (input == 3) {
+      YGNodeSetMinContentMeasureFunc(added, measureContext);
+    } else if (input == 4) {
+      YGNodeSetNodeType(added, YGNodeTypeDefault);
+    } else {
+      YGNodeSetAlwaysFormsContainingBlock(added, true);
+    }
+    YGNodeSwapChild(root, added, 0);
+
+    EXPECT_TRUE(YGNodeIsDirty(root));
+    YGNodeFree(measured);
+    YGNodeFreeRecursive(root);
+  }
+}
+
+// Alike in their own results and laid out together, but holding other nodes
+TEST(YogaTest, swap_child_marks_dirty_for_another_node_with_equal_results) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef nodes[2];
+  for (const int i : {0, 1}) {
+    nodes[i] = column(50, 40);
+    YGNodeStyleSetPositionType(nodes[i], YGPositionTypeAbsolute);
+    YGNodeInsertChild(nodes[i], column(10 + 10 * i, 10), 0);
+    YGNodeInsertChild(root, nodes[i], i);
+  }
+  layout(root);
+
+  YGNodeRef added = cloneWithChildren(nodes[1]);
+  YGNodeSwapChild(root, added, 0);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeFreeRecursive(nodes[0]);
+  YGNodeFreeRecursive(root);
+}
+
+// A layout since the clone may have left other results below it
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_laid_out_on_its_own) {
+  Tree tree;
+  YGNodeRef added = cloneWithChildren(tree.child);
+  layout(added);
+  YGNodeSwapChild(tree.root, added, 0);
+  EXPECT_TRUE(YGNodeIsDirty(tree.root));
+  YGNodeFreeRecursive(tree.child);
+}
+
+// A clone of a dirty node is cleaned by its own layout, not by the original's
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_changed_after_it_was_made) {
+  Tree tree;
+  YGNodeStyleSetWidth(tree.leaf, 20);
+  YGNodeRef added = cloneWithChildren(tree.child);
+  YGNodeRef leaf = YGNodeGetChild(added, 0);
+  YGNodeStyleSetWidth(leaf, 30);
+  YGNodeRef other = column(200, 100);
+  YGNodeInsertChild(other, added, 0);
+  // Lay both out again, the original by giving its parent another child
+  YGNodeRef spacer = column(1, 1);
+  YGNodeInsertChild(tree.root, spacer, 1);
+  layout(tree.root);
+  layout(other);
+  YGNodeRemoveChild(tree.root, spacer);
+  YGNodeFree(spacer);
+  layout(tree.root);
+
+  YGNodeSwapChild(tree.root, added, 0);
+  EXPECT_TRUE(YGNodeIsDirty(tree.root));
+  YGNodeFreeRecursive(tree.child);
+  YGNodeFreeRecursive(other);
+}
+
+// Both are clean copies of one node, visited by the same layout, but the copy
+// was given another width there
+TEST(YogaTest, swap_child_marks_dirty_for_a_copy_laid_out_to_other_results) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef child = YGNodeNew();
+  YGNodeStyleSetHeight(child, 10);
+  YGNodeInsertChild(root, child, 0);
+  layout(root);
+  YGNodeRef copy = YGNodeClone(child);
+  YGNodeRef narrow = column(30, 40);
+  YGNodeInsertChild(narrow, copy, 0);
+  YGNodeInsertChild(root, narrow, 1);
+  layout(root);
+
+  YGNodeSwapChild(root, copy, 0);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeFree(child);
+  YGNodeFreeRecursive(narrow);
+  YGNodeFreeRecursive(root);
 }

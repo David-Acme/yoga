@@ -6,6 +6,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <iostream>
 
@@ -16,6 +17,10 @@
 #include <yoga/numeric/Comparison.h>
 
 namespace facebook::yoga {
+
+namespace {
+std::atomic<uint64_t> nextStamp{0};
+} // namespace
 
 Node::Node() : Node{&Config::getDefault()} {}
 
@@ -34,6 +39,7 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
+      stamp_(node.stamp_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
       rareData_(std::move(node.rareData_)),
@@ -210,6 +216,8 @@ void Node::setDirty(bool isDirty) {
     if (const auto dirtiedFunc = getDirtiedFunc()) {
       dirtiedFunc(this);
     }
+  } else {
+    stamp_ = nextStamp.fetch_add(1, std::memory_order_relaxed) + 1;
   }
 }
 
@@ -470,6 +478,29 @@ void Node::cloneContentsChildrenIfNeeded() {
     }
     i += 1;
   }
+}
+
+bool Node::laysOutAs(const Node& other) const {
+  if (this == &other) {
+    return true;
+  }
+  // Every other change dirties the node or one above it. A layout since the copy
+  // may have left the subtree with other results, so it has to be the same one
+  if (isDirty_ || other.isDirty_ || stamp_ != other.stamp_ ||
+      layout_.generationCount != other.layout_.generationCount ||
+      nodeType_ != other.nodeType_ ||
+      alwaysFormsContainingBlock_ != other.alwaysFormsContainingBlock_ ||
+      context_ != other.context_ || measureFunc_ != other.measureFunc_ ||
+      rareData_.get(&NodeRareData::baselineFunc) !=
+          other.rareData_.get(&NodeRareData::baselineFunc) ||
+      rareData_.get(&NodeRareData::minContentMeasureFunc) !=
+          other.rareData_.get(&NodeRareData::minContentMeasureFunc)) {
+    return false;
+  }
+  LayoutResults results = layout_;
+  // Where depth is read from, which the 2D results do not depend on
+  results.setDepthSource(other.layout_.depthSource());
+  return results == other.layout_;
 }
 
 void Node::markDirtyAndPropagate() {

@@ -613,9 +613,8 @@ TEST(YogaTest, depth_getters_change_only_with_a_layout) {
   expectResults("giving flat nodes a depth style");
 }
 
-// As in 2D, YGNodeRemoveChild clears the results of the child it takes out.
-// YGNodeSwapChild keeps them in 2D, but a node without a depth record keeps its
-// depth only in its parent, which the node taken out may outlive
+// As in 2D, YGNodeRemoveChild and YGNodeSwapChild clear the results of the
+// child they take out, which may outlive the parent its depth was read from
 TEST(YogaTest, depth_of_a_node_taken_out_of_its_parent) {
   Tree tree;
   YGNodeStyleSetDepth(tree.root, 100);
@@ -648,15 +647,13 @@ TEST(YogaTest, depth_of_a_node_taken_out_of_its_parent) {
   YGNodeSwapChild(tree.root, other[0], 0);
   YGNodeSwapChild(tree.root, other[1], 2);
   YGNodeSwapChild(tree.root, other[2], 3);
-  EXPECT_EQ(YGNodeLayoutGetWidth(swapped), 10);
+  EXPECT_TRUE(std::isnan(YGNodeLayoutGetWidth(swapped)));
   EXPECT_DEPTH(swapped, 0, 0);
   EXPECT_DEPTH(boxed, 0, 0);
   EXPECT_DEPTH(other[0], 0, 0);
-  // Its record holds its results, and those of its children are read from it
-  EXPECT_DEPTH(styled, 30, 0);
+  EXPECT_DEPTH(styled, 0, 0);
   EXPECT_DEPTH(within, 0, 0);
 
-  // Their owner is still the root, so they are freed before it
   YGNodeFree(removed);
   YGNodeFree(swapped);
   YGNodeFreeRecursive(box);
