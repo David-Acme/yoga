@@ -5,7 +5,10 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Four of them add an [erratum](reference/errata.md): pixel rounding, the
+Six of them add an [erratum](reference/errata.md):
+[pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
+[flex basis](#the-flex-basis-comes-from-the-request),
+[auto margins](#auto-margins-in-the-items-direction), the
 [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
 the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 [`order` on grid items](#order-on-grid-items).
@@ -333,6 +336,84 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
 
+### The flex basis comes from the request
+
+- **Wrong:** a node stored the flex basis its container computed, and later
+  passes and layouts read it back, so a live tree differed from a fresh one
+  ([react/yoga#2019](https://github.com/react/yoga/issues/2019),
+  [react/yoga#2020](https://github.com/react/yoga/pull/2020)). A column sized to
+  fit its content resolved a percentage basis against an indefinite height, and
+  `flex: <number>` there stood for `0px`. Under `WebFlexBasis`, a basis stored
+  by a pass with no main size became the flex base size of a later pass.
+- **Changed:** the basis comes from the request
+  ([percentage flex bases](reference/percentage-flex-basis.md)). A percentage
+  that a column cannot resolve stands for the item's content, not for its
+  `height`. The old rules are the erratum `FlexBasisKeptBetweenPasses`, bit 24,
+  part of `Classic`.
+- **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
+  `313b2ffe`, `a8908222`, `45eb731d`, `bb111e30` and `5568b516`, tests
+  `51582ccb`, `1c8fe20f`, `31a9e91e` and `ec473636`.
+- **Upstream:** none has a fix for both issues.
+- **Effect:** oracle, 10000 seeds, mismatch steps and seeds. On top of the pixel
+  rounding above, flex goes from 10910 / 2449 to 161 / 105, grid from 10561 /
+  2391 to 189 / 100 and extended from 3777 / 1094 to 334 / 220. No flex or grid
+  seed that passed fails. Alone, on `a40d0dbd`: flex 12180 / 2929 to
+  1606 / 812, grid 12022 / 2984 to 1804 / 930, extended 4159 / 1266 to
+  643 / 407, clones 538 / 343 to 83 / 71, clone grid 6044 / 2776 to
+  5831 / 2663. There a few seeds that were clean fail, or fail earlier, because
+  of the old rounding
+  ([which and why](spikes/2026-12-22-flex-basis-across-layouts.md)). Of 8000
+  random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048
+  with the default errata, from 5627.
+  The determinism hash changes in 114 of the 480 flat trees. With the parts
+  reverted in this order, the content instead of the `height` in a column
+  explains 18, `flex: <number>` as `0%` none, the contribution with no main size
+  26, the definiteness of percentages 12, and no longer reading a stored basis
+  the other 58.
+  Every bench row costs 0.6% to 3.2% more instructions, with the same results,
+  measure calls and allocations: a full layout of nested nodes 2.7%, and
+  `no-change` 26 instructions. In CPU cycles, over 40 orders of the functions in
+  the library, full layouts of nested nodes cost 0.9% to 1.4% more and a root
+  resize 1.5%, with no difference beyond the noise for flat trees. The cost is
+  the definiteness that each request now finds and each result keeps
+  ([decision 0019](decisions/0019-a-fix-may-cost.md)).
+  Together with the pixel rounding and the auto margins below, 60 of the 67 rows
+  take fewer instructions than `ada19dd8` and 7 take more. The most is a list
+  with a cloned path to a changed leaf, 4.1% to 5.6%, because every row answered
+  from its cache is told its definiteness again. In cycles, over 30 orders, that
+  is 3.2% ± 0.8 for 200 nodes and 2.4% ± 0.8 for 2000, and a full layout of 10000
+  nested nodes costs 0.9% ± 0.9 more.
+- **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
+
+### Auto margins in the item's direction
+
+- **Wrong:** `Start` and `End` auto margins of an item were mapped with the
+  container's direction, which browsers do not do. The flex main axis also
+  counted them with the direction of the container's owner and placed them with
+  the container's own. Where the two differ, a line could divide free space by
+  zero: sizes became infinite or NaN, or the layout stopped on the assertion
+  that an indefinite available height goes with `MaxContent` sizing.
+- **Changed:** they follow the item's own direction
+  ([auto margins](reference/auto-margins.md)). Bit 21,
+  `FlexAutoMarginUsesContainerDirection`, keeps the old mapping; the division is
+  guarded with it too.
+- **Commits:** `4fcdaf86`, `5a5def92` and `c57dfe3d`.
+- **Upstream:** none recorded.
+- **Effect:** layout changes only for an item with an auto margin and `Start`
+  or `End`, whose direction differs from the container's or the container's from
+  its owner's. Determinism trees 248 and 330 change, and bit 21 gives the old
+  total back. Oracle, 10000 seeds: on top of the two changes above, no pass has
+  an infinite or NaN size any more, where flex had 21 / 8 steps and seeds, grid
+  14 / 4 and extended 14 / 5, and the mismatch counts stay the same. Alone, on
+  `a40d0dbd`, flex went from 12180 / 2929 to 12165 / 2930 and grid from 12022 /
+  2984 to 12010 / 2982: flex seeds 4597 and 9138 and grid seed 9327 newly failed
+  because of an older fault, and pass on top of the changes above.
+- **Cost:** 46 scenarios against `a40d0dbd`, none with more instructions. Clang:
+  flat trees 8% to 10% fewer, text trees 1% to 5% fewer, nested trees up to 0.4%
+  fewer. GCC: flat trees 9% to 12% fewer, text trees 2% to 6% fewer, nested
+  trees 0.2% to 1.6% fewer ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
+- **Decision:** [auto margin direction](decisions/0027-auto-margin-item-direction.md).
+
 ### Shared children that switch to `display: contents`
 
 - **Wrong:** a change of display counted the `display: contents` children again
@@ -397,7 +478,6 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   `Classic` includes it. The ordered view now counts `display: contents`
   children before copying them, so the copy is one allocation, in flex too.
 - **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
-- **Upstream:** none recorded.
 - **Effect:** a tree without `order` on grid items lays out as before, in 60,000
   random grids a new tree equals one whose children are sorted by hand, and with
   the erratum forced the grid output is the same as before. Oracle, 10000 seeds,

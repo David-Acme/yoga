@@ -92,6 +92,26 @@ struct LayoutResults {
     direction_ = direction;
   }
 
+  // Whether percentages of the node's height are definite to its items' flex
+  // bases, as its current pass found
+  bool isHeightDefinite() const {
+    return isHeightDefinite_;
+  }
+
+  void setIsHeightDefinite(bool definite) {
+    isHeightDefinite_ = definite;
+  }
+
+  // Whether the node's layout can depend on that, set by the passes that
+  // computed it since its style or items last changed
+  bool readsHeightDefiniteness() const {
+    return readsHeightDefiniteness_;
+  }
+
+  void setReadsHeightDefiniteness(bool reads) {
+    readsHeightDefiniteness_ = reads;
+  }
+
   bool hadOverflow() const {
     return hadOverflow_;
   }
@@ -264,6 +284,8 @@ struct LayoutResults {
  private:
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
   bool hadOverflow_ : 1 = false;
+  bool isHeightDefinite_ : 1 = true;
+  bool readsHeightDefiniteness_ : 1 = false;
   bool computedAutoMinMainSizeResolved_ : 1 = false;
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;
   bool minContentHeightResolvesAgainstOwnerWidth_ : 1 = false;

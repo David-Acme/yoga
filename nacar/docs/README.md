@@ -26,6 +26,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | When is a result reused?              | [Measurement cache](reference/measurement-cache.md)         |
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)                     |
 | Which edges does a layout report?     | [Layout edges](reference/layout-edges.md)                   |
+| How do auto margins take free space?  | [Auto margins](reference/auto-margins.md)                   |
 | Which style values are precomputed?   | [Style](reference/style.md)                                 |
 | What does a node store?               | [Node storage](reference/node-storage.md)                   |
 | How does depth lay out?               | [Depth](reference/depth.md)                                 |
@@ -37,7 +38,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How do I run the benchmark?           | [Benchmark and footprint](reference/benchmark.md)           |
 | How do I compare with a browser?      | [Browser parity](../browser-parity/README.md)               |
 | How does `max-content` size a box?    | [`max-content` sizes](reference/max-content.md)             |
-| When is a flex basis resolved again?  | [Percentage flex bases](reference/percentage-flex-basis.md) |
+| Where does a flex basis come from?    | [Percentage flex bases](reference/percentage-flex-basis.md) |
 | How do grid lanes items align?        | [Grid lanes](reference/grid-lanes.md)                       |
 | When is overflow reported?            | [Flex line overflow](reference/had-overflow.md)             |
 | What happens to a bad index?          | [Index checks](reference/index-checks.md)                   |

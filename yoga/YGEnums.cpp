@@ -141,8 +141,12 @@ const char* YGErrataToString(const YGErrata value) {
       return "flex-factor-sum-below-one-ignored";
     case YGErrataPixelGridRoundingFeedsLayout:
       return "pixel-grid-rounding-feeds-layout";
+    case YGErrataFlexAutoMarginUsesContainerDirection:
+      return "flex-auto-margin-uses-container-direction";
     case YGErrataCacheReusesNearbySizes:
       return "cache-reuses-nearby-sizes";
+    case YGErrataFlexBasisKeptBetweenPasses:
+      return "flex-basis-kept-between-passes";
     case YGErrataGridAbsoluteLegacyStaticPosition:
       return "grid-absolute-legacy-static-position";
     case YGErrataGridIgnoresOrder:

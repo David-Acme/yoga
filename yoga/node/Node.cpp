@@ -422,8 +422,14 @@ Style::SizeLength Node::processFlexBasis() const {
     return flexBasis;
   }
   if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-    return config_->useWebDefaults() ? StyleSizeLength::ofAuto()
-                                     : StyleSizeLength::points(0);
+    if (config_->useWebDefaults()) {
+      return StyleSizeLength::ofAuto();
+    }
+    // `flex: <number>` is CSS's `<number> 1 0%`
+    return config_->useWebFlexBasis() ||
+            config_->hasErrata(Errata::FlexBasisKeptBetweenPasses)
+        ? StyleSizeLength::points(0)
+        : StyleSizeLength::percent(0);
   }
   return StyleSizeLength::ofAuto();
 }

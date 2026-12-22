@@ -68,6 +68,7 @@ include(GoogleTest)
 enable_testing()
 
 add_executable(nacar_oracle_test
+  test/FlexBasisHistoryTest.cpp
   test/GridRuleTest.cpp
   test/HistoryTest.cpp)
 target_link_libraries(nacar_oracle_test PRIVATE nacar_oracle GTest::gtest_main)

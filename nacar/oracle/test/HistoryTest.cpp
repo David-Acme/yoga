@@ -457,7 +457,7 @@ TEST(HistoryOracle, DepthPass) {
 #endif
 }
 
-TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
+TEST(HistoryOracle, RetainedPercentFlexBasisAfterRelayout) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 1.0F);
 
@@ -519,16 +519,25 @@ TEST(HistoryOracle, ExtendedScenarioRoundTripsThroughText) {
 }
 
 TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
-  const auto scenario =
-      nacar::oracle::generate(1, false, nacar::oracle::DEFAULT_STEPS);
-  const auto report = nacar::oracle::runScenario(scenario);
-  const auto* failure = report.firstMismatch();
+  // Which seeds fail changes with the engine. The extended pass always has
+  // some, because its configs draw errata that keep results that depend on the
+  // history
+  Scenario scenario;
+  nacar::oracle::Report report;
+  for (std::uint64_t seed = 1; seed <= 1000; ++seed) {
+    scenario =
+        nacar::oracle::generateExtended(seed, nacar::oracle::DEFAULT_STEPS);
+    report = nacar::oracle::runScenario(scenario);
+    if (report.firstFinding(FailureKind::Mismatch) != nullptr) {
+      break;
+    }
+  }
+  const auto* failure = report.firstFinding(FailureKind::Mismatch);
   ASSERT_NE(nullptr, failure);
   const auto minimal = nacar::oracle::shrink(
-      scenario,
-      FailureKind::Mismatch,
-      failure->mismatchKey,
-      [](const Scenario&) { return false; });
+      scenario, FailureKind::Mismatch, failure->key, [](const Scenario&) {
+        return false;
+      });
   EXPECT_EQ(failure->step + 1, minimal.steps.size());
   EXPECT_TRUE(minimal.dropped.empty());
 }

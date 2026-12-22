@@ -450,10 +450,16 @@ void layoutGridItemInArea(
     uint32_t generationCount) {
   const auto& itemStyle = item.node->style();
 
-  const auto marginInlineStart = itemStyle.computeInlineStartMargin(
-      FlexDirection::Row, direction, containingBlockWidth);
-  const auto marginInlineEnd = itemStyle.computeInlineEndMargin(
-      FlexDirection::Row, direction, containingBlockWidth);
+  // An item with an auto margin reads its inline margins in the direction the
+  // auto ones resolve against, on the container's sides
+  const Direction marginDirection =
+      resolveAutoMarginDirection(node, item.node, direction);
+  const FlexDirection inlineAxis =
+      resolveDirection(FlexDirection::Row, direction);
+  const auto marginInlineStart = itemStyle.computeFlexStartMargin(
+      inlineAxis, marginDirection, containingBlockWidth);
+  const auto marginInlineEnd = itemStyle.computeFlexEndMargin(
+      inlineAxis, marginDirection, containingBlockWidth);
   const auto marginBlockStart = itemStyle.computeInlineStartMargin(
       FlexDirection::Column, direction, containingBlockWidth);
   const auto marginBlockEnd = itemStyle.computeInlineEndMargin(
@@ -497,15 +503,17 @@ void layoutGridItemInArea(
   // via the box alignment properties, thereby disabling the effects of any
   // self-alignment properties in that axis.
   if (freeSpaceInlineAxisItem > 0.0f) {
-    if (itemStyle.inlineStartMarginIsAuto(FlexDirection::Row, direction) &&
-        itemStyle.inlineEndMarginIsAuto(FlexDirection::Row, direction)) {
+    const bool startAuto =
+        itemStyle.flexStartMarginIsAuto(inlineAxis, marginDirection);
+    const bool endAuto =
+        itemStyle.flexEndMarginIsAuto(inlineAxis, marginDirection);
+    if (startAuto && endAuto) {
       startAutoMarginOffset = freeSpaceInlineAxisItem / 2;
       freeSpaceInlineAxisItem = 0.0f;
-    } else if (itemStyle.inlineStartMarginIsAuto(
-                   FlexDirection::Row, direction)) {
+    } else if (startAuto) {
       startAutoMarginOffset = freeSpaceInlineAxisItem;
       freeSpaceInlineAxisItem = 0.0f;
-    } else if (itemStyle.inlineEndMarginIsAuto(FlexDirection::Row, direction)) {
+    } else if (endAuto) {
       startAutoMarginOffset = 0.0f;
       freeSpaceInlineAxisItem = 0.0f;
     }

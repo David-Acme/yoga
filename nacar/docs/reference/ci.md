@@ -22,8 +22,9 @@ on with `CMAKE_VS_GLOBALS`. The generated tests are compiled
 [in groups](build.md#the-generated-tests) in every job.
 
 The macOS arm64 builds run on `macos-26`. On 2026-12-22 GitHub gave no machine to
-arm64 jobs on `macos-15`, and ended them after 15 minutes in the queue. The
-`determinism` job needs all 17 builds, so it did not run either.
+most arm64 jobs, on `macos-15` or `macos-26`, and ended them after 15 minutes in
+the queue. The run then counts as failed, and `determinism` compares the hashes
+of the builds that did run.
 
 No job passes a floating-point flag, so the builds test the library's
 [own](build.md#floating-point-contraction).
