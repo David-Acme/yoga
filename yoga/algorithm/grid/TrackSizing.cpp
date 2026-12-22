@@ -1590,29 +1590,32 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           availableHeight - marginBlock,
           containingBlockHeight,
           containingBlockWidth);
-      // An infinite transfer that no maximum bounds is not a size
-      const float resolvedWidth = yoga::finiteOrUndefined(boundAxis(
+      auto resolvedWidth = boundAxis(
           item.node,
           FlexDirection::Row,
           direction,
           resolvedHeight * aspectRatio,
           containingBlockWidth,
-          containingBlockWidth));
-      if (yoga::isDefined(resolvedWidth)) {
+          containingBlockWidth);
+      // An infinite transfer that no maximum bounds is not a size
+      if (!yoga::isinf(resolvedWidth) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
         availableWidth = resolvedWidth + marginInline;
         itemWidthSizingMode = SizingMode::StretchFit;
       }
     } else if (
         itemWidthSizingMode == SizingMode::StretchFit &&
         itemHeightSizingMode != SizingMode::StretchFit) {
-      const float resolvedHeight = yoga::finiteOrUndefined(boundAxis(
+      auto resolvedHeight = (availableWidth - marginInline) / aspectRatio;
+      resolvedHeight = boundAxis(
           item.node,
           FlexDirection::Column,
           direction,
-          (availableWidth - marginInline) / aspectRatio,
+          resolvedHeight,
           containingBlockHeight,
-          containingBlockWidth));
-      if (yoga::isDefined(resolvedHeight)) {
+          containingBlockWidth);
+      if (!yoga::isinf(resolvedHeight) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
         availableHeight = resolvedHeight + marginBlock;
         itemHeightSizingMode = SizingMode::StretchFit;
       }
