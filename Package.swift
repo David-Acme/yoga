@@ -24,7 +24,11 @@ let package = Package(
             ],
             publicHeadersPath: ".",
             cxxSettings: [
-                .headerSearchPath(".")
+                .headerSearchPath("."),
+                // The same layout bits from every compiler. SwiftPM accepts
+                // unsafe flags from a branch, revision or path dependency, and
+                // the fork's tags are not version numbers.
+                .unsafeFlags(["-fno-fast-math", "-ffp-contract=off"])
             ]
         )
     ],

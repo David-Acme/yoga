@@ -19,6 +19,8 @@ include_directories(..)
 set(CMAKE_CXX_STANDARD 20)
 
 set(COMPILE_OPTIONS
+    -fno-fast-math
+    -ffp-contract=off
     -flto
     -fno-exceptions
     -fno-rtti

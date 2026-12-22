@@ -217,6 +217,29 @@ void layout(Tree& tree, float width) {
   YGNodeCalculateLayout(tree.root, width, YGUndefined, YGDirectionLTR);
 }
 
+// The counted region.
+[[gnu::always_inline]] inline void runOperation(
+    Tree& tree,
+    const Options& options) {
+  switch (options.operation) {
+    case Operation::Full:
+    case Operation::NoChange:
+      layout(tree, kRootWidth);
+      break;
+    case Operation::LeafSize:
+    case Operation::LeafStyle:
+      changeLeaf(
+          tree.leaves[tree.leaves.size() / 2],
+          options.shape,
+          options.operation);
+      layout(tree, kRootWidth);
+      break;
+    case Operation::RootResize:
+      layout(tree, kResizedRootWidth);
+      break;
+  }
+}
+
 void hashLayout(YGNodeRef node, std::uint64_t& hash, std::size_t& count) {
   ++count;
   for (float value :
@@ -270,7 +293,7 @@ bool parseOperation(const std::string& text, Operation& operation) {
   return true;
 }
 
-const char* shapeName(Shape shape) {
+[[maybe_unused]] const char* shapeName(Shape shape) {
   switch (shape) {
     case Shape::Flat:
       return "flat";
@@ -282,7 +305,7 @@ const char* shapeName(Shape shape) {
   return "";
 }
 
-const char* operationName(Operation operation) {
+[[maybe_unused]] const char* operationName(Operation operation) {
   switch (operation) {
     case Operation::Full:
       return "full";
@@ -328,6 +351,8 @@ void printUsage() {
 
 } // namespace
 
+// Counters.cpp reuses the scenarios and brings its own main.
+#ifndef NACAR_BENCH_NO_MAIN
 int main(int argc, char** argv) {
   using namespace facebook::yoga;
 
@@ -380,23 +405,7 @@ int main(int argc, char** argv) {
   const std::size_t allocationsBefore = gAllocations;
   const std::size_t bytesBefore = gAllocatedBytes;
   CACHEGRIND_START_INSTRUMENTATION;
-  switch (options.operation) {
-    case Operation::Full:
-    case Operation::NoChange:
-      layout(tree, kRootWidth);
-      break;
-    case Operation::LeafSize:
-    case Operation::LeafStyle:
-      changeLeaf(
-          tree.leaves[tree.leaves.size() / 2],
-          options.shape,
-          options.operation);
-      layout(tree, kRootWidth);
-      break;
-    case Operation::RootResize:
-      layout(tree, kResizedRootWidth);
-      break;
-  }
+  runOperation(tree, options);
   CACHEGRIND_STOP_INSTRUMENTATION;
   const std::size_t regionAllocations = gAllocations - allocationsBefore;
   const std::size_t regionBytes = gAllocatedBytes - bytesBefore;
@@ -441,3 +450,4 @@ int main(int argc, char** argv) {
   YGNodeFreeRecursive(tree.root);
   return 0;
 }
+#endif
