@@ -102,7 +102,7 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979`, `b89dd71e` and
   `23e6699b`,
   tests `a423d363`, `11536c84`, `e697525b`, `0c79e701`, `a034e671`,
-  `d14e96ae` and `51d8d292`, oracle `14c2e7bb`.
+  `d14e96ae`, `51d8d292` and `c3925646`, oracle `14c2e7bb`.
 - **Upstream:** none.
 - **Effect:** a tree without depth keeps its node sizes and the 2D layout
   algorithm. Inserting, swapping, setting and copying the style of nodes check
