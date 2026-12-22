@@ -25,11 +25,26 @@ static bool isGridContainer(const yoga::Node* const node) {
            ExperimentalFeature::GridLanes));
 }
 
-// flex-direction and flex-wrap do not apply to a grid container, which places an
-// absolute child on its inline and block axes
+// flex-direction and flex-wrap do not apply to a grid container, which places
+// an absolute child on its inline and block axes
 static bool followsFlexFlow(const yoga::Node* const parent) {
   return !isGridContainer(parent) ||
       parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);
+}
+
+// Whether a child without insets is placed inside the padding of its parent. A
+// grid places it in its content box, or in its padding box when the grid is the
+// containing block (css-grid-1 §9.4)
+static bool isPlacedInsidePadding(
+    const yoga::Node* const containingNode,
+    const yoga::Node* const parent,
+    const yoga::Node* const child) {
+  if (isGridContainer(parent)) {
+    return parent != containingNode &&
+        !parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);
+  }
+  return !child->hasErrata(
+      Errata::AbsolutePositionWithoutInsetsExcludesPadding);
 }
 
 static inline void setFlexStartLayoutPosition(
@@ -37,16 +52,13 @@ static inline void setFlexStartLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding) {
   float position = child->style().computeFlexStartMargin(
                        axis, direction, containingBlockWidth) +
       parent->getLayout().border(flexStartEdge(axis));
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     position += parent->getLayout().padding(flexStartEdge(axis));
   }
 
@@ -58,16 +70,13 @@ static inline void setFlexEndLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding) {
   float flexEndPosition = parent->getLayout().border(flexEndEdge(axis)) +
       child->style().computeFlexEndMargin(
           axis, direction, containingBlockWidth);
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     flexEndPosition += parent->getLayout().padding(flexEndEdge(axis));
   }
 
@@ -81,17 +90,14 @@ static inline void setCenterLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding) {
   float parentContentBoxSize =
       parent->getLayout().measuredDimension(dimension(axis)) -
       parent->getLayout().border(flexStartEdge(axis)) -
       parent->getLayout().border(flexEndEdge(axis));
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     parentContentBoxSize -= parent->getLayout().padding(flexStartEdge(axis));
     parentContentBoxSize -= parent->getLayout().padding(flexEndEdge(axis));
   }
@@ -105,11 +111,7 @@ static inline void setCenterLayoutPosition(
       child->style().computeFlexStartMargin(
           axis, direction, containingBlockWidth);
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     position += parent->getLayout().padding(flexStartEdge(axis));
   }
 
@@ -121,7 +123,8 @@ static void justifyAbsoluteChild(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection mainAxis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding) {
   const Justify justify = isGridContainer(parent)
       ? resolveChildJustification(parent, child)
       : parent->style().justifyContent();
@@ -132,18 +135,33 @@ static void justifyAbsoluteChild(
     case Justify::FlexStart:
     case Justify::SpaceBetween:
       setFlexStartLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
     case Justify::End:
     case Justify::FlexEnd:
       setFlexEndLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
     case Justify::Center:
     case Justify::SpaceAround:
     case Justify::SpaceEvenly:
       setCenterLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
   }
 }
@@ -153,7 +171,8 @@ static void alignAbsoluteChild(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection crossAxis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding) {
   Align itemAlign = resolveChildAlignment(parent, child);
   if (followsFlexFlow(parent) &&
       parent->style().flexWrap() == Wrap::WrapReverse) {
@@ -174,16 +193,31 @@ static void alignAbsoluteChild(
     case Align::Stretch:
     case Align::SpaceEvenly:
       setFlexStartLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
     case Align::End:
     case Align::FlexEnd:
       setFlexEndLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
     case Align::Center:
       setCenterLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding);
       break;
   }
 }
@@ -259,10 +293,22 @@ static void positionAbsoluteChild(
 
     child->setLayoutPosition(positionRelativeToFlexStart, flexStartEdge(axis));
   } else {
+    const bool insidePadding =
+        isPlacedInsidePadding(containingNode, parent, child);
     isMainAxis ? justifyAbsoluteChild(
-                     parent, child, direction, axis, containingBlockWidth)
+                     parent,
+                     child,
+                     direction,
+                     axis,
+                     containingBlockWidth,
+                     insidePadding)
                : alignAbsoluteChild(
-                     parent, child, direction, axis, containingBlockWidth);
+                     parent,
+                     child,
+                     direction,
+                     axis,
+                     containingBlockWidth,
+                     insidePadding);
   }
 }
 

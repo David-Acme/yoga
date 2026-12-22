@@ -29,8 +29,8 @@ struct Tree {
   YGNodeRef grid = YGNodeNewWithConfig(config);
   YGNodeRef child = YGNodeNewWithConfig(config);
 
-  // The child's containing block is the grid, or else the root, 7 points left of
-  // and 5 above a static grid
+  // The child's containing block is the grid, or else the root, 7 points left
+  // of and 5 above a static grid
   Tree(Flow flow, bool staticGrid, YGErrata errata) {
     YGConfigSetErrata(config, errata);
     YGNodeStyleSetWidth(root, 200);
@@ -73,8 +73,9 @@ struct Tree {
 TEST(YogaTest, grid_absolute_child_ignores_reverse_flows) {
   for (const Flow flow : kReversed) {
     for (const bool staticGrid : {false, true}) {
-      SCOPED_TRACE(testing::Message() << flow.direction << " " << flow.wrap
-                                      << " static " << staticGrid);
+      SCOPED_TRACE(
+          testing::Message()
+          << flow.direction << " " << flow.wrap << " static " << staticGrid);
       Tree tree{flow, staticGrid, YGErrataNone};
       tree.layout();
       EXPECT_EQ(tree.left(), 0.0f);
@@ -89,8 +90,9 @@ TEST(YogaTest, grid_absolute_child_ignores_reverse_flows) {
 TEST(YogaTest, grid_absolute_child_keeps_insets_in_reverse_flows) {
   for (const Flow flow : kReversed) {
     for (const bool staticGrid : {false, true}) {
-      SCOPED_TRACE(testing::Message() << flow.direction << " " << flow.wrap
-                                      << " static " << staticGrid);
+      SCOPED_TRACE(
+          testing::Message()
+          << flow.direction << " " << flow.wrap << " static " << staticGrid);
       Tree tree{flow, staticGrid, YGErrataNone};
       YGNodeStyleSetPosition(tree.child, YGEdgeLeft, 30);
       YGNodeStyleSetPosition(tree.child, YGEdgeTop, 40);
@@ -110,9 +112,10 @@ TEST(YogaTest, grid_absolute_child_forgets_earlier_layouts) {
     for (const Flow flow : kReversed) {
       for (const bool insets : {false, true}) {
         for (const bool wasFlex : {false, true}) {
-          SCOPED_TRACE(testing::Message()
-                       << errata << " " << flow.direction << " " << flow.wrap
-                       << " insets " << insets << " was flex " << wasFlex);
+          SCOPED_TRACE(
+              testing::Message()
+              << errata << " " << flow.direction << " " << flow.wrap
+              << " insets " << insets << " was flex " << wasFlex);
           Tree live{flow, true, errata};
           Tree fresh{flow, true, errata};
           for (Tree* tree : {&live, &fresh}) {
@@ -164,8 +167,8 @@ TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
   }
 }
 
-// css-grid-1 §9.4 places a child without insets as the only item of an area with
-// the content edges of the grid, or its padding edges when the grid is the
+// css-grid-1 §9.4 places a child without insets as the only item of an area
+// with the content edges of the grid, or its padding edges when the grid is the
 // containing block. Bit 1, of the padding edge of flex containers, has no say
 TEST(YogaTest, grid_absolute_child_static_position_edges) {
   constexpr int kBit1 = YGErrataAbsolutePositionWithoutInsetsExcludesPadding;
@@ -181,9 +184,9 @@ TEST(YogaTest, grid_absolute_child_static_position_edges) {
     for (const bool staticGrid : {false, true}) {
       for (const YGDirection direction : {YGDirectionLTR, YGDirectionRTL}) {
         for (int at = 0; at < 3; at++) {
-          SCOPED_TRACE(testing::Message()
-                       << errata << " static " << staticGrid << " direction "
-                       << direction << " at " << at);
+          SCOPED_TRACE(
+              testing::Message() << errata << " static " << staticGrid
+                                 << " direction " << direction << " at " << at);
           Tree tree{
               {YGFlexDirectionColumn, YGWrapNoWrap},
               staticGrid,
