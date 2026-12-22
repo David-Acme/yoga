@@ -99,6 +99,18 @@ reasons and when to try again are in the
 - Verdict: rejected. The merged buffer keeps a local count.
 - Try again: no condition recorded.
 
+## Child iterators without a `std::forward_list` of their own
+
+- Question: can the layout child iterator stop allocating under MSVC Debug
+  without costing instructions?
+- Base: `1959db36`. Method: an optional list and a climb through the owners, each
+  with and without the two inlining attributes; then the matrix.
+- Verdict: rejected. Every variant fails rows of the 0.1% gate, and the climb is
+  also wrong for shared children. Figures are in
+  [the study](2026-12-21-debug-stl-allocations.md#iterator-designs).
+- Try again: the optional list, if a later compiler passes the gate with it. The
+  climb, only if clones stop sharing children.
+
 ## Rejected without a measurement
 
 From the [performance plan](2026-12-17-perf-plan.md#ranked-plan):

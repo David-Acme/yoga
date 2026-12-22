@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/event/event.h>
+#include <yoga/style/Style.h>
 
 #include <cstddef>
 #include <memory>
@@ -33,6 +34,10 @@ class YGLifecycleLeakTest : public ::testing::Test {
  protected:
   void SetUp() override {
     Event::reset();
+    // The default grid style is built on first use and lives as long as the
+    // process. It is not a flow's leak, but its empty containers hold a block
+    // each under MSVC's debug STL, so build it before counting.
+    static_cast<void>(facebook::yoga::Style{}.gridTemplateColumns());
     live_ = liveAllocations();
   }
 

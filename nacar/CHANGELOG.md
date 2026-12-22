@@ -39,6 +39,9 @@ upstream `b38f9324`.
   library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
+- Reported percentage margins and paddings no longer keep values from an earlier
+  layout or from a measurement. A measure or baseline callback that reads its
+  node's margin, border or padding now gets the value of the call that runs it.
 - Without the `ContentSizedPercentWidthUnresolved` erratum, percentage flex
   bases follow the current size of the container
   ([react/yoga#2188](https://github.com/react/yoga/pull/2188)).
@@ -48,13 +51,12 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
-- Reported margins, borders and paddings that depend on the owner (percentages,
-  start and end edges) no longer keep values from an earlier layout or from a
-  measurement.
 
 ### Performance
 
 - A relayout no longer allocates for flex lines of up to 16 items.
+- A layout no longer allocates for up to 16 children out of `order`, and
+  walking children no longer allocates with MSVC's debug standard library.
 - Flex layout runs fewer instructions. The library is a few kilobytes larger.
 - Layout runs about 3% fewer instructions, because width, height and their limits
   are now resolved when a style is written. Each `Style` is 16 bytes larger;

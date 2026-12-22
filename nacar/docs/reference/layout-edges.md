@@ -8,33 +8,38 @@ tolerance: the edges are then those of the reused layout, like its positions.
 ## When they are written
 
 An edge is owner-dependent if it is a percent margin or padding, which resolves
-against the owner's width, or a logical start or end margin, padding or border,
-which resolves against the direction.
+against the owner's width.
 
 - A layout visit writes the edges from the style, the node's direction and the
   owner's width.
 - A layout answered from the node's cache rewrites them if the style has
-  owner-dependent edges.
-- A measure pass of such a node writes them while it runs and puts the previous
-  ones back when it returns. The min-content probe does the same around its
-  callback.
+  owner-dependent edges. So does a measure pass answered from the cache, if the
+  node also has a baseline callback.
+- A measure pass that visits a node with owner-dependent edges writes them while
+  it runs and puts the previous ones back when it returns.
+- The min-content probe writes the direction and the edges of the node whose
+  callback it is about to call, and puts the previous ones back. It changes
+  neither, because its walk also reaches nodes that no layout visits, such as
+  `display: contents` ones.
 
-Other edges are the same in every pass, so they need none of this.
+The other edges, logical start and end ones included, change only with the style
+or the direction. Either change makes the next layout visit the node.
 
 ## What callbacks see
 
 A measure, min-content or baseline callback that reads its node's edges gets the
 edges of the pass that calls it.
 
-A baseline callback runs after its node's measure visit, so a node that has one
-keeps the edges of that visit. If they changed, the layout cache of every node
+A baseline callback runs after its node's measure pass, so a node that has one
+keeps the edges of that pass. If they changed, the layout cache of every node
 above it is emptied, and the next layout visits the node again.
 
 ## Cost
 
 One bit in `Style`; no struct grows. A layout cache hit and a measure pass test
-the bit. A measure pass of a node with owner-dependent edges copies twelve
-floats twice.
+the bit. A measure pass of a node with owner-dependent edges copies twelve floats
+twice. The min-content probe writes and restores the edges of every leaf it
+probes, which is small next to the host callback that follows.
 
 ## Code
 

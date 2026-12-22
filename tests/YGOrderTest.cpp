@@ -8,6 +8,61 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace {
+
+// Lays out a row of `count` items of width 10 whose `order` runs against
+// document order, and checks where every one of them lands. With
+// `withContents`, the items 5 to 7 are children of a display: contents node.
+void expectReversedRow(std::size_t count, bool withContents) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeRef wrapper = nullptr;
+  std::vector<YGNodeRef> items;
+  for (std::size_t i = 0; i < count; ++i) {
+    YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetWidth(item, 10);
+    YGNodeStyleSetOrder(item, static_cast<int32_t>(count - i));
+    items.push_back(item);
+    YGNodeRef parent = root;
+    if (withContents && i >= 5 && i < 8) {
+      if (wrapper == nullptr) {
+        wrapper = YGNodeNew();
+        YGNodeStyleSetDisplay(wrapper, YGDisplayContents);
+        YGNodeInsertChild(root, wrapper, YGNodeGetChildCount(root));
+      }
+      parent = wrapper;
+    }
+    YGNodeInsertChild(parent, item, YGNodeGetChildCount(parent));
+  }
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  for (std::size_t i = 0; i < count; ++i) {
+    EXPECT_FLOAT_EQ(
+        static_cast<float>(10 * (count - 1 - i)), YGNodeLayoutGetLeft(items[i]))
+        << "item " << i << " of " << count;
+  }
+  YGNodeFreeRecursive(root);
+}
+
+} // namespace
+
+// 16 is the most that OrderedChildren sorts in its inline array; above it, it
+// sorts a copy.
+TEST(YogaTest, order_places_every_child_on_both_sides_of_the_inline_capacity) {
+  expectReversedRow(16, false);
+  expectReversedRow(17, false);
+}
+
+TEST(YogaTest, order_places_every_child_of_a_display_contents_node) {
+  expectReversedRow(16, true);
+  expectReversedRow(20, true);
+}
+
 TEST(YogaTest, order_change_lays_out_again) {
   YGNodeRef root = YGNodeNew();
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);

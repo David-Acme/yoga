@@ -153,6 +153,28 @@ void refreshLayoutEdges(
   setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
 }
 
+// The edges of a node answered from its cache. A layout writes them. So does a
+// measurement whose baseline callback reads them next; the node then keeps
+// them, and is visited again if they changed.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static void refreshCachedEdges(
+    yoga::Node* const node,
+    const Direction ownerDirection,
+    const float ownerWidth,
+    const bool performLayout) {
+  if (performLayout) {
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
+  } else if (node->hasBaselineFunc()) {
+    const LayoutResults::Edges laidOutEdges = node->getLayout().edges();
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    if (node->getLayout().edges() != laidOutEdges) {
+      invalidateOwnerLayouts(node);
+    }
+  }
+}
+
 static void measureNodeWithMeasureFunc(
     yoga::Node* const node,
     const Direction direction,
@@ -3119,8 +3141,8 @@ bool calculateLayoutInternal(
   }
 
   if (cachedResults != nullptr) {
-    if (performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
-      refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    if (node->style().hasOwnerDependentEdges()) [[unlikely]] {
+      refreshCachedEdges(node, ownerDirection, ownerWidth, performLayout);
     }
     layout->setMeasuredDimension(
         Dimension::Width, cachedResults->computedWidth);
@@ -3259,6 +3281,45 @@ static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
   return false;
 }
 
+// The max-content width of a root whose children have percentages of its width,
+// or undefined when no child has one.
+// Out of line: inlined into calculateLayout, the walk and the measurement
+// change its register allocation and cost instructions even when the layout is
+// answered from the cache.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static FloatOptional percentageRootWidth(
+    yoga::Node* const node,
+    const float ownerWidth,
+    const float ownerHeight,
+    const Direction ownerDirection,
+    const float height,
+    const SizingMode heightSizingMode,
+    LayoutData& markerData,
+    const uint32_t generationCount) {
+  if (!hasChildWithPercentageOfWidth(node)) {
+    return FloatOptional{};
+  }
+  calculateLayoutInternal(
+      node,
+      YGUndefined,
+      height,
+      ownerDirection,
+      SizingMode::MaxContent,
+      heightSizingMode,
+      ownerWidth,
+      ownerHeight,
+      false,
+      LayoutPassReason::kInitial,
+      markerData,
+      0, // tree root
+      generationCount);
+  return FloatOptional{
+      node->getLayout().measuredDimension(Dimension::Width) +
+      node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth)};
+}
+
 void calculateLayout(
     yoga::Node* const node,
     const float ownerWidth,
@@ -3357,25 +3418,20 @@ void calculateLayout(
   // lay it out at the width the measurement finds, as a node inside a tree is.
   // Measuring within a maximum width would resolve the percentages against it.
   if (widthSizingMode != SizingMode::StretchFit &&
-      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved) &&
-      hasChildWithPercentageOfWidth(node)) {
-    calculateLayoutInternal(
+      !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved)) {
+    const FloatOptional contentWidth = percentageRootWidth(
         node,
-        YGUndefined,
-        height,
-        ownerDirection,
-        SizingMode::MaxContent,
-        heightSizingMode,
         ownerWidth,
         ownerHeight,
-        false,
-        LayoutPassReason::kInitial,
+        ownerDirection,
+        height,
+        heightSizingMode,
         markerData,
-        0, // tree root
         generationCount);
-    width = node->getLayout().measuredDimension(Dimension::Width) +
-        node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth);
-    widthSizingMode = SizingMode::StretchFit;
+    if (contentWidth.isDefined()) {
+      width = contentWidth.unwrap();
+      widthSizingMode = SizingMode::StretchFit;
+    }
   }
   const bool didLayout = calculateLayoutInternal(
       node,
