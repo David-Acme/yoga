@@ -102,6 +102,10 @@ inline PhysicalEdge inlineEndEdge(
   return PhysicalEdge::Bottom;
 }
 
+// GCC's inliner stops inlining this lookup when the layout code grows a little
+#if __has_cpp_attribute(gnu::always_inline)
+[[gnu::always_inline]]
+#endif
 inline Dimension dimension(FlexDirection flexDirection) {
   switch (flexDirection) {
     case FlexDirection::Column:
