@@ -275,14 +275,18 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   `51582ccb` and `1c8fe20f`.
 - **Upstream:** none has a fix for both issues.
 - **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 12180 / 2929 to
-  1606 / 812, grid 12023 / 2984 to 1805 / 930, extended 4159 / 1266 to
+  1606 / 812, grid 12022 / 2984 to 1804 / 930, extended 4159 / 1266 to
   643 / 407, clones 538 / 343 to 83 / 71, clone grid 6044 / 2776 to 5831 / 2663.
   A few seeds that were clean now fail, or fail earlier
   ([which and why](spikes/2026-12-22-flex-basis-across-layouts.md)). Of 8000
-  random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048
-  with the default errata, from 5627.
+  random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048 with the default errata, from 5627.
+  The determinism hash changes in 114 of the 480 flat trees. With the parts
+  reverted in this order, the content instead of the `height` in a column
+  explains 18, `flex: <number>` as `0%` none, the contribution with no main size
+  26, the definiteness of percentages 12, and no longer reading a stored basis
+  the other 58.
   Every bench row costs 0.6% to 3.2% more instructions, with the same results,
-  measure calls and allocations: a full layout of nested nodes 2.9%, and
+  measure calls and allocations: a full layout of nested nodes 2.7%, and
   `no-change` 26 instructions.
 - **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
 

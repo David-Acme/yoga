@@ -68,7 +68,7 @@ on `integrate` fail, or fail earlier. Figures: 10000 seeds of 30 steps, first
 failing step of each kind. Flex and grid: `mismatch`. Extended: the ten kinds of
 `FailureKind`. The other kinds have no such seed.
 
-Against `integrate` `45542072`:
+Against `integrate` `a40d0dbd`:
 
 | Run, kind                | Clean before, failing after | Failing earlier                               |
 | ------------------------ | --------------------------- | --------------------------------------------- |
@@ -79,7 +79,7 @@ Against `integrate` `45542072`:
 | extended, clone mismatch | 5614                        | none                                          |
 | extended, clone grid     | 9782                        | 3831, 7897                                    |
 
-With the branch `rounding-final` (`19396ce3`) merged into both sides, flex goes
+With the branch `rounding-final` (`6be80ce8`) merged into both sides, flex goes
 from 10910 failing steps on 2449 seeds to 161 on 105, and grid from 10561 on
 2391 to 189 on 100. What is left of the table:
 

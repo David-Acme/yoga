@@ -98,8 +98,8 @@ which only `Classic` and `All` have.
 
 ## Consequences
 
-- Against `integrate` `45542072`: flex mismatch steps and seeds go from 12180 /
-  2929 to 1606 / 812, grid from 12023 / 2984 to 1805 / 930 and extended from
+- Against `integrate` `a40d0dbd`: flex mismatch steps and seeds go from 12180 /
+  2929 to 1606 / 812, grid from 12022 / 2984 to 1804 / 930 and extended from
   4159 / 1266 to 643 / 407.
 - Fresh layouts change. A percentage basis in a column sized to fit, and
   `flex: <number>` there, take the content into account.
