@@ -695,6 +695,27 @@ TEST(YogaTest, depth_of_a_node_given_another_parent) {
   YGNodeRemoveChild(source, moved);
 }
 
+// A box that becomes display: contents is a box no more, also for its children
+// once it is taken out of the tree
+TEST(YogaTest, depth_of_a_box_that_becomes_contents) {
+  Tree tree;
+  YGNodeStyleSetDepth(tree.root, 40);
+  YGNodeRef box = Tree::add(tree.root);
+  YGNodeStyleSetDepth(box, 30);
+  YGNodeStyleSetDepthAlignItems(box, YGDepthAlignStretch);
+  YGNodeRef child = Tree::add(box);
+  tree.layout();
+  EXPECT_DEPTH(child, 30, 0);
+
+  YGNodeStyleSetDisplay(box, YGDisplayContents);
+  tree.layout();
+  EXPECT_DEPTH(child, 0, 0);
+
+  YGNodeRemoveChild(tree.root, box);
+  EXPECT_DEPTH(child, 0, 0);
+  YGNodeFreeRecursive(box);
+}
+
 // A clone shares its children with the original, and a 2D layout answered from
 // the cache leaves them shared: the depth layout takes them, as a 2D layout
 // that lays them out does, and leaves the original's alone
