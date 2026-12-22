@@ -55,6 +55,13 @@ same code without writing and without skipping.
   the trees that use that config.
 - New code that writes a layout outside a performed layout of the node must
   clear the stamps above it. The history oracle fails when it does not.
+- An embedder that clears the flags pays the comparison, which the bench does not
+  see: in a list of 2000 nodes, 0.7 % more instructions when a row grows by whole
+  pixels, 2.7 % by part of a pixel and 0.5 % when the root is resized (GCC,
+  against the same code without the comparison).
+- Cloning a whole tree and laying it out takes 3.4 % to 4.8 % more instructions
+  than on `45542072`, about 27 per node: the shared marks and the 16 bytes a
+  `Node` grew with [rounding from unrounded edges](draft-pixel-rounding.md).
 
 ## Options considered
 
@@ -76,14 +83,19 @@ same code without writing and without skipping.
    see a change of scale, config or parent.
 6. Compare the unrounded values with those of the last pass. Lost: finding what
    changed would visit every node, which is what has to be avoided.
+7. For the flags, set `hasNewLayout` on every node the pass visits. Lost: it
+   would flag nodes whose values did not change, and the embedder would read
+   them again.
+8. Compare every visited node, flagged or not. Lost: a node that already has the
+   flag, and is read anyway, would pay for nothing.
 
 ## Confirmation
 
 `tests/YGRoundingSkipTest.cpp` counts the nodes a pass computes and checks each
 case against a full pass. `tests/YGRoundingFlagTest.cpp` reads trees only where
-the flags lead, among them random ones. The history oracle does that check after every layout,
-for flex, grid and the extended pass with clones, also at point scale factors 1,
-1.5, 2, 3 and 100 (`HistoryOracle.SkippedRoundingMatchesFullPass`). The bench
+the flags lead, among them random ones. The history oracle does that check after
+every layout, for flex, grid and the extended pass with clones, also at point
+scale factors 1, 1.5, 2, 3 and 100 (`HistoryOracle.SkippedRoundingMatchesFullPass`). The bench
 scenarios `list … grow-whole`, `list … grow-fraction` and `… clone-leaf` hold the
 instruction counts.
 
