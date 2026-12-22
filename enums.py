@@ -167,6 +167,14 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Keep Yoga's legacy position of an absolutely positioned child of a
+        # grid container: it follows flex-direction and flex-wrap, which do not
+        # apply to a grid (css-flexbox-1 §5.1, §5.2), so a reverse direction
+        # measures the child from the far edge, over its insets, and
+        # wrap-reverse swaps the ends of its alignment. Without insets the child
+        # is placed in the padding box of a grid that is not its containing
+        # block, where css-grid-1 §9.2 takes the content box.
+        ("GridAbsoluteLegacyStaticPosition", 1 << 27),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
         # Enable all errata except for "StretchFlexBasis" (Defaults behavior

@@ -9,7 +9,7 @@ number, gets no bit.
 
 ## 1. Take a bit
 
-Bits 0 to 12 are used. Agree the next number with the auditor before you write
+Bits 0 to 12 and 27 are used. Agree the next number with the auditor before you write
 code, because other open work may hold it. Never reuse a number.
 
 ## 2. Write the failing test
@@ -59,8 +59,8 @@ fixture, use `data-errata="MyOldBehavior"`.
 
 ## 6. Check the fork's tools
 
-- The extended oracle pass draws bits 0 to 22
-  (`CONFIG_ERRATA_MASK` in `nacar/oracle/src/Model.h`). A higher bit needs a
+- The extended oracle pass draws bits 0 to 22 and 27
+  (`CONFIG_ERRATA_MASK` in `nacar/oracle/src/Model.h`). Another bit needs a
   wider mask.
 - Run the [oracle](../../oracle/README.md). Counts must not rise.
 - Run the [determinism program](../../determinism/README.md). A spec fix may
