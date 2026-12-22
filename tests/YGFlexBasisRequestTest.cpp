@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 // A flex basis comes from the request its container is laid out for, never from
@@ -512,6 +513,45 @@ TEST(YogaTest, classic_errata_resolve_a_percent_basis_at_a_max_content_width) {
 
     EXPECT_FLOAT_EQ(120.0f, YGNodeLayoutGetWidth(row)) << errata;
     EXPECT_FLOAT_EQ(60.0f, YGNodeLayoutGetWidth(items[0])) << errata;
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
+
+// A row sized by its content measures the column with its item's content as the
+// item's contribution. The pass that has a main size starts from the flex basis
+// again, under WebFlexBasis too: Chrome with `min-height: 0` gives 10. The
+// errata that keep a stored basis give the contribution
+TEST(YogaTest, web_flex_basis_is_not_the_contribution_of_an_earlier_pass) {
+  const std::array<std::pair<YGErrata, float>, 2> cases = {
+      {{YGConfigGetErrata(YGConfigGetDefault()), 10.0f},
+       {YGErrataClassic, 20.0f}}};
+  for (const auto& [errata, height] : cases) {
+    YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    YGConfigSetExperimentalFeatureEnabled(
+        config, YGExperimentalFeatureWebFlexBasis, true);
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(root, 100);
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(row, YGAlignFlexStart);
+    YGNodeInsertChild(root, row, 0);
+    YGNodeRef column = YGNodeNewWithConfig(config);
+    YGNodeInsertChild(row, column, 0);
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasis(item, 10);
+    YGNodeStyleSetFlexGrow(item, 1);
+    YGNodeInsertChild(column, item, 0);
+    YGNodeRef content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, 20);
+    YGNodeStyleSetHeight(content, 20);
+    YGNodeInsertChild(item, content, 0);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_FLOAT_EQ(height, YGNodeLayoutGetHeight(item)) << errata;
 
     YGNodeFreeRecursive(root);
     YGConfigFree(config);
