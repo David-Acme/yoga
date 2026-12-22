@@ -232,3 +232,32 @@
   <div style="min-width: 100%; max-width: 200px;">XXXX XXXX XXXX XXXX</div>
   <div style="width: max-content; min-width: 100%; max-width: 200px;">XXXX XXXX XXXX XXXX</div>
 </div>
+
+<div id="min_above_max_root_text_wraps" style="min-width: 150px; max-width: 100px; align-items: flex-start;">XXXX XXXX XXXX XXXX XXXX XXXX</div>
+
+<div id="min_above_max_overflow_row_end" style="width: 300px; height: 40px; align-items: flex-start;">
+  <div style="flex-direction: row; justify-content: flex-end; min-width: 110px; max-width: 105px;">
+    <div style="min-width: 120px; height: 10px;"></div>
+  </div>
+</div>
+
+<div id="min_above_max_overflow_column_centred" style="width: 100px; min-height: 70px; max-height: 50px; justify-content: center;">
+  <div style="height: 130px;"></div>
+</div>
+
+<div id="min_above_max_absolute_wraps" style="width: 300px; height: 100px;">
+  <div style="position: absolute; min-width: 105px; max-width: 55px;">XXX XXX XXX XXX XXX XXX XXX XXX</div>
+</div>
+
+<div id="min_above_max_absolute_ratio_height" style="width: 300px; height: 300px;">
+  <div style="position: absolute; min-height: 175px; max-height: 100px; aspect-ratio: 0.5;"></div>
+</div>
+
+<div id="min_above_max_percent_text_wraps" style="width: 200px; align-items: flex-start;">
+  <div style="min-width: 75%; max-width: 25%;">XXX XXX XXX XXX XXX XXX</div>
+</div>
+
+<div id="min_above_max_web_basis_item" data-experiments="WebFlexBasis" style="flex-direction: row; max-width: 160px; height: 20px;">
+  <div style="flex-basis: 175px; flex-shrink: 2;"></div>
+  <div style="min-width: 50px; max-width: 0px;"></div>
+</div>

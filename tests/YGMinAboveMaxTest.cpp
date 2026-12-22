@@ -84,6 +84,30 @@ TEST(YogaTest, min_above_max_root_under_an_owner_size) {
   }
 }
 
+// A browser does not offer content a height, so only the measure function can
+// see that the root offers the minimum
+TEST(YogaTest, min_above_max_root_offers_the_minimum_height) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetMinHeight(root, 80);
+  YGNodeStyleSetMaxHeight(root, 40);
+  float offered = 0;
+  YGNodeSetContext(root, &offered);
+  YGNodeSetMeasureFunc(
+      root,
+      [](YGNodeConstRef node,
+         float /*width*/,
+         YGMeasureMode /*widthMode*/,
+         float height,
+         YGMeasureMode /*heightMode*/) {
+        *static_cast<float*>(YGNodeGetContext(node)) = height;
+        return YGSize{.width = 10, .height = 10};
+      });
+  YGNodeCalculateLayout(root, 200, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(80, offered);
+  EXPECT_FLOAT_EQ(80, YGNodeLayoutGetHeight(root));
+  YGNodeFree(root);
+}
+
 TEST(YogaTest, min_above_max_grid_lanes) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetExperimentalFeatureEnabled(
