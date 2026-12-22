@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <stdexcept>
@@ -556,7 +557,8 @@ int runExtendedPass(const Options& options) {
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"
             << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
-            << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+            << "fingerprint " << std::hex << std::setw(16) << std::setfill('0')
+            << fingerprint << std::dec << "\n";
   std::cerr << "elapsed_seconds " << elapsed << "\n";
 
   for (std::size_t index = 0; index < CLASS_COUNT; ++index) {
@@ -767,7 +769,8 @@ int main(int argc, char** argv) {
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"
             << "nondeterministic_seeds " << nondeterministicSeeds << "\n"
-            << "fingerprint " << std::hex << fingerprint << std::dec << "\n";
+            << "fingerprint " << std::hex << std::setw(16) << std::setfill('0')
+            << fingerprint << std::dec << "\n";
   if (options.magnitudes) {
     std::cout << "mismatch_visible_seeds " << mismatchVisibleSeeds
               << " invisible " << mismatchSeeds - mismatchVisibleSeeds << "\n"

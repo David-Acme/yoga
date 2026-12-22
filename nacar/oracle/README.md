@@ -132,7 +132,7 @@ form ends in ` x`. On top of the flex edits it adds:
 
 - Per-node configs. The planner makes a pool of three configs with point scales
   0, 1, 1.25, 1.5, 2 and 3, and random errata subsets of the single flags
-  at bits 0 to 22. A node's config can change (`setconfig`), and a config's scale
+  at bits 0 to 22 and 27. A node's config can change (`setconfig`), and a config's scale
   or errata can change in place (`configscale`, `configerrata`). The fresh tree
   mirrors every config of the pool, including unused ones.
 - Node types. `YGNodeSetNodeType` to Default or Text on any node, containers
