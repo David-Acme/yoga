@@ -1,14 +1,15 @@
 # Allocations under MSVC's debug standard library
 
-> **Dated study.** Date: 2026-12-21. Base commit: `1959db36`; `5c672834` for the
-> [last section](#merge-with-5c672834).
+> **Dated study.** Date: 2026-12-21. Base commit: `1959db36`, then
+> [`5c672834`](#merge-with-5c672834) and, on 2026-12-22,
+> [`7a01af0d`](#merge-with-7a01af0d).
 >
 > **Still valid:** the causes and the iterator designs.
 >
-> **Overtaken:** by the last section, the `noinline` on
-> `hasChildWithPercentageOfWidth` and the stack figures. Current facts are in
+> **Overtaken:** by the later sections, both attributes of
+> [inlining](#inlining) and the earlier stack figures. Current facts are in
 > [layout algorithm](../reference/layout-algorithm.md#allocations). The decision
-> is a [draft record](../decisions/0014-child-walks-without-containers.md).
+> is [record 0014](../decisions/0014-child-walks-without-containers.md).
 
 ## Question
 
@@ -259,3 +260,93 @@ branch with that commit merged in, against it:
 
 The audit's mutants and four of this branch's own were run on the code before
 this last merge. Each one failed a test.
+
+## Merge with `7a01af0d`
+
+The branch drops `always_inline` from `justifyMainAxis` (`ec112ed7`).
+
+### Cycles without `always_inline`
+
+The auditor measured hardware cycles of the branch with the attribute
+(`ed8d5461`) and without it. GCC 16.2, change against `1626767e`, with two
+standard errors.
+
+| Case                    | With attribute | Without (in use) | Function orders |
+| ----------------------- | -------------: | ---------------: | --------------: |
+| nested 10,000 full      |  -0.64% (0.62) |    -2.42% (0.55) |              60 |
+| nested 10,000 leaf-size |  -0.36% (0.97) |    -1.69% (1.02) |              36 |
+| nested 200 root-resize  |  -0.67% (0.85) |    -2.47% (0.79) |              36 |
+| flat 10,000 full        |  -1.15% (1.38) |    -1.69% (1.47) |              36 |
+| flat 10,000 leaf-size   |  +2.31% (1.57) |    +0.63% (1.14) |              36 |
+| text 10,000 full        |  +1.06% (1.25) |    +0.57% (1.27) |              30 |
+| text 10,000 leaf-size   |  +0.92% (1.99) |    +0.51% (1.76) |              30 |
+
+Instructions go the other way. Against the same commit, the branch passes the
+gate with the attribute. Without it, 18 of 45 rows rise above 0.1%, by at most
+0.93% (`text-2000-leaf-size`).
+
+The likely reason is the frame of `calculateLayoutImpl`, which recurses, while
+`justifyMainAxis` does not: its `sub rsp` is 0x428 with the attribute and 0x358
+without it (0x398 on the base). This cause is not proved.
+
+Clang 23.1 inlines the function by itself, with or without the attribute: same
+code size and instruction count. Forced out of line (`noinline`), it costs time
+there. Nested 10,000 full over 40 orders: inline -0.52% (0.56), out of line
++0.63% (0.78). So neither attribute is used.
+
+### Instructions against `7a01af0d`
+
+No row of 45 is above the gate, and all 45 run fewer instructions: flat full
+-1.8%, nested 10,000 full -1.1%. GCC 16.2 keeps `justifyMainAxis` out of line in
+`7a01af0d` too, so the 18 rows above do not fail against this commit. Cycles
+were not measured against it.
+
+### Children in reverse `order`
+
+No bench row has `order`. This is the nested tree of 2,000 nodes, 8 children per
+container, with the children of each container in reverse `order`. Instructions
+under cachegrind, GCC 16.2, Release. The layout hashes are equal.
+
+| Operation   | `7a01af0d` |     Branch | Change | Allocations on `7a01af0d` | On the branch |
+| ----------- | ---------: | ---------: | -----: | ------------------------: | ------------: |
+| full        | 16,541,345 | 15,855,677 |  -4.1% |     3,130 (150,184 bytes) |             0 |
+| root-resize |  8,908,481 |  8,554,528 |  -4.0% |      1,870 (89,720 bytes) |             0 |
+| leaf-size   |  2,338,263 |  2,274,232 |  -2.7% |        344 (16,512 bytes) |             0 |
+
+### Stack per level against `7a01af0d`
+
+Same method as above.
+
+| Build             | Flex `7a01af0d` | Flex with the branch | Grid `7a01af0d` | Grid with the branch |
+| ----------------- | --------------: | -------------------: | --------------: | -------------------: |
+| GCC 16.2, `-O2`   |           1,184 |                1,472 |           2,480 |                2,768 |
+| Clang 23.1, `-O2` |           1,168 |                1,312 |           2,432 |                2,576 |
+| GCC 16.2, Debug   |           1,664 |                1,792 |           3,088 |                3,216 |
+
+With GCC at `-O2` the frame of `calculateLayoutImpl` grows by the same 288 bytes
+(0x238 to 0x358): the inline array, and other inlining choices in that function.
+
+### Depth tests on MSVC Debug
+
+On `integrate` the fork's CI failed 14 allocation tests in MSVC Debug (run
+50969352661): the 12 above, and `depth_layout_allocates_nothing` and
+`depth_of_a_flat_tree_allocates_the_root_record_once`. The walks of
+`CalculateDepth.cpp` use `getLayoutChildren`, so each one built a
+`forward_list`.
+
+Emulation with GCC Debug: `7a01af0d`, with a member in the iterator that
+allocates one block when it is built, as MSVC's proxy does, fails both depth
+tests. The branch passes them. MSVC itself was not run on this merge.
+
+`MaxContent.cpp` walks children with the same iterator and builds no container.
+The double sums of `FlexLine.cpp` add none.
+
+### Gates on the merge with `7a01af0d`
+
+- GCC Debug and Clang Release with `-Wextra`: no warning, 1,945 of 1,945 tests.
+- Clang ASan and UBSan without the oracle passes: 1,940 of 1,940, no report.
+- Determinism, GCC and Clang: `549d6ce4…`, and `943b7c26…` with Classic forced,
+  as on `integrate`.
+- Bench: no failed row of 45. Layout hashes and measure calls are equal in all 45. Type sizes are identical.
+- The oracle was not run again: the determinism hash and the bench layout hashes
+  are those of `integrate`.

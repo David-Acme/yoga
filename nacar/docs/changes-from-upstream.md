@@ -56,15 +56,14 @@ None of them adds an [erratum](reference/errata.md).
 - **Changed:** up to 16 children are sorted in an inline array
   (`OrderedChildren.h`). The iterator keeps its own linked stack
   (`LayoutableChildren.h`). Flattening, sorting and the measurement of a root
-  with percentage-width children are functions that are never inlined, and
-  `justifyMainAxis` is always inlined.
-- **Commits:** `7dd7ee63`, `9d415577`, `900620a3`, `d69bdd26`.
+  with percentage-width children are functions that are never inlined.
+- **Commits:** `7dd7ee63`, `9d415577`, `900620a3`, `d69bdd26`, `ec112ed7`.
 - **Upstream:** none recorded.
 - **Effect:** no layout change: the determinism hash and the oracle output are
   the same. A layout with up to 16 children out of `order` no longer allocates,
-  and MSVC Debug passes the allocation tests. 45 scenarios against `58443809`:
-  none above the 0.1% gate, flat full layouts -1.7%. A level of recursion uses
-  144 to 256 more bytes of stack
+  and MSVC Debug passes the allocation tests. 45 scenarios against `7a01af0d`:
+  all run fewer instructions, flat full layouts -1.8%. A level of recursion uses
+  128 to 288 more bytes of stack
   ([layout algorithm](reference/layout-algorithm.md#stack)).
 
 ### A fixed type for the C enums in C++

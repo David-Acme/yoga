@@ -117,9 +117,9 @@ containers uses these bytes of stack per level:
 
 | Build             | Flex  | Grid  |
 | ----------------- | ----- | ----- |
-| GCC 16.2, `-O2`   | 1,664 | 2,976 |
-| Clang 23.1, `-O2` | 1,328 | 2,592 |
-| GCC 16.2, Debug   | 1,920 | 3,344 |
+| GCC 16.2, `-O2`   | 1,472 | 2,768 |
+| Clang 23.1, `-O2` | 1,312 | 2,576 |
+| GCC 16.2, Debug   | 1,792 | 3,216 |
 
 MSVC was not measured. The method is in the
 [study](../spikes/2026-12-21-debug-stl-allocations.md#stack-per-level).
