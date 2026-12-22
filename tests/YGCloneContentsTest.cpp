@@ -266,14 +266,13 @@ TEST(CloneContents, changed_child_leaves_or_is_taken_before_the_next_layout) {
     layOut(fresh, 100);
     expectSameLayout(copy, fresh);
 
-    // A taken child is the copy's to free, and the original still holds it
-    YGNodeFreeRecursive(copy);
+    // The original still holds a taken child, so it lets go before the copy
+    // frees it
     if (takeOver) {
       YGNodeRemoveAllChildren(root);
-      YGNodeFree(root);
-    } else {
-      YGNodeFreeRecursive(root);
     }
+    YGNodeFreeRecursive(copy);
+    YGNodeFreeRecursive(root);
     YGNodeFreeRecursive(fresh);
   }
 }
