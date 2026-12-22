@@ -327,10 +327,12 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   determinism `109674ab`, oracle `da71d0f1`.
 - **Upstream:** none recorded.
 - **Effect:** only trees with a minimum above a maximum change. 318 of the 480
-  determinism trees change, and with Classic forced none does. Oracle, 10000 seeds: flex mismatch steps and seeds 14281 /
-  3513 to 14230 / 3499, grid 14887 / 3729 to 14799 / 3704, grid non-finite 15 /
-  5 to 10 / 4, extended mismatch 5208 / 1748 to 5207 / 1752. Some seeds that
-  passed now fail, on history bugs that a definite size reaches. 45 scenarios,
+  determinism trees change, and with Classic forced none does. Oracle, 10000
+  seeds, against `a40d0dbd`: flex mismatch steps and seeds 12180 / 2929 to
+  12119 / 2905, grid 12022 / 2984 to 11921 / 2961, grid non-finite 15 / 5 to 10 /
+  4, extended mismatch 4159 / 1266 to 4146 / 1263. Some seeds that passed now
+  fail, on history faults that a definite size reaches: pixel rounding of a
+  cached subtree, and an owner size that the cache entry does not compare. 45 scenarios,
   GCC, against `27af0062`: none is above the margin, and the deltas run from
   -0.22% to 0.00% instructions. The library text grows by 1,237 bytes.
 - **Decision:** [draft](decisions/draft-minimum-wins-over-maximum.md).
