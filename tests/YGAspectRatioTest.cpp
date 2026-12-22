@@ -1081,3 +1081,137 @@ TEST(
   YGNodeFreeRecursive(column);
   YGConfigFree(config);
 }
+
+TEST(
+    YogaTest,
+    row_stretched_content_box_ratio_item_keeps_cross_margin_with_overrides_errata) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexAspectRatioOverridesCrossSize);
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 200);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, YGBoxSizingContentBox);
+  YGNodeStyleSetAspectRatio(item, 2.0f);
+  YGNodeStyleSetWidth(item, 100);
+  YGNodeStyleSetMargin(item, YGEdgeTop, 5);
+  YGNodeStyleSetMargin(item, YGEdgeBottom, 7);
+  YGNodeStyleSetPadding(item, YGEdgeTop, 3);
+  YGNodeStyleSetPadding(item, YGEdgeBottom, 3);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0, YGNodeLayoutGetLeft(item));
+  EXPECT_FLOAT_EQ(5, YGNodeLayoutGetTop(item));
+  EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(56, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+TEST(
+    YogaTest,
+    column_stretched_content_box_ratio_item_keeps_cross_margin_with_overrides_errata) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexAspectRatioOverridesCrossSize);
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 200);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, YGBoxSizingContentBox);
+  YGNodeStyleSetAspectRatio(item, 0.5f);
+  YGNodeStyleSetHeight(item, 100);
+  YGNodeStyleSetMargin(item, YGEdgeLeft, 5);
+  YGNodeStyleSetMargin(item, YGEdgeRight, 7);
+  YGNodeStyleSetPadding(item, YGEdgeLeft, 3);
+  YGNodeStyleSetPadding(item, YGEdgeRight, 3);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(5, YGNodeLayoutGetLeft(item));
+  EXPECT_FLOAT_EQ(0, YGNodeLayoutGetTop(item));
+  EXPECT_FLOAT_EQ(56, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(100, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+namespace {
+
+// Lays out a 750px wide, 300px tall root with one stretched border-box item of
+// aspect ratio 2 and a 10px start margin, and expects the item size.
+void expectStretchedRatioItemSize(
+    YGFlexDirection direction,
+    YGDirection writingDirection,
+    float expectedWidth,
+    float expectedHeight) {
+  const auto config = YGConfigNew();
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, direction);
+  YGNodeStyleSetWidth(root, 750);
+  YGNodeStyleSetHeight(root, 300);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, YGBoxSizingBorderBox);
+  YGNodeStyleSetAspectRatio(item, 2.0f);
+  YGNodeStyleSetMargin(item, YGEdgeLeft, 10);
+  YGNodeStyleSetMargin(item, YGEdgeTop, 10);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, writingDirection);
+  EXPECT_FLOAT_EQ(expectedWidth, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(expectedHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+} // namespace
+
+TEST(
+    YogaTest,
+    column_stretched_border_box_ratio_item_adds_cross_margin_by_default) {
+  expectStretchedRatioItemSize(YGFlexDirectionColumn, YGDirectionLTR, 740, 370);
+  expectStretchedRatioItemSize(YGFlexDirectionColumn, YGDirectionRTL, 740, 370);
+}
+
+TEST(
+    YogaTest,
+    row_stretched_border_box_ratio_item_adds_cross_margin_by_default) {
+  expectStretchedRatioItemSize(YGFlexDirectionRow, YGDirectionLTR, 580, 290);
+}
+
+// A margin in percent of the width, in a wrapping row's measure and after the
+// row is resized: live and new trees agree.
+TEST(YogaTest, stretched_ratio_item_keeps_a_percentage_margin_after_resize) {
+  const auto build = [](float width) {
+    const auto root = YGNodeNew();
+    YGNodeStyleSetWidth(root, width);
+    const auto item = YGNodeNew();
+    YGNodeStyleSetAspectRatio(item, 2.0f);
+    YGNodeStyleSetMarginPercent(item, YGEdgeVertical, 10);
+    YGNodeInsertChild(root, item, 0);
+    return root;
+  };
+  const auto live = build(400);
+  for (const float width : {400.0f, 200.0f, 1000.0f}) {
+    YGNodeStyleSetWidth(live, width);
+    YGNodeCalculateLayout(live, YGUndefined, YGUndefined, YGDirectionLTR);
+    const auto item = YGNodeGetChild(live, 0);
+    EXPECT_FLOAT_EQ(width, YGNodeLayoutGetWidth(item));
+    EXPECT_FLOAT_EQ(width / 2, YGNodeLayoutGetHeight(item));
+    const auto fresh = build(width);
+    YGNodeCalculateLayout(fresh, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(
+        YGNodeLayoutGetHeight(YGNodeGetChild(fresh, 0)),
+        YGNodeLayoutGetHeight(item));
+    YGNodeFreeRecursive(fresh);
+  }
+  YGNodeFreeRecursive(live);
+}
