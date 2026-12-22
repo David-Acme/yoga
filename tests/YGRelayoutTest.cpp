@@ -889,13 +889,10 @@ TEST(YogaTest, content_sized_root_clone_resolves_basis_against_its_width) {
   }
 }
 
-TEST(
-    YogaTest,
-    content_sized_root_keeps_point_basis_from_measurement_as_on_main) {
-  // A length basis with no percentage is stored as before: measured with no
-  // width, the row stores the item's 10px content as its basis and keeps it
-  // in the layout at the measured width. Chrome uses the 50px basis, as Yoga
-  // does with WebFlexBasis.
+TEST(YogaTest, content_sized_root_uses_point_basis_after_measurement) {
+  // Measured with no width, the row reads the item's 10px content. Laid out at
+  // the measured width, it reads the 50px basis, as Chrome does: a basis is
+  // never taken from another pass.
   const auto config = YGConfigNew();
   YGConfigSetErrata(config, YGErrataNone);
   const auto root = YGNodeNewWithConfig(config);
@@ -912,7 +909,7 @@ TEST(
   YGNodeInsertChild(root, sibling, 1);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(10, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(item));
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);

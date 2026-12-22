@@ -188,10 +188,7 @@ void applyBox(YGNodeRef node, Box box) {
   }
 }
 
-Chain buildChain(
-    YGConfigRef config,
-    const std::vector<Box>& boxes,
-    Item kind) {
+Chain buildChain(YGConfigRef config, const std::vector<Box>& boxes, Item kind) {
   Chain chain{YGNodeNewWithConfig(config), {}};
   chain.nodes.push_back(chain.root);
   YGNodeRef owner = chain.root;
@@ -256,10 +253,7 @@ int countHistoryDependentLayouts(YGConfigRef config) {
         for (int layout = 0; layout < Layouts; ++layout) {
           Chain chain = buildChain(config, boxes, static_cast<Item>(kind));
           YGNodeCalculateLayout(
-              chain.root,
-              Sizes[layout / 3],
-              Sizes[layout % 3],
-              YGDirectionLTR);
+              chain.root, Sizes[layout / 3], Sizes[layout % 3], YGDirectionLTR);
           fresh[layout] = readLayout(chain);
           YGNodeFreeRecursive(chain.root);
         }
@@ -353,5 +347,31 @@ TEST(YogaTest, classic_errata_keep_the_flex_basis_of_a_column) {
     EXPECT_FLOAT_EQ(test.second, YGNodeLayoutGetHeight(items[1]));
     YGNodeFreeRecursive(root);
   }
+  YGConfigFree(config);
+}
+
+// The erratum keeps a stored basis, so a layout depends on the ones before it
+TEST(YogaTest, errata_keep_a_flex_basis_between_layouts) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexBasisKeptBetweenPasses);
+
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 100);
+
+  YGNodeRef percentBasis = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(percentBasis, 50);
+  YGNodeInsertChild(root, percentBasis, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  // ContentSizedPercentWidthUnresolved, on by default, makes a percentage
+  // basis keep the value of the first layout
+  ASSERT_FLOAT_EQ(150, YGNodeLayoutGetWidth(percentBasis));
+
+  YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }

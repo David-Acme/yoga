@@ -30,13 +30,16 @@ struct CachedMeasurement {
   SizingMode heightSizingMode{SizingMode::MaxContent};
 
   // Whether the node's height was definite, so that its children's percentage
-  // heights resolved against it.
+  // heights resolved against it, and whether it was for their flex bases,
+  // which no erratum widens.
   bool hasDefiniteHeight{true};
+  bool isHeightDefinite{true};
 
   bool operator==(CachedMeasurement measurement) const {
     bool isEqual = widthSizingMode == measurement.widthSizingMode &&
         heightSizingMode == measurement.heightSizingMode &&
-        hasDefiniteHeight == measurement.hasDefiniteHeight;
+        hasDefiniteHeight == measurement.hasDefiniteHeight &&
+        isHeightDefinite == measurement.isHeightDefinite;
 
     if (!yoga::isUndefined(availableWidth) ||
         !yoga::isUndefined(measurement.availableWidth)) {

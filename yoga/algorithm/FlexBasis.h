@@ -424,17 +424,28 @@ inline bool computeFlexBasisForChild(
             styleFlexBasis, direction, mainAxis, mainAxisOwnerSize, ownerWidth)
       : FloatOptional{};
 
+  const bool keepsFlexBasis =
+      node->hasErrata(Errata::FlexBasisKeptBetweenPasses);
   // A container whose style sets `max-content` is measured without a main
   // size, where its items' flex bases in points count, as under `WebFlexBasis`
-  // (css-flexbox-1 §9.9.3)
+  // (css-flexbox-1 §9.9.3). Laid out at the `max-content` main size that came
+  // from that, the items take the same bases.
+  const bool hasMaxContentMainSize = !keepsFlexBasis &&
+      styleFlexBasis.isPoints() && !child->getConfig()->useWebFlexBasis() &&
+      node->style().hasMaxContentSize() &&
+      node->style().dimension(dimension(mainAxis)).isMaxContent();
   const bool webFlexBasis = hasLengthBasis &&
-      (child->getConfig()->useWebFlexBasis() ||
+      (child->getConfig()->useWebFlexBasis() || hasMaxContentMainSize ||
        (yoga::isUndefined(mainAxisSize) && node->style().hasMaxContentSize()));
   const bool hasExactMainSize =
       (isMainAxisRow ? widthMode : heightMode) == SizingMode::StretchFit;
 
-  bool useResolvedFlexBasis =
-      resolvedFlexBasis.isDefined() && yoga::isDefined(mainAxisSize);
+  // A percentage of an indefinite height stands for the content
+  // (css-flexbox-1 §9.8)
+  bool useResolvedFlexBasis = resolvedFlexBasis.isDefined() &&
+      yoga::isDefined(mainAxisSize) && !hasMaxContentMainSize &&
+      (keepsFlexBasis || isMainAxisRow || !styleFlexBasis.isPercent() ||
+       node->getLayout().isHeightDefinite());
   bool isFlexibleLengthInContentSizedRow = false;
   bool usesMaxContentContribution = false;
   bool flexBasisCapsContent = false;
@@ -469,7 +480,8 @@ inline bool computeFlexBasisForChild(
     // out again at the size this gives it, so there the contribution is also
     // the item's flex base size.
     usesMaxContentContribution = styleFlexBasis.isPoints() &&
-        (yoga::isUndefined(mainAxisSize) || isFlexibleLengthInContentSizedRow);
+        (yoga::isUndefined(mainAxisSize) || hasMaxContentMainSize ||
+         isFlexibleLengthInContentSizedRow);
     // Without `WebFlexBasis`, a container that sets `max-content` leaves the
     // content uncapped: Yoga gives an item with a length flex basis no
     // automatic minimum, which in CSS keeps at least the content's min-content
@@ -484,24 +496,17 @@ inline bool computeFlexBasisForChild(
   }
 
   if (useResolvedFlexBasis) {
-    // A basis computed earlier in this layout may come from the item's
-    // content, if the container was first measured with no main size. Replace
-    // it once the container has an exact main size, where the items flex from
-    // their flex bases. A container sized by its content within an available
-    // size keeps it, as the item's contribution to that size. Without the
-    // erratum, a container resolves a percentage basis, and the length basis
-    // of an item with percentage padding, every time instead: they resolve
-    // against its main size and width, which may differ from when they were
-    // stored, in a later layout or when a root is laid out at the width its
-    // measurement found. For these items this replaces the rules above.
-    const bool resolvesAgainstContainer =
-        (styleFlexBasis.isPercent() || child->style().hasPercentPadding()) &&
-        !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved);
-    if (child->getLayout().computedFlexBasis.isUndefined() ||
-        resolvesAgainstContainer ||
-        (webFlexBasis &&
-         (hasExactMainSize ||
-          child->getLayout().computedFlexBasisGeneration != generationCount))) {
+    // The basis comes from this request, never from one an earlier pass
+    // stored. `WebFlexBasis` keeps its own within a layout. The erratum keeps
+    // a stored one, as a container sized by its content then does with the
+    // content an earlier pass measured.
+    const bool keepsStoredFlexBasis =
+        child->getLayout().computedFlexBasis.isDefined() &&
+        (webFlexBasis ? !hasExactMainSize &&
+                 child->getLayout().computedFlexBasisGeneration ==
+                     generationCount
+                      : keepsFlexBasis);
+    if (!keepsStoredFlexBasis) {
       const FloatOptional paddingAndBorder = FloatOptional(
           paddingAndBorderForAxis(child, mainAxis, direction, ownerWidth));
       child->setLayoutComputedFlexBasis(
@@ -642,6 +647,12 @@ inline bool computeFlexBasisForChild(
         if (hasHeightIndependentSubtree) {
           applyHeightFitContent = false;
         }
+      }
+      // A length basis that does not apply leaves the content, measured with
+      // no main size
+      if (hasLengthBasis && !keepsFlexBasis &&
+          (!webFlexBasis || hasMaxContentMainSize) && !isMainAxisRow) {
+        applyHeightFitContent = false;
       }
       if (applyHeightFitContent && yoga::isUndefined(childHeight) &&
           yoga::isDefined(height)) {

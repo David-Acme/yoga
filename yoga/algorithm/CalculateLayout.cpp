@@ -72,6 +72,37 @@ static bool isIndefiniteMainSizeOfColumnItem(
       node->style().aspectRatio().isUndefined();
 }
 
+// Whether percentages of the node's height are definite to its items' flex
+// bases: css-flexbox-1 §9.8 whatever the errata, so that a column item's height
+// is definite only where its owner's is. The owner's pass that runs this one
+// has recorded its own.
+static bool isHeightDefiniteForFlexBases(
+    const yoga::Node* const node,
+    const SizingMode heightSizingMode,
+    const float ownerHeight,
+    const uint32_t depth) {
+  // Nothing reads it without items, and the erratum keeps the old rules
+  if (node->getChildCount() == 0 ||
+      node->hasErrata(Errata::FlexBasisKeptBetweenPasses)) {
+    return true;
+  }
+  if (heightSizingMode != SizingMode::StretchFit) {
+    return false;
+  }
+  const yoga::Node* owner = node->getOwner();
+  while (owner != nullptr && owner->style().display() == Display::Contents) {
+    owner = owner->getOwner();
+  }
+  // The root of a calculation has no pass of its owner, and an absolute box
+  // resolves against a containing block that is laid out
+  const bool isOwnerIndefinite = depth > 1 && owner != nullptr &&
+      owner->style().display() == Display::Flex &&
+      node->style().positionType() != PositionType::Absolute &&
+      !owner->getLayout().isHeightDefinite();
+  return !isIndefiniteMainSizeOfColumnItem(
+      node, isOwnerIndefinite ? YGUndefined : ownerHeight);
+}
+
 void constrainMaxSizeForMode(
     const yoga::Node* node,
     Direction direction,
@@ -2891,6 +2922,17 @@ std::optional<float> calculateLayoutImpl(
   return std::nullopt;
 }
 
+// Whether the definiteness of the node's height can change its layout: a child
+// reads it for a percentage flex basis, or passes it on to its own children
+static bool readsHeightDefiniteness(const yoga::Node* const node) {
+  const auto& children = node->getChildren();
+  return std::any_of(
+      children.begin(), children.end(), [](const yoga::Node* const child) {
+        return child->getChildCount() > 0 ||
+            child->processFlexBasis().isPercent();
+      });
+}
+
 //
 // This is a wrapper around the calculateLayoutImpl function. It determines
 // whether the layout request is redundant and can be skipped.
@@ -2902,19 +2944,23 @@ std::optional<float> calculateLayoutImpl(
 // A cached result holds only for the owner size it was computed against when
 // the node's style resolves a percentage against that size. If the node has
 // children, it also holds only while the node's height is as definite as it
-// was, which their percentage heights depend on.
+// was for their percentage heights and, where one of them can read it, for
+// their flex bases.
 static bool isCachedForOwnerSize(
     const yoga::Node* const node,
     const CachedMeasurement& cachedMeasurement,
     const float ownerWidth,
     const float ownerHeight,
-    const bool hasDefiniteHeight) {
+    const bool hasDefiniteHeight,
+    const bool isHeightDefinite) {
   return (!node->style().resolvesAgainstOwnerWidth() ||
           yoga::inexactEquals(cachedMeasurement.ownerWidth, ownerWidth)) &&
       (!node->style().resolvesAgainstOwnerHeight() ||
        yoga::inexactEquals(cachedMeasurement.ownerHeight, ownerHeight)) &&
       (node->getChildCount() == 0 ||
-       cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight);
+       (cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight &&
+        (cachedMeasurement.isHeightDefinite == isHeightDefinite ||
+         !readsHeightDefiniteness(node))));
 }
 
 bool calculateLayoutInternal(
@@ -2943,6 +2989,9 @@ bool calculateLayoutInternal(
       node->hasErrata(Errata::PercentHeightAgainstIndefiniteOwner) ||
       (heightSizingMode == SizingMode::StretchFit &&
        !isIndefiniteMainSizeOfColumnItem(node, ownerHeight));
+  const bool isHeightDefinite =
+      isHeightDefiniteForFlexBases(node, heightSizingMode, ownerHeight, depth);
+  layout->setIsHeightDefinite(isHeightDefinite);
 
   CachedMeasurement* cachedResults = nullptr;
 
@@ -3001,7 +3050,8 @@ bool calculateLayoutInternal(
             layout->cachedLayout,
             ownerWidth,
             ownerHeight,
-            hasDefiniteHeight)) {
+            hasDefiniteHeight,
+            isHeightDefinite)) {
       cachedResults = &layout->cachedLayout;
     } else {
       // Try to use the measurement cache.
@@ -3025,7 +3075,8 @@ bool calculateLayoutInternal(
                 layout->cachedMeasurements[i],
                 ownerWidth,
                 ownerHeight,
-                hasDefiniteHeight)) {
+                hasDefiniteHeight,
+                isHeightDefinite)) {
           cachedResults = &layout->cachedMeasurements[i];
           break;
         }
@@ -3043,7 +3094,8 @@ bool calculateLayoutInternal(
             layout->cachedLayout,
             ownerWidth,
             ownerHeight,
-            hasDefiniteHeight)) {
+            hasDefiniteHeight,
+            isHeightDefinite)) {
       cachedResults = &layout->cachedLayout;
     }
   } else {
@@ -3054,7 +3106,12 @@ bool calculateLayoutInternal(
           yoga::inexactEquals(measurement.availableWidth, availableWidth) &&
           yoga::inexactEquals(measurement.availableHeight, availableHeight) &&
           isCachedForOwnerSize(
-              node, measurement, ownerWidth, ownerHeight, hasDefiniteHeight)) {
+              node,
+              measurement,
+              ownerWidth,
+              ownerHeight,
+              hasDefiniteHeight,
+              isHeightDefinite)) {
         cachedResults = &measurement;
         break;
       }
@@ -3144,6 +3201,7 @@ bool calculateLayoutInternal(
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
     newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
+    newCacheEntry->isHeightDefinite = isHeightDefinite;
   }
 
   if (performLayout) {

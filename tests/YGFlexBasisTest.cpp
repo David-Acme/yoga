@@ -591,7 +591,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(item));
   ASSERT_NE(nullptr, context.clone);
 
-  // Two flexible children keep the clone's cached basis in use
+  // With two flexible children, the clone takes its basis from this request and
+  // not the one stored for a sole item. Chrome gives 50 to each.
   const auto cloneOwner = YGNodeNew();
   YGNodeStyleSetFlexDirection(cloneOwner, YGFlexDirectionRow);
   const auto peer = YGNodeNew();
@@ -600,7 +601,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   YGNodeInsertChild(cloneOwner, context.clone, 0);
   YGNodeInsertChild(cloneOwner, peer, 1);
   YGNodeCalculateLayout(cloneOwner, 100, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(peer));
 
   YGNodeFreeRecursive(cloneOwner);
   YGNodeFreeRecursive(root);
