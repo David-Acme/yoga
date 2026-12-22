@@ -262,6 +262,7 @@ TEST(YogaTest, rounding_of_a_copied_node_sees_the_original_laid_out_again) {
 TEST(YogaTest, rounding_of_a_clone_sees_a_shared_node_taken_by_another_tree) {
   const Config config;
   YGNodeRef original = list(config);
+  YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
   layout(original);
   YGNodeRef clone = YGNodeClone(original);
   settle(clone, 1);
@@ -291,6 +292,7 @@ TEST(YogaTest, rounding_of_a_clone_sees_a_shared_node_taken_by_another_tree) {
 TEST(YogaTest, rounding_of_a_clone_sees_the_cell_of_a_freed_row_move) {
   const Config config;
   YGNodeRef original = list(config);
+  YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
   layout(original);
   YGNodeRef clone = YGNodeClone(original);
   settle(clone, 1);
@@ -314,6 +316,24 @@ TEST(YogaTest, rounding_of_a_clone_sees_the_cell_of_a_freed_row_move) {
   for (YGNodeRef cell : cells) {
     YGNodeFree(cell);
   }
+}
+
+// The original removes a row, which resets it, and a clone still holds it: its
+// cells are now rounded from the origin.
+TEST(YogaTest, rounding_of_a_clone_sees_a_shared_row_removed) {
+  const Config config;
+  YGNodeRef original = list(config);
+  YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
+  layout(original);
+  YGNodeRef clone = YGNodeClone(original);
+  layout(clone);
+  YGNodeRef row = child(original, 2);
+  YGNodeRemoveChild(original, row);
+  layout(clone);
+  EXPECT_TRUE(roundedInFull(clone));
+  YGNodeFreeRecursive(clone);
+  YGNodeFreeRecursive(original);
+  YGNodeFreeRecursive(row);
 }
 
 // A change of config or type marks the original's path dirty, not the clone
@@ -346,16 +366,17 @@ TEST(YogaTest, rounding_of_a_clone_sees_a_type_set_on_a_shared_node) {
   YGNodeFreeRecursive(original);
 }
 
-// A layout started on a row writes its cells as if the row were the root, and a
-// clone of the root shares the row.
-TEST(YogaTest, rounding_of_a_clone_sees_a_layout_started_on_a_shared_row) {
+// A layout started on a cell writes it as if it were the root, and a clone of
+// the root shares it.
+TEST(YogaTest, rounding_of_a_clone_sees_a_layout_started_on_a_shared_cell) {
   const Config config;
   YGNodeRef original = list(config);
   YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
+  YGNodeStyleSetWidthPercent(child(child(original, 2), 1), 10);
   layout(original);
   YGNodeRef clone = YGNodeClone(original);
   layout(clone);
-  layout(child(original, 2), 90);
+  layout(child(child(original, 2), 1), 90);
   layout(clone);
   EXPECT_TRUE(roundedInFull(clone));
   YGNodeFreeRecursive(clone);
@@ -365,6 +386,7 @@ TEST(YogaTest, rounding_of_a_clone_sees_a_layout_started_on_a_shared_row) {
 TEST(YogaTest, rounding_sees_a_node_given_to_another_parent) {
   const Config config;
   YGNodeRef original = list(config);
+  YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
   layout(original);
   YGNodeRef row = child(original, 0);
   std::vector<YGNodeRef> cells = {child(row, 0), child(row, 1)};
@@ -437,8 +459,9 @@ TEST(YogaTest, rounding_sees_a_layout_started_on_an_inner_node) {
   const Config config;
   YGNodeRef root = list(config);
   YGNodeStyleSetPadding(root, YGEdgeTop, 0.5F);
+  YGNodeStyleSetWidthPercent(child(child(root, 2), 1), 10);
   layout(root);
-  layout(child(root, 2), 90);
+  layout(child(child(root, 2), 1), 90);
   layout(root);
   EXPECT_TRUE(roundedInFull(root));
   YGNodeFreeRecursive(root);
@@ -591,13 +614,14 @@ TEST(YogaTest, rounding_writes_one_nan) {
   const Config config;
   YGNodeRef root = newBox(config);
   YGNodeRef box = addChild(root, config, 10);
-  YGNodeStyleSetPadding(box, YGEdgeLeft, 3e38F);
-  YGNodeRef inside = addChild(box, config, 5);
-  YGNodeStyleSetMargin(inside, YGEdgeLeft, 3e38F);
-  YGNodeStyleSetWidth(inside, 10);
+  YGNodeStyleSetMargin(box, YGEdgeLeft, -3e38F);
+  YGNodeStyleSetPosition(box, YGEdgeLeft, -3e38F);
   layout(root);
   EXPECT_EQ(
-      std::bit_cast<uint32_t>(YGNodeLayoutGetWidth(inside)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetLeft(box)),
+      std::bit_cast<uint32_t>(YGUndefined));
+  EXPECT_EQ(
+      std::bit_cast<uint32_t>(YGNodeLayoutGetWidth(box)),
       std::bit_cast<uint32_t>(YGUndefined));
   YGNodeFreeRecursive(root);
 }
@@ -627,6 +651,25 @@ TEST(YogaTest, rounding_after_a_root_with_the_earlier_rounding) {
   YGNodeSetConfig(root, earlier.ref);
   layout(root);
   YGNodeSetConfig(root, config.ref);
+  layout(root);
+  EXPECT_TRUE(roundedInFull(root));
+  YGNodeFreeRecursive(root);
+}
+
+// The earlier rounding floors the public position of a text box again, which
+// far from the origin is a float below the whole pixel it was floored to.
+TEST(YogaTest, rounding_after_the_earlier_rounding_of_a_kept_text_box) {
+  const Config config{1.5F};
+  const Config own{1.5F};
+  YGNodeRef root = newBox(own);
+  YGNodeRef box = addChild(root, config, 10);
+  YGNodeRef text = addChild(box, config, 5);
+  YGNodeSetNodeType(text, YGNodeTypeText);
+  YGNodeStyleSetMargin(text, YGEdgeLeft, 66666.67F);
+  layout(root);
+  YGConfigSetErrata(own.ref, YGErrataPixelGridRoundingFeedsLayout);
+  layout(root);
+  YGConfigSetErrata(own.ref, YGErrataNone);
   layout(root);
   EXPECT_TRUE(roundedInFull(root));
   YGNodeFreeRecursive(root);

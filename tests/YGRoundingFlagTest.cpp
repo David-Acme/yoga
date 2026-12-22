@@ -136,6 +136,21 @@ TEST(YogaTest, rounding_flags_a_display_contents_node_on_the_way) {
   EXPECT_EQ(stale(tree.root, view), 0);
 }
 
+// Flags left set below a display: contents node without one say nothing about
+// the way to it
+TEST(YogaTest, rounding_flags_a_display_contents_node_above_flagged_boxes) {
+  Moved tree{true};
+  View view;
+  layout(tree.root);
+  read(tree.root, view);
+  YGNodeSetHasNewLayout(tree.box, true);
+  YGNodeSetHasNewLayout(tree.inside, true);
+  YGNodeStyleSetWidth(tree.spacer, 10.3F);
+  layout(tree.root);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+}
+
 TEST(YogaTest, rounding_leaves_the_flag_of_a_box_it_does_not_change) {
   Moved tree;
   View view;
@@ -182,6 +197,23 @@ TEST(YogaTest, rounding_flags_a_change_at_another_scale_below_a_moved_box) {
   tree.moveBy(1, view);
   read(tree.root, view);
   EXPECT_EQ(stale(tree.root, view), 0);
+  YGNodeSetConfig(tree.inside, tree.config);
+  YGConfigFree(other);
+}
+
+// The box inside keeps its part of its own pixel, so its subtree is skipped,
+// while the edge it is measured from moves by another part
+TEST(YogaTest, rounding_flags_a_skipped_box_that_changes_at_another_scale) {
+  Moved tree;
+  YGConfigRef other = YGConfigNew();
+  YGConfigSetPointScaleFactor(other, 2);
+  YGNodeSetConfig(tree.inside, other);
+  YGNodeRef deepest = addBox(tree.inside, 3, 2, other);
+  View view;
+  tree.moveBy(0.5F, view);
+  read(tree.root, view);
+  EXPECT_EQ(stale(tree.root, view), 0);
+  YGNodeSetConfig(deepest, tree.config);
   YGNodeSetConfig(tree.inside, tree.config);
   YGConfigFree(other);
 }
@@ -233,7 +265,7 @@ TEST(YogaTest, cached_layout_of_an_owned_node_keeps_its_rounded_size) {
   YGNodeRef box = YGNodeNew();
   YGNodeInsertChild(root, box, 0);
   YGNodeStyleSetWidth(box, 33.4F);
-  YGNodeStyleSetHeight(box, 10);
+  YGNodeStyleSetHeight(box, 10.4F);
   YGNodeCalculateLayout(box, 100, 100, YGDirectionLTR);
   const Box first = boxOf(box);
   EXPECT_EQ(YGNodeLayoutGetWidth(box), 33);
@@ -250,7 +282,7 @@ TEST(YogaTest, cached_layout_of_an_owned_node_keeps_the_values_of_its_owner) {
   YGNodeRef box = YGNodeNew();
   YGNodeInsertChild(root, box, 0);
   YGNodeStyleSetWidth(box, 33.4F);
-  YGNodeStyleSetHeight(box, 10);
+  YGNodeStyleSetHeight(box, 10.4F);
   layout(root);
   const Box owners = boxOf(box);
   YGNodeCalculateLayout(box, 100, 100, YGDirectionLTR);
