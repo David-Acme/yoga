@@ -567,6 +567,33 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   [item limits](#item-limits-and-the-owner-size-in-the-cache). `Config` grows
   from 56 to 64 bytes.
 
+### Children that `YGNodeSetChildren` drops
+
+- **Wrong:** as upstream, it reset and released every child it dropped, also one
+  that another node owns. On a clone, which holds the children of its source,
+  that destroyed the source's layout: its children read NaN, also after it was
+  laid out again, since it stayed clean.
+- **Changed:** only a dropped child that the node owns is reset and released, as
+  `YGNodeRemoveAllChildren` and `YGNodeSwapChild` do. `yoga/YGNode.cpp`.
+- **Upstream:** the code at `b38f9324` resets them all; no issue or pull request
+  recorded.
+- **Effect:** a caller sees that a dropped child of another node keeps its owner
+  and results, so `YGNodeInsertChild` refuses it. Fresh layouts do not change.
+  No erratum bit: none is left, and the old result was a destroyed tree.
+
+### Trees shared between threads
+
+- **Wrong:** which calls may run at once on trees that share nodes was not said,
+  and taking a shared node reset its depth record, a bit field, while another
+  thread could be copying the node. Upstream has no depth record.
+- **Changed:** the record moved from `LayoutResults` to an atomic byte of
+  `Node`, in padding it had, so the reset and the copy do not race. The sizes and
+  the plain memory copy of `LayoutResults` stay. The
+  [reference page](reference/threads.md) lists the calls. `yoga/node/Node.h`,
+  `yoga/node/NodeAtomic.h`.
+- **Effect:** none on layouts. `Node::setLayout` resets the record.
+- **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+
 ## Tools
 
 `nacar/bench/` also measures

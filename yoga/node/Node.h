@@ -25,6 +25,7 @@
 #include <yoga/enums/NodeType.h>
 #include <yoga/enums/PhysicalEdge.h>
 #include <yoga/node/LayoutResults.h>
+#include <yoga/node/NodeAtomic.h>
 #include <yoga/node/NodeRareData.h>
 #include <yoga/node/SharedMark.h>
 #include <yoga/style/Style.h>
@@ -326,8 +327,17 @@ class YG_EXPORT Node : public ::YGNode {
     }
   }
 
+  DepthSource depthSource() const {
+    return depthSource_.load();
+  }
+
+  void setDepthSource(DepthSource depthSource) {
+    depthSource_.store(depthSource);
+  }
+
   void setLayout(const LayoutResults& layout) {
     layout_ = layout;
+    depthSource_.store(DepthSource::None);
   }
 
   void setLineIndex(size_t lineIndex) {
@@ -457,44 +467,6 @@ class YG_EXPORT Node : public ::YGNode {
  private:
   void uncountLeavingChild(const Node* child);
 
-  /**
-   * A value with atomic loads and stores, relaxed unless said otherwise. A node
-   * shared between trees can have its owner read by a layout pass on one thread
-   * while a clone of its previous owner, on another thread, writes it, and can
-   * be numbered by two clones at once. Copies read the value once, so Node keeps
-   * its defaulted copy operations.
-   */
-  template <
-      typename T,
-      std::memory_order LoadOrder = std::memory_order_relaxed,
-      std::memory_order StoreOrder = std::memory_order_relaxed>
-  class NodeAtomic {
-   public:
-    NodeAtomic() = default;
-    NodeAtomic(const NodeAtomic& other) noexcept : value_(other.load()) {}
-    NodeAtomic& operator=(const NodeAtomic& other) noexcept {
-      store(other.load());
-      return *this;
-    }
-
-    T load() const noexcept {
-      return value_.load(LoadOrder);
-    }
-
-    void store(T value) noexcept {
-      value_.store(value, StoreOrder);
-    }
-
-    // Leaves a value other than `expected` as it is
-    void replace(T expected, T value) noexcept {
-      value_.compare_exchange_strong(
-          expected, value, StoreOrder, std::memory_order_relaxed);
-    }
-
-   private:
-    std::atomic<T> value_{};
-  };
-
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
 
@@ -509,6 +481,9 @@ class YG_EXPORT Node : public ::YGNode {
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
   SharedMark sharedMark_;
+  // Beside the layout results, so that their copy stays a plain memory copy: a
+  // taken child has it reset while another thread copies it
+  NodeAtomic<DepthSource> depthSource_;
   // Given by YGNodeClone and taken away by dirtying, so that equal ones other
   // than 0 mean clean copies. A thread that reads a number given on another one
   // also has to see the count it came from, or it takes the number for an old
