@@ -1031,6 +1031,34 @@ TEST(YogaTest, percent_flex_basis_in_a_grid_lanes_item_with_its_own_height) {
   YGConfigFree(config);
 }
 
+// So is an item under a display: contents child of the lanes
+TEST(YogaTest, percent_flex_basis_in_a_grid_lanes_item_under_contents) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  YGNodeRef lanes = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(lanes, YGDisplayGridLanes);
+  YGNodeStyleSetWidth(lanes, 200);
+  YGNodeRef contents = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeInsertChild(lanes, contents, 0);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetHeight(item, 80);
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(contents, item, 0);
+  YGNodeRef half = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasisPercent(half, 50);
+  YGNodeInsertChild(item, half, 0);
+
+  YGNodeCalculateLayout(lanes, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(80.0f, YGNodeLayoutGetHeight(item));
+  EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(half));
+
+  YGNodeFreeRecursive(lanes);
+  YGConfigFree(config);
+}
+
 // Without their experimental feature grid lanes are a flex container, here a
 // column: an item sized by its content gives no height to the flex basis of its
 // own item

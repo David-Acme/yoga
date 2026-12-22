@@ -112,6 +112,23 @@ TEST_F(YGPercentBoundsOwnerSizeTest, row_minimum_width) {
       resizeBoth);
 }
 
+// The limit of any item of the line counts, not only that of the first
+TEST_F(YGPercentBoundsOwnerSizeTest, row_minimum_width_of_the_second_item) {
+  expectFreshItem(
+      [&](float size) {
+        Tree tree = columnOwner(config, size, YGFlexDirectionRow);
+        tree.item = append(tree.container, YGNodeNewWithConfig(config));
+        YGNodeStyleSetMinWidthPercent(tree.item, 30.0f);
+        return tree;
+      },
+      200.0f,
+      100.0f,
+      YGNodeLayoutGetWidth,
+      60.0f,
+      30.0f,
+      resizeBoth);
+}
+
 // The item's own layout takes its maximum from the container, so the bound
 // that the container used shows in what is left for a sibling to grow into
 TEST_F(YGPercentBoundsOwnerSizeTest, row_maximum_width) {

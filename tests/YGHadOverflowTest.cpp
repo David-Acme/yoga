@@ -557,6 +557,22 @@ TEST_P(YogaTest_HadOverflowHistory, container_reports_an_item_of_a_known_size) {
   EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root));
 }
 
+// The children of a display: contents child are items of the container above it
+TEST_P(YogaTest_HadOverflowHistory, container_reports_an_item_under_contents) {
+  for (const auto display : {YGDisplayFlex, YGDisplayGrid}) {
+    const auto made = boxes(80);
+    YGNodeStyleSetDisplay(made.root, display);
+    YGNodeRemoveChild(made.root, made.box);
+    const auto contents = node(made.root);
+    YGNodeStyleSetDisplay(contents, YGDisplayContents);
+    YGNodeInsertChild(contents, made.box, 0);
+    layout(made.root);
+    EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box)) << display;
+    EXPECT_FALSE(YGNodeLayoutGetHadOverflow(contents)) << display;
+    EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.root)) << display;
+  }
+}
+
 // Wrapped and baseline aligned containers lay their items out again when they
 // align their lines
 TEST_P(YogaTest_HadOverflowHistory, container_that_aligns_lines_reports_items) {
