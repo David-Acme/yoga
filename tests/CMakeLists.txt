@@ -60,6 +60,7 @@ gtest_discover_tests(yogatests DISCOVERY_TIMEOUT 120)
 # The tests that run threads, on their own, so that a ThreadSanitizer build
 # needs no other test
 add_executable(yogathreadtests EXCLUDE_FROM_ALL
+    YGConfigThreadsTest.cpp
     YGNodeOwnerTest.cpp
     YGNodeSwapChildTest.cpp
     YGSharedTreeThreadsTest.cpp
