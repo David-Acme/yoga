@@ -62,7 +62,10 @@ inline bool isColumnStretchEdge(
   const auto& ownerStyle = owner->style();
   const auto& childStyle = child->style();
   const auto childWidth = child->getProcessedDimension(Dimension::Width);
-  return isFlexContainer(owner) && isColumn(ownerStyle.flexDirection()) &&
+  // Not isFlexContainer: no layout of grid lanes without their feature differs
+  // here, and the call costs instructions in every flex tree
+  return ownerStyle.display() == Display::Flex &&
+      isColumn(ownerStyle.flexDirection()) &&
       ownerStyle.flexWrap() == Wrap::NoWrap &&
       childStyle.positionType() != PositionType::Absolute &&
       !childStyle.aspectRatio().isDefined() &&

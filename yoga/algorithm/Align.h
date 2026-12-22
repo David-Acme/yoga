@@ -22,8 +22,9 @@ inline Align resolveChildAlignment(
       ? node->style().alignItems()
       : child->style().alignSelf();
 
-  if (isFlexContainer(node) && align == Align::Baseline &&
-      isColumn(node->style().flexDirection())) {
+  // The display last: almost no item is aligned by its baseline
+  if (align == Align::Baseline && isColumn(node->style().flexDirection()) &&
+      isFlexContainer(node)) {
     return Align::FlexStart;
   }
 
