@@ -724,6 +724,19 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   million before. No erratum: fresh layouts do not change.
 - **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
+### Which functions are inlined
+
+- **Wrong:** not a layout fault. GCC's choice of what to inline moved with any
+  change to `CalculateLayout.cpp`, so instruction counts of unrelated scenarios
+  moved by up to 4 %.
+- **Changed:** the functions that run for every line, item or empty leaf are
+  flattened, and the cold and recursive ones they call are kept out of line
+  (`yoga/algorithm/Flatten.h`, `CalculateLayout.cpp`, `FlexLine.cpp`).
+- **Upstream:** no issue or pull request recorded.
+- **Effect:** no change of any layout. Fewer instructions, more code
+  ([figures](decisions/draft-inline-shape.md)).
+- **Decision:** [what is inlined](decisions/draft-inline-shape.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
