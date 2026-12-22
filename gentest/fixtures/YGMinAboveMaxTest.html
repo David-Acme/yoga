@@ -1,0 +1,158 @@
+<!-- A minimum above the maximum wins (css2 §10.4): the maximum is applied
+     first, then the minimum. Each case sends the size through another part of
+     the layout. -->
+
+<div id="min_above_max_root_leaf" style="min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+
+<div id="min_above_max_root_container" style="min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;">
+  <div style="height: 10px;"></div>
+</div>
+
+<div id="min_above_max_leaf_auto_width" style="width: 300px; align-items: flex-start;">
+  <div style="min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_leaf_auto_height" style="width: 300px; height: 300px; flex-direction: row; align-items: flex-start;">
+  <div style="min-height: 150px; max-height: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_leaf_percent" style="width: 200px; height: 200px; align-items: flex-start;">
+  <div style="min-width: 75%; max-width: 50%; min-height: 40%; max-height: 20%;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_leaf_content_box" style="width: 300px; align-items: flex-start;">
+  <div style="box-sizing: content-box; padding: 20px; min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_empty_leaf" style="width: 300px; align-items: flex-start;">
+  <div style="padding: 10px; min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;"></div>
+</div>
+
+<div id="min_above_max_fixed_size" style="width: 300px; align-items: flex-start;">
+  <div style="width: 200px; height: 200px; min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;"></div>
+</div>
+
+<div id="min_above_max_below_padding" style="width: 300px; align-items: flex-start;">
+  <div style="padding: 30px; min-width: 40px; max-width: 10px; min-height: 40px; max-height: 10px;">XXXXXXXXXXXXXXXXXXXX</div>
+  <div style="box-sizing: content-box; padding: 30px; min-width: 40px; max-width: 10px; min-height: 40px; max-height: 10px;">XXXXXXXXXXXXXXXXXXXX</div>
+  <div style="padding: 30px; min-width: 70px; max-width: 10px; min-height: 70px; max-height: 10px;"></div>
+</div>
+
+<div id="min_above_max_margin" style="width: 300px; align-items: flex-start;">
+  <div style="margin: 5px; min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_stretch_narrow" style="width: 80px;">
+  <div style="min-width: 150px; max-width: 100px;">XXXX XXXX XXXX XXXX</div>
+</div>
+
+<div id="min_above_max_text_narrow" style="width: 80px; height: 100px; align-items: flex-start;">
+  <div style="min-width: 150px; max-width: 100px;">XXXX XXXX XXXX XXXX</div>
+</div>
+
+<div id="min_above_max_row_grow" style="width: 300px; height: 20px; flex-direction: row;">
+  <div style="flex-grow: 1; flex-basis: 0px; min-width: 200px; max-width: 100px;"></div>
+  <div style="flex-grow: 1; flex-basis: 0px;"></div>
+</div>
+
+<div id="min_above_max_row_shrink" style="width: 300px; height: 20px; flex-direction: row;">
+  <div style="flex-shrink: 1; width: 300px; min-width: 200px; max-width: 100px;"></div>
+  <div style="flex-shrink: 1; width: 300px;"></div>
+</div>
+
+<div id="min_above_max_column_grow" style="width: 20px; height: 300px;">
+  <div style="flex-grow: 1; flex-basis: 0px; min-height: 200px; max-height: 100px;"></div>
+  <div style="flex-grow: 1; flex-basis: 0px;"></div>
+</div>
+
+<div id="min_above_max_row_percent" style="width: 300px; height: 20px; flex-direction: row;">
+  <div style="flex-grow: 1; min-width: 70%; max-width: 30%;"></div>
+  <div style="flex-grow: 1;"></div>
+</div>
+
+<div id="min_above_max_wrap" style="width: 250px; flex-direction: row; flex-wrap: wrap;">
+  <div style="flex-basis: 10px; height: 10px; min-width: 100px; max-width: 50px;"></div>
+  <div style="flex-basis: 10px; height: 10px; min-width: 100px; max-width: 50px;"></div>
+  <div style="flex-basis: 10px; height: 10px; min-width: 100px; max-width: 50px;"></div>
+</div>
+
+<div id="min_above_max_justify" style="width: 300px; height: 20px; flex-direction: row; justify-content: center;">
+  <div style="min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_container_cross" style="width: 300px; flex-direction: row; align-items: flex-start;">
+  <div style="min-height: 150px; max-height: 100px; min-width: 120px; max-width: 60px;">
+    <div style="height: 200px; width: 200px;"></div>
+  </div>
+</div>
+
+<div id="min_above_max_container_percent_child" style="width: 300px; align-items: flex-start;">
+  <div style="min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;">
+    <div style="position: absolute; width: 50%; height: 50%;"></div>
+  </div>
+</div>
+
+<div id="min_above_max_align_content" style="width: 100px; flex-direction: row; flex-wrap: wrap; align-content: center; min-height: 100px; max-height: 40px;">
+  <div style="width: 60px; height: 10px;"></div>
+  <div style="width: 60px; height: 10px;"></div>
+</div>
+
+<div id="min_above_max_min_content" data-errata="None" style="width: 100px; height: 40px; flex-direction: row;">
+  <div style="flex-shrink: 1;">
+    <div style="min-width: 150px; max-width: 100px;">XXXXXXXXXXXXXXXXXXXX</div>
+  </div>
+  <div style="width: 40px;"></div>
+</div>
+
+<div id="min_above_max_auto_min" data-errata="None" style="width: 100px; height: 40px; flex-direction: row;">
+  <div style="flex-shrink: 1; max-width: 100px; min-width: 150px;">XXXXXXXXXXXXXXXXXXXX</div>
+  <div style="width: 40px;"></div>
+</div>
+
+<div id="min_above_max_absolute_insets" style="width: 200px; height: 200px;">
+  <div style="position: absolute; left: 50px; right: 50px; top: 50px; bottom: 50px; min-width: 150px; max-width: 120px; min-height: 150px; max-height: 120px;"></div>
+</div>
+
+<div id="min_above_max_absolute_definite" style="width: 200px; height: 200px;">
+  <div style="position: absolute; width: 200px; height: 200px; min-width: 150px; max-width: 100px; min-height: 150px; max-height: 100px;"></div>
+</div>
+
+<div id="min_above_max_absolute_percent" style="width: 200px; height: 200px;">
+  <div style="position: absolute; min-width: 75%; max-width: 50%; min-height: 75%; max-height: 50%;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_grid_container" style="display: grid; min-width: 150px; max-width: 100px; min-height: 80px; max-height: 40px;">
+  <div>XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_grid_item" style="display: grid; width: 300px; height: 300px; grid-template-columns: 200px; grid-template-rows: 200px;">
+  <div style="min-width: 150px; max-width: 100px; min-height: 150px; max-height: 100px;"></div>
+</div>
+
+<div id="min_above_max_grid_item_content" style="display: grid; width: 300px; grid-template-columns: auto; justify-items: start;">
+  <div style="min-width: 150px; max-width: 100px; min-height: 50px; max-height: 20px;">XXXXXXXXXXXXXXXXXXXX</div>
+</div>
+
+<div id="min_above_max_wrapping_row_fit_content" data-errata="None" style="width: 400px; align-items: flex-start;">
+  <div style="flex-direction: row; flex-wrap: wrap;">
+    <div style="min-width: 150px; max-width: 100px; height: 10px;"></div>
+    <div style="width: 50px; height: 10px;"></div>
+  </div>
+</div>
+
+<div id="min_above_max_flexed_row_min_content" data-errata="None" style="width: 100px; height: 20px; flex-direction: row;">
+  <div style="flex-direction: row; flex-shrink: 1;">
+    <div style="flex-grow: 1; min-width: 150px; max-width: 100px; height: 10px;"></div>
+  </div>
+</div>
+
+<div id="min_above_max_content_sized_row" data-errata="None" data-experiments="WebFlexBasis" style="width: 200px; align-items: flex-start;">
+  <div style="flex-direction: row; min-width: 80px; max-width: 40px;">
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="width: 20px; height: 10px;"></div>
+    </div>
+  </div>
+</div>
