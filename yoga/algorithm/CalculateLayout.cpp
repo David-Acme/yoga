@@ -122,6 +122,28 @@ void refreshLayoutEdges(
   setLayoutEdges(node, node->resolveDirection(ownerDirection), ownerWidth);
 }
 
+// The edges of a node answered from its cache. A layout writes them. So does a
+// measurement whose baseline callback reads them next; the node then keeps
+// them, and is visited again if they changed.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+static void refreshCachedEdges(
+    yoga::Node* const node,
+    const Direction ownerDirection,
+    const float ownerWidth,
+    const bool performLayout) {
+  if (performLayout) {
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
+  } else if (node->hasBaselineFunc()) {
+    const LayoutResults::Edges laidOutEdges = node->getLayout().edges();
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    if (node->getLayout().edges() != laidOutEdges) {
+      invalidateOwnerLayouts(node);
+    }
+  }
+}
+
 static void measureNodeWithMeasureFunc(
     yoga::Node* const node,
     const Direction direction,
@@ -3061,21 +3083,9 @@ bool calculateLayoutInternal(
     }
   }
 
-  // A measure pass leaves the edges of the last layout, which a layout answered
-  // from an ancestor's cache keeps. Its callbacks still read the edges of this
-  // pass. A baseline callback runs after the pass, even one answered from the
-  // cache, so a node that has one keeps the edges of the measure pass, and is
-  // visited again if they changed.
-  std::optional<LayoutResults::Edges> laidOutEdges;
-  if (!performLayout && node->style().hasOwnerDependentEdges() &&
-      (cachedResults == nullptr || node->hasBaselineFunc())) [[unlikely]] {
-    laidOutEdges = layout->edges();
-  }
-
   if (cachedResults != nullptr) {
-    if (node->style().hasOwnerDependentEdges() &&
-        (performLayout || node->hasBaselineFunc())) [[unlikely]] {
-      refreshLayoutEdges(node, ownerDirection, ownerWidth);
+    if (node->style().hasOwnerDependentEdges()) [[unlikely]] {
+      refreshCachedEdges(node, ownerDirection, ownerWidth, performLayout);
     }
     layout->setMeasuredDimension(
         Dimension::Width, cachedResults->computedWidth);
@@ -3089,6 +3099,15 @@ bool calculateLayoutInternal(
     // it
     float passWidth = availableWidth;
     auto passWidthMode = widthSizingMode;
+    // A measure pass leaves the edges of the last layout, which a layout
+    // answered from an ancestor's cache keeps. Its callbacks still read the
+    // edges of this pass. A baseline callback runs after the visit, so a node
+    // that has one keeps the edges of the measure pass, and is visited again if
+    // they changed.
+    std::optional<LayoutResults::Edges> laidOutEdges;
+    if (!performLayout && node->style().hasOwnerDependentEdges()) [[unlikely]] {
+      laidOutEdges = layout->edges();
+    }
     while (const auto exactWidth = calculateLayoutImpl(
                node,
                passWidth,
@@ -3106,6 +3125,13 @@ bool calculateLayoutInternal(
                generationCount)) {
       passWidth = *exactWidth;
       passWidthMode = SizingMode::StretchFit;
+    }
+    if (laidOutEdges.has_value()) [[unlikely]] {
+      if (!node->hasBaselineFunc()) {
+        layout->setEdges(*laidOutEdges);
+      } else if (layout->edges() != *laidOutEdges) {
+        invalidateOwnerLayouts(node);
+      }
     }
     layout->lastOwnerDirection = ownerDirection;
     layout->configVersion = node->getConfig()->getVersion();
@@ -3140,14 +3166,6 @@ bool calculateLayoutInternal(
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
     newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
-  }
-
-  if (laidOutEdges.has_value()) [[unlikely]] {
-    if (!node->hasBaselineFunc()) {
-      layout->setEdges(*laidOutEdges);
-    } else if (layout->edges() != *laidOutEdges) {
-      invalidateOwnerLayouts(node);
-    }
   }
 
   if (performLayout) {
