@@ -246,12 +246,12 @@ void placeChildren(Node* node, bool definite, Containing containing) {
 void calculateDepthLayout(Node* root, float ownerDepth) {
   ownerDepth =
       std::isfinite(ownerDepth) ? std::max(ownerDepth, 0.0f) : YGUndefined;
-  const bool hidden = root->style().display() == Display::None;
-  if (!hidden && !std::isnan(ownerDepth)) {
+  // The root is laid out whatever its display, as in the 2D layout
+  if (!std::isnan(ownerDepth)) {
     root->ensureDepth();
   }
   NodeDepth* const record = root->getDepth();
-  if (hidden || record == nullptr) {
+  if (record == nullptr) {
     // A root that takes no depth and holds no depth style is flat
     root->getLayout().setDepthSource(DepthSource::None);
     return;
