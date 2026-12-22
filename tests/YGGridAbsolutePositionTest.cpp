@@ -148,6 +148,30 @@ TEST(YogaTest, grid_absolute_child_forgets_earlier_layouts) {
   }
 }
 
+// Below a static grid with a reverse flow, nothing wrote `left` before the
+// offset of the grid was subtracted from it, in every pass again
+TEST(YogaTest, grid_absolute_child_stays_in_place_over_layouts) {
+  constexpr int kBit27 = YGErrataGridAbsoluteLegacyStaticPosition;
+  for (const int errata :
+       {static_cast<int>(YGErrataClassic),
+        YGErrataClassic & ~kBit27,
+        static_cast<int>(YGErrataNone)}) {
+    SCOPED_TRACE(errata);
+    Tree live{kReversed[0], true, static_cast<YGErrata>(errata)};
+    Tree fresh{kReversed[0], true, static_cast<YGErrata>(errata)};
+    for (Tree* tree : {&live, &fresh}) {
+      YGNodeStyleSetPosition(tree->child, YGEdgeLeft, 10);
+    }
+    fresh.layout(YGDirectionRTL);
+    // The height changes so that each layout runs
+    for (const float height : {20.0f, 21.0f, 20.0f}) {
+      YGNodeStyleSetHeight(live.child, height);
+      live.layout(YGDirectionRTL);
+      EXPECT_EQ(live.left(), fresh.left());
+    }
+  }
+}
+
 TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
   for (const YGErrata errata :
        {YGErrataGridAbsoluteLegacyStaticPosition, YGErrataClassic}) {
