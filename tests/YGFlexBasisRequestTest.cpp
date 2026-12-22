@@ -1,0 +1,357 @@
+/*
+ * Copyright (c) nacar contributors.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include <gtest/gtest.h>
+#include <yoga/Yoga.h>
+
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <string>
+#include <vector>
+
+// A flex basis comes from the request its container is laid out for, never from
+// one an earlier pass stored. The browser values are in
+// gentest/fixtures/YGFlexBasisDefiniteTest.html.
+
+// react/yoga#2019
+TEST(YogaTest, percent_flex_basis_is_resolved_again_after_resize) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 300);
+  YGNodeStyleSetHeight(root, 100);
+
+  YGNodeRef percentBasis = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(percentBasis, 50);
+  YGNodeStyleSetFlexShrink(percentBasis, 1);
+  YGNodeStyleSetHeight(percentBasis, 10);
+  YGNodeInsertChild(root, percentBasis, 0);
+
+  YGNodeRef pointBasis = YGNodeNew();
+  YGNodeStyleSetFlexBasis(pointBasis, 100);
+  YGNodeStyleSetFlexShrink(pointBasis, 1);
+  YGNodeStyleSetHeight(pointBasis, 10);
+  YGNodeInsertChild(root, pointBasis, 1);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetWidth(percentBasis));
+  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetLeft(pointBasis));
+  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetWidth(pointBasis));
+
+  YGNodeFreeRecursive(root);
+}
+
+static YGSize measureWrappingText(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  const float maxWidth = widthMode == YGMeasureModeUndefined
+      ? std::numeric_limits<float>::infinity()
+      : width;
+  const float lines = std::isfinite(maxWidth) && maxWidth > 0
+      ? std::ceil(2000.0f / maxWidth)
+      : 1.0f;
+  const float naturalHeight = lines * 20.0f;
+
+  YGSize size{std::isfinite(maxWidth) ? maxWidth : 2000.0f, naturalHeight};
+  if (heightMode == YGMeasureModeExactly) {
+    size.height = height;
+  } else if (heightMode == YGMeasureModeAtMost && naturalHeight > height) {
+    size.height = height;
+  }
+  if (widthMode == YGMeasureModeExactly) {
+    size.width = width;
+  }
+  return size;
+}
+
+static void layoutAtSize(YGNodeRef root, float width, float height) {
+  YGNodeStyleSetMinWidth(root, width);
+  YGNodeStyleSetMaxWidth(root, width);
+  YGNodeStyleSetMinHeight(root, height);
+  YGNodeStyleSetMaxHeight(root, height);
+  YGNodeCalculateLayout(root, width, height, YGDirectionLTR);
+}
+
+// react/yoga#2020. The wrappers let an ancestor's measurement cache answer for
+// the whole subtree during the max-content pass, which skips the measurement
+// that would refresh a stored basis
+TEST(YogaTest, measured_flex_basis_is_not_reused_after_relayout_at_new_size) {
+  YGNodeRef root = YGNodeNew();
+
+  YGNodeRef scrollView = YGNodeNew();
+  YGNodeStyleSetOverflow(scrollView, YGOverflowScroll);
+  YGNodeStyleSetFlexGrow(scrollView, 1);
+  YGNodeStyleSetFlexShrink(scrollView, 1);
+  YGNodeInsertChild(root, scrollView, 0);
+
+  YGNodeRef contentContainer = YGNodeNew();
+  YGNodeInsertChild(scrollView, contentContainer, 0);
+
+  YGNodeRef autoHeightColumn = YGNodeNew();
+  YGNodeInsertChild(contentContainer, autoHeightColumn, 0);
+
+  YGNodeRef flexColumn = YGNodeNew();
+  YGNodeStyleSetFlex(flexColumn, 1);
+  YGNodeInsertChild(autoHeightColumn, flexColumn, 0);
+
+  YGNodeRef fixedSibling = YGNodeNew();
+  YGNodeStyleSetHeight(fixedSibling, 24);
+  YGNodeInsertChild(flexColumn, fixedSibling, 0);
+
+  YGNodeRef wrapper0 = YGNodeNew();
+  YGNodeInsertChild(flexColumn, wrapper0, 1);
+
+  YGNodeRef wrapper1 = YGNodeNew();
+  YGNodeInsertChild(wrapper0, wrapper1, 0);
+
+  YGNodeRef text = YGNodeNew();
+  YGNodeStyleSetFlex(text, 1);
+  YGNodeSetMeasureFunc(text, measureWrappingText);
+  YGNodeInsertChild(wrapper1, text, 0);
+
+  layoutAtSize(root, 400, 800);
+  const float portraitHeight = YGNodeLayoutGetHeight(text);
+
+  layoutAtSize(root, 800, 400);
+  layoutAtSize(root, 400, 800);
+
+  ASSERT_FLOAT_EQ(portraitHeight, YGNodeLayoutGetHeight(text));
+  ASSERT_FLOAT_EQ(
+      YGNodeLayoutGetHeight(wrapper0), YGNodeLayoutGetHeight(wrapper1));
+
+  YGNodeFreeRecursive(root);
+}
+
+namespace {
+
+// Chains of up to two boxes of every kind over one item, each laid out at every
+// sequence of three sizes: the small trees in which a result kept from an
+// earlier layout shows
+enum Box {
+  Plain,
+  Height,
+  MaxHeight,
+  AspectRatio,
+  Absolute,
+  ContentsWithHeight,
+  Grow,
+  Row,
+  BoxKinds
+};
+
+enum Item { PointBasis, PointBasisOverLeaf, PercentBasisOverLeaf, Flex, Items };
+
+struct Chain {
+  YGNodeRef root;
+  std::vector<YGNodeRef> nodes;
+};
+
+void applyBox(YGNodeRef node, Box box) {
+  switch (box) {
+    case Height:
+      YGNodeStyleSetHeight(node, 43);
+      break;
+    case MaxHeight:
+      YGNodeStyleSetMaxHeight(node, 43);
+      break;
+    case AspectRatio:
+      YGNodeStyleSetWidth(node, 62);
+      YGNodeStyleSetAspectRatio(node, 0.5f);
+      break;
+    case Absolute:
+      YGNodeStyleSetPositionType(node, YGPositionTypeAbsolute);
+      break;
+    case ContentsWithHeight:
+      YGNodeStyleSetDisplay(node, YGDisplayContents);
+      YGNodeStyleSetHeight(node, 43);
+      break;
+    case Grow:
+      YGNodeStyleSetFlexGrow(node, 1);
+      break;
+    case Row:
+      YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
+      break;
+    case Plain:
+    case BoxKinds:
+      break;
+  }
+}
+
+Chain buildChain(
+    YGConfigRef config,
+    const std::vector<Box>& boxes,
+    Item kind) {
+  Chain chain{YGNodeNewWithConfig(config), {}};
+  chain.nodes.push_back(chain.root);
+  YGNodeRef owner = chain.root;
+  for (const Box box : boxes) {
+    YGNodeRef node = YGNodeNewWithConfig(config);
+    applyBox(node, box);
+    YGNodeInsertChild(owner, node, 0);
+    owner = node;
+    chain.nodes.push_back(node);
+  }
+
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  if (kind == PercentBasisOverLeaf) {
+    YGNodeStyleSetFlexBasisPercent(item, 40);
+  } else if (kind == Flex) {
+    YGNodeStyleSetFlex(item, 1);
+  } else {
+    YGNodeStyleSetFlexBasis(item, 32);
+  }
+  if (kind != PointBasis) {
+    YGNodeRef leaf = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(leaf, 10);
+    YGNodeStyleSetHeight(leaf, 10);
+    YGNodeInsertChild(item, leaf, 0);
+  }
+  YGNodeInsertChild(owner, item, 0);
+  chain.nodes.push_back(item);
+  return chain;
+}
+
+std::string readLayout(const Chain& chain) {
+  std::string layout;
+  for (const YGNodeRef node : chain.nodes) {
+    std::array<char, 96> text{};
+    std::snprintf(
+        text.data(),
+        text.size(),
+        "%g,%g,%g,%g ",
+        YGNodeLayoutGetLeft(node),
+        YGNodeLayoutGetTop(node),
+        YGNodeLayoutGetWidth(node),
+        YGNodeLayoutGetHeight(node));
+    layout += text.data();
+  }
+  return layout;
+}
+
+int countHistoryDependentLayouts(YGConfigRef config) {
+  constexpr std::array<float, 3> Sizes = {YGUndefined, 102.0f, 59.0f};
+  constexpr int Layouts = 9;
+  int wrong = 0;
+  for (int kind = 0; kind < Items; ++kind) {
+    for (int depth = 1; depth <= 2; ++depth) {
+      const int shapes = depth == 1 ? BoxKinds : BoxKinds * BoxKinds;
+      for (int shape = 0; shape < shapes; ++shape) {
+        std::vector<Box> boxes;
+        for (int i = 0, rest = shape; i < depth; ++i, rest /= BoxKinds) {
+          boxes.push_back(static_cast<Box>(rest % BoxKinds));
+        }
+
+        std::array<std::string, Layouts> fresh;
+        for (int layout = 0; layout < Layouts; ++layout) {
+          Chain chain = buildChain(config, boxes, static_cast<Item>(kind));
+          YGNodeCalculateLayout(
+              chain.root,
+              Sizes[layout / 3],
+              Sizes[layout % 3],
+              YGDirectionLTR);
+          fresh[layout] = readLayout(chain);
+          YGNodeFreeRecursive(chain.root);
+        }
+
+        for (int sequence = 0; sequence < Layouts * Layouts * Layouts;
+             ++sequence) {
+          Chain live = buildChain(config, boxes, static_cast<Item>(kind));
+          for (int step = 0, rest = sequence; step < 3;
+               ++step, rest /= Layouts) {
+            const int layout = rest % Layouts;
+            YGNodeCalculateLayout(
+                live.root,
+                Sizes[layout / 3],
+                Sizes[layout % 3],
+                YGDirectionLTR);
+            wrong += readLayout(live) != fresh[layout] ? 1 : 0;
+          }
+          YGNodeFreeRecursive(live.root);
+        }
+      }
+    }
+  }
+  return wrong;
+}
+
+} // namespace
+
+TEST(YogaTest, flex_basis_does_not_depend_on_earlier_layouts) {
+  YGConfigRef config = YGConfigNew();
+  EXPECT_EQ(0, countHistoryDependentLayouts(config));
+  YGConfigSetErrata(config, YGErrataNone);
+  EXPECT_EQ(0, countHistoryDependentLayouts(config));
+  YGConfigFree(config);
+}
+
+// The eight cases of the gentest fixture, with the errata that keep the flex
+// basis Yoga computed before
+TEST(YogaTest, classic_errata_keep_the_flex_basis_of_a_column) {
+  struct Case {
+    bool definiteOwner;
+    float percentOrFlex;
+    int style;
+    float column;
+    float first;
+    float second;
+  };
+  // style: 0 points, 1 percent, 2 flex
+  const std::array<Case, 8> cases = {{
+      {false, 0, 0, 300, 175, 125},
+      {false, 0, 1, 300, 175, 125},
+      {false, 50, 1, 300, 175, 125},
+      {false, 1, 2, 300, 175, 125},
+      {true, 0, 0, 300, 150, 150},
+      {true, 0, 1, 300, 150, 150},
+      {true, 50, 1, 1000, 500, 500},
+      {true, 1, 2, 300, 150, 150},
+  }};
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataClassic);
+  for (const Case& test : cases) {
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(root, 100);
+    if (test.definiteOwner) {
+      YGNodeStyleSetHeight(root, 1000);
+    }
+    YGNodeRef column = YGNodeNewWithConfig(config);
+    YGNodeStyleSetMinHeight(column, 300);
+    YGNodeInsertChild(root, column, 0);
+    std::array<YGNodeRef, 2> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+      items[i] = YGNodeNewWithConfig(config);
+      if (test.style == 2) {
+        YGNodeStyleSetFlex(items[i], test.percentOrFlex);
+      } else {
+        YGNodeStyleSetFlexGrow(items[i], 1);
+        if (test.style == 0) {
+          YGNodeStyleSetFlexBasis(items[i], test.percentOrFlex);
+        } else {
+          YGNodeStyleSetFlexBasisPercent(items[i], test.percentOrFlex);
+        }
+      }
+      YGNodeRef content = YGNodeNewWithConfig(config);
+      YGNodeStyleSetHeight(content, i == 0 ? 100 : 50);
+      YGNodeInsertChild(items[i], content, 0);
+      YGNodeInsertChild(column, items[i], i);
+    }
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(test.column, YGNodeLayoutGetHeight(column));
+    EXPECT_FLOAT_EQ(test.first, YGNodeLayoutGetHeight(items[0]));
+    EXPECT_FLOAT_EQ(test.second, YGNodeLayoutGetHeight(items[1]));
+    YGNodeFreeRecursive(root);
+  }
+  YGConfigFree(config);
+}

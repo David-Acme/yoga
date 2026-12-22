@@ -1,0 +1,179 @@
+<!-- A flex basis in a column whose height is definite only where its owner's is
+     (css-flexbox-1 §9.8). A percentage of an indefinite height is the item's
+     content, and `flex: <number>` is 0%. Each case runs with the default errata
+     and with none. -->
+<div id="column_points_basis_in_a_content_sized_owner" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_zero_basis_in_a_content_sized_owner" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_in_a_content_sized_owner" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_in_a_content_sized_owner" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex: 1;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_points_basis_in_a_definite_owner" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_zero_basis_in_a_definite_owner" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_in_a_definite_owner" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_in_a_definite_owner" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex: 1;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_points_basis_in_a_content_sized_owner_without_errata" data-errata="None" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_zero_basis_in_a_content_sized_owner_without_errata" data-errata="None" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_in_a_content_sized_owner_without_errata" data-errata="None" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_in_a_content_sized_owner_without_errata" data-errata="None" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex: 1;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_points_basis_in_a_definite_owner_without_errata" data-errata="None" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0px;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_zero_basis_in_a_definite_owner_without_errata" data-errata="None" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 0%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_in_a_definite_owner_without_errata" data-errata="None" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex-grow: 1; flex-basis: 50%;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_in_a_definite_owner_without_errata" data-errata="None" style="width: 100px; height: 1000px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1;">
+      <div style="height: 100px;"></div>
+    </div>
+    <div style="flex: 1;">
+      <div style="height: 50px;"></div>
+    </div>
+  </div>
+</div>
