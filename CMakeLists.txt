@@ -9,6 +9,14 @@ set(CMAKE_VERBOSE_MAKEFILE on)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/project-defaults.cmake)
 
+option(NACAR_DETERMINISM "Build nacar's layout determinism program" OFF)
+
+# Read by nacar's determinism checks. Set before the library is added.
+if(NACAR_DETERMINISM)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    enable_testing()
+endif()
+
 add_subdirectory(yoga)
 add_subdirectory(tests)
 
@@ -18,13 +26,13 @@ if ('${CMAKE_CXX_COMPILER_ID}' MATCHES 'Clang' AND  BUILD_FUZZ_TESTS)
     add_subdirectory(fuzz)
 endif()
 
-option(NACAR_DETERMINISM "Build nacar's layout determinism program" OFF)
 if(NACAR_DETERMINISM)
     add_subdirectory(nacar/determinism)
 endif()
 
 option(NACAR_BENCH "Build nacar's cachegrind scenario benchmark" OFF)
 if(NACAR_BENCH)
+    enable_testing()
     add_subdirectory(nacar/bench)
 endif()
 

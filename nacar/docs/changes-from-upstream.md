@@ -69,10 +69,11 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `0371283b`, `4751f9a9`.
 - **Upstream:** none recorded.
 - **Effect:** 45 scenarios against `edf72b66`, GCC: 0.9% to 8.4% fewer
-  instructions, none slower. Cycles on hardware: 2.4% fewer on average and up to
-  8.9% on nested trees; flat relayouts and first layouts of text are unchanged
-  within the noise. Results are identical. `Style` grows from 160 to 176 bytes
-  and `Node` stays at 688.
+  instructions, none slower. Cycles on hardware, over 8 function orders: 2% to
+  8% fewer on nested and flat trees and on a first layout of text; a text
+  relayout is unchanged within the noise
+  ([figures](spikes/2026-12-21-style-memo.md#cycles-on-hardware)). Results are
+  identical. `Style` grows from 160 to 176 bytes and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
 ### Rarely used node data in a block of its own
@@ -89,16 +90,37 @@ None of them adds an [erratum](reference/errata.md).
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### Floating-point contraction off in the library's build
+
+- **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
+  rounds once. On arm64, where FMA is always present, an app that built the
+  library without `-ffp-contract=off` got different layout bits.
+- **Changed:** `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt` and
+  `Package.swift` turn contraction off for the library's sources
+  ([build](reference/build.md#floating-point-contraction)).
+- **Upstream:** none recorded.
+- **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
+  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  to the same code, so instruction counts do not change.
+- **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
+
+## Tools
+
+`nacar/bench/` also measures
+[cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several
+function orders. It is off by default.
+
 ## Other upstream files the fork edits
 
 These can conflict on an upstream merge.
 
-| Files                                                         | Change                                                             | Commits                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- |
-| `CMakeLists.txt`                                              | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d` |
-| `gentest/src/cli.ts`                                          | Scratch HTML goes to the system temporary directory                | `504fa966`                                     |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                     |
-| Several files in `tests/`                                     | Tests free what they allocate                                      | `a3d817ba`                                     |
-| Several files in `tests/`                                     | Float literals in errata conditions                                | `e82b6b6b`                                     |
-| `tests/`                                                      | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`    | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |
+| Files                                                               | Change                                                             | Commits                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- |
+| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d` |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                    | this change                                    |
+| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                | `504fa966`                                     |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                     |
+| Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                     |
+| Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                     |
+| `tests/`                                                            | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |
