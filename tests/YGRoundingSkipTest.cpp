@@ -324,29 +324,33 @@ TEST(YogaTest, rounding_of_a_clone_sees_the_cell_of_a_freed_row_move) {
 // still holds them: their cells are now rounded from the origin.
 TEST(YogaTest, rounding_of_a_clone_sees_shared_rows_removed) {
   for (const bool all : {false, true}) {
-    SCOPED_TRACE(all);
-    const Config config;
-    YGNodeRef original = list(config);
-    YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
-    layout(original);
-    YGNodeRef clone = YGNodeClone(original);
-    layout(clone);
-    std::vector<YGNodeRef> removed;
-    if (all) {
+    for (const bool set : {false, true}) {
+      SCOPED_TRACE(testing::Message() << "all " << all << ", set " << set);
+      const Config config;
+      YGNodeRef original = list(config);
+      YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
+      layout(original);
+      YGNodeRef clone = YGNodeClone(original);
+      layout(clone);
+      std::vector<YGNodeRef> removed;
+      std::vector<YGNodeRef> kept;
       for (size_t i = 0; i < YGNodeGetChildCount(original); i++) {
-        removed.push_back(child(original, i));
+        (all || i == 2 ? removed : kept).push_back(child(original, i));
       }
-      YGNodeRemoveAllChildren(original);
-    } else {
-      removed.push_back(child(original, 2));
-      YGNodeRemoveChild(original, removed.front());
-    }
-    layout(clone);
-    EXPECT_TRUE(roundedInFull(clone));
-    YGNodeFreeRecursive(clone);
-    YGNodeFreeRecursive(original);
-    for (YGNodeRef row : removed) {
-      YGNodeFreeRecursive(row);
+      if (set) {
+        YGNodeSetChildren(original, kept.data(), kept.size());
+      } else if (all) {
+        YGNodeRemoveAllChildren(original);
+      } else {
+        YGNodeRemoveChild(original, removed.front());
+      }
+      layout(clone);
+      EXPECT_TRUE(roundedInFull(clone));
+      YGNodeFreeRecursive(clone);
+      YGNodeFreeRecursive(original);
+      for (YGNodeRef row : removed) {
+        YGNodeFreeRecursive(row);
+      }
     }
   }
 }
