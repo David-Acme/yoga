@@ -578,6 +578,11 @@ void layoutGridItemInArea(
       FlexDirection::Column, direction, containingBlockHeight);
   item.node->setLayoutPosition(
       finalTop + relativePositionBlock, PhysicalEdge::Top);
+
+  // An item is placed by its left and top. The other edges would keep those of
+  // an earlier flex or absolute layout
+  item.node->setLayoutPosition(0.0f, PhysicalEdge::Right);
+  item.node->setLayoutPosition(0.0f, PhysicalEdge::Bottom);
 }
 
 void layoutGridAbsoluteDescendants(
