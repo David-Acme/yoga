@@ -62,5 +62,6 @@ gtest_discover_tests(yogatests DISCOVERY_TIMEOUT 120)
 add_executable(yogathreadtests EXCLUDE_FROM_ALL
     YGNodeOwnerTest.cpp
     YGNodeSwapChildTest.cpp
-    YGSharedTreeThreadsTest.cpp)
+    YGSharedTreeThreadsTest.cpp
+    util/TestUtil.cpp)
 target_link_libraries(yogathreadtests yogacore GTest::gtest_main)
