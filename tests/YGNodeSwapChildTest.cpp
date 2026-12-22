@@ -299,3 +299,33 @@ TEST(YogaTest, swap_child_marks_dirty_for_a_copy_laid_out_to_other_results) {
   YGNodeFreeRecursive(narrow);
   YGNodeFreeRecursive(root);
 }
+
+// A display: contents node keeps no results, so its children's say whether a
+// layout came after the clone
+TEST(YogaTest, swap_child_of_a_contents_node_looks_at_its_children) {
+  for (const bool relaid : {false, true}) {
+    SCOPED_TRACE(relaid);
+    YGNodeRef root = column(200, 100);
+    YGNodeRef box = YGNodeNew();
+    YGNodeStyleSetDisplay(box, YGDisplayContents);
+    YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetHeight(item, 10);
+    YGNodeInsertChild(box, item, 0);
+    YGNodeInsertChild(root, box, 0);
+    layout(root);
+
+    YGNodeRef added = cloneWithChildren(box);
+    if (relaid) {
+      YGNodeStyleSetWidth(root, 120);
+      layout(root);
+    }
+    YGNodeSwapChild(root, added, 0);
+
+    EXPECT_EQ(YGNodeIsDirty(root), relaid);
+    layout(root);
+    EXPECT_EQ(
+        YGNodeLayoutGetWidth(YGNodeGetChild(added, 0)), relaid ? 120 : 200);
+    YGNodeFreeRecursive(box);
+    YGNodeFreeRecursive(root);
+  }
+}
