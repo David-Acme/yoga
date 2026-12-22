@@ -426,6 +426,44 @@ TEST_F(ConfigChangeTrees, a_change_to_a_configuration_no_node_uses) {
   YGNodeFreeRecursive(root);
 }
 
+// The root answers from its cache, also with children that have no layout
+TEST_F(ConfigChangeTrees, a_change_of_another_tree_computes_nothing_again) {
+  const YGNodeRef root = node(above, 200, 200);
+  const YGNodeRef contents = append(root, node(above));
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  append(contents, node(above, 10, 10));
+  const YGNodeRef hidden = append(root, node(above, 10, 10));
+  YGNodeStyleSetDisplay(hidden, YGDisplayNone);
+  append(append(root, node(above)), node(above, 10, 10));
+  const YGNodeRef other = laidOut(build(changed));
+  layOut(root);
+  change(changed, Setting::Errata);
+
+  YGNodeSetHasNewLayout(YGNodeGetChild(root, 2), false);
+  layOut(root);
+  EXPECT_FALSE(YGNodeGetHasNewLayout(YGNodeGetChild(root, 2)));
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(other);
+}
+
+// Rounding writes nothing at scale 0, so the layout has to write the values
+TEST_F(ConfigChangeTrees, a_point_scale_set_to_0_reports_unrounded_values) {
+  YGConfigSetPointScaleFactor(above, 0);
+  YGConfigSetPointScaleFactor(changed, 1.25f);
+  const YGNodeRef root = node(above, 100, 100);
+  YGNodeStyleSetBorder(root, YGEdgeLeft, 1);
+  const YGNodeRef box = append(root, node(changed, 10.3f, 10.3f));
+  const YGNodeRef leaf = append(box, node(changed, 5.3f, 5.3f));
+  layOut(root);
+  YGConfigSetPointScaleFactor(changed, 0);
+  layOut(root);
+  EXPECT_EQ(YGNodeLayoutGetLeft(box), 1.0f);
+  EXPECT_EQ(YGNodeLayoutGetWidth(box), 10.3f);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 5.3f);
+  EXPECT_EQ(YGNodeLayoutGetHeight(leaf), 5.3f);
+  YGNodeFreeRecursive(root);
+}
+
 // How many nodes pixel rounding visits in the next layout of `root`
 int roundedNodes(YGNodeRef root) {
   using facebook::yoga::Event;

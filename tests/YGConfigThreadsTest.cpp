@@ -106,4 +106,40 @@ TEST(YGConfigThreadsTest, trees_that_share_a_config_are_laid_out_at_once) {
   YGConfigFree(below);
 }
 
+// A change to another tree's config makes each clone check the nodes it shares
+// with the source, which it may only read
+TEST(YGConfigThreadsTest, clones_that_share_nodes_check_them_at_once) {
+  const YGConfigRef above = YGConfigNew();
+  const YGConfigRef below = YGConfigNew();
+  const YGConfigRef other = YGConfigNew();
+  const YGErrata defaults = YGConfigGetErrata(other);
+  const YGNodeRef source = build(above, below);
+  const YGNodeRef unrelated = build(other, other);
+  layOut(source);
+  for (int round = 0; round < kRounds / 4; round++) {
+    layOut(unrelated);
+    setErrata(other, round, defaults);
+    std::vector<YGNodeRef> clones;
+    for (int i = 0; i < kThreads; i++) {
+      clones.push_back(YGNodeClone(source));
+    }
+    std::vector<std::thread> threads;
+    for (const YGNodeRef clone : clones) {
+      threads.emplace_back([clone] { layOut(clone); });
+    }
+    for (std::thread& thread : threads) {
+      thread.join();
+    }
+    for (const YGNodeRef clone : clones) {
+      EXPECT_EQ(itemWidth(clone), 30.0f);
+      YGNodeFree(clone);
+    }
+  }
+  YGNodeFreeRecursive(source);
+  YGNodeFreeRecursive(unrelated);
+  YGConfigFree(above);
+  YGConfigFree(below);
+  YGConfigFree(other);
+}
+
 } // namespace
