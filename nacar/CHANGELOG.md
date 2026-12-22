@@ -112,6 +112,13 @@ upstream `b38f9324`.
   available size or owner size, so a live tree no longer keeps the size of a
   text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
   `Classic`, restores the old reuse.
+- `YGNodeLayoutGetHadOverflow` answers the same after a relayout as on a new
+  tree. It could keep the answer of an earlier layout, or of a pass that only
+  measured.
+- A container now always reports the overflow of its items, grid lanes included.
+  Some trees that said `false` now say `true`. A few that said `true` although
+  nothing overflows now say `false`. No box changes, and `YGErrataClassic` does
+  not bring the old answers back ([overflow](docs/reference/had-overflow.md)).
 
 ### Performance
 
