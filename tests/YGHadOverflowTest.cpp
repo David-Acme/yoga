@@ -594,3 +594,80 @@ TEST_P(YogaTest_HadOverflowHistory, absolute_child_does_not_climb) {
   EXPECT_TRUE(YGNodeLayoutGetHadOverflow(made.box));
   EXPECT_FALSE(YGNodeLayoutGetHadOverflow(made.root));
 }
+
+// Text 20 wide in one line of the given height, and two lines when narrower
+static YGSize measureTwoLineText(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  const float line = *static_cast<const float*>(YGNodeGetContext(node));
+  const bool clamps = widthMode == YGMeasureModeExactly ||
+      (widthMode == YGMeasureModeAtMost && width < 20);
+  const float used = clamps ? width : 20;
+  return {
+      used,
+      heightMode == YGMeasureModeExactly ? height
+          : used < 20 && used > 0        ? 2 * line
+                                         : line};
+}
+
+// A pass that only measures a node says nothing about the layout it holds
+TEST_P(YogaTest_HadOverflowHistory, measure_pass_does_not_set_the_flag) {
+  auto build = [&]() {
+    const auto root = node();
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetFlexWrap(root, YGWrapWrapReverse);
+    const auto leaf = node(node(root));
+    YGNodeSetMeasureFunc(leaf, [](auto...) { return YGSize{0, 300}; });
+    return root;
+  };
+  const auto live = build();
+  YGNodeCalculateLayout(live, 50, 50, YGDirectionLTR);
+  YGNodeCalculateLayout(live, 500, 50, YGDirectionLTR);
+
+  const auto fresh = build();
+  YGNodeCalculateLayout(fresh, 500, 50, YGDirectionLTR);
+  EXPECT_EQ(flags(live), flags(fresh));
+}
+
+// The first stretch of the item overflows it, the stretch to its line does not
+TEST_P(YogaTest_HadOverflowHistory, line_alignment_gives_the_last_flag) {
+  YGConfigSetErrata(config, YGErrataNone);
+  const auto web = YGConfigNew();
+  YGConfigSetUseWebDefaults(web, true);
+  float line = 20;
+  const auto root = YGNodeNewWithConfig(web);
+  YGNodeStyleSetFlexWrap(root, YGWrapWrapReverse);
+  const auto box = node(root);
+  YGNodeStyleSetAspectRatio(box, 1);
+  const auto text = node(box);
+  YGNodeSetContext(text, &line);
+  YGNodeSetMeasureFunc(text, measureTwoLineText);
+  YGNodeCalculateLayout(root, 0, 500, YGDirectionLTR);
+
+  EXPECT_FALSE(YGNodeLayoutGetHadOverflow(box));
+  EXPECT_FALSE(YGNodeLayoutGetHadOverflow(root));
+  YGNodeFreeRecursive(root);
+  YGConfigFree(web);
+}
+
+// Line alignment places an item with an aspect ratio and an auto margin apart
+// from the others
+TEST_P(YogaTest_HadOverflowHistory, line_alignment_reports_auto_margin_items) {
+  YGConfigSetErrata(config, YGErrataNone);
+  float line = 10;
+  const auto root = node();
+  YGNodeStyleSetFlexWrap(root, YGWrapWrap);
+  const auto box = node(root);
+  YGNodeStyleSetMarginAuto(box, YGEdgeLeft);
+  YGNodeStyleSetAspectRatio(box, 1);
+  const auto text = node(box);
+  YGNodeSetContext(text, &line);
+  YGNodeSetMeasureFunc(text, measureTwoLineText);
+  YGNodeCalculateLayout(root, 300, 50, YGDirectionLTR);
+
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(box));
+  EXPECT_TRUE(YGNodeLayoutGetHadOverflow(root));
+}
