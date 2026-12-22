@@ -185,7 +185,7 @@ FMA:
 
 | build                                                      | total sha256                                                       |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| GCC 16.2.1, Debug, `-ffp-contract=off`                     | the [recorded hash](expected-sha256.txt)                           |
+| GCC 16.2.1, Debug, `-ffp-contract=off`                     | `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7` |
 | GCC 16.2.1, Release, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Debug, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Release, `-ffp-contract=off`                 | same                                                               |
@@ -195,8 +195,9 @@ FMA:
 All four non-FMA builds give the same output on every line, per tree and in
 total, and `unlaid-nodes` and `nan-or-inf` are 0 in each.
 
-The total of 2026-12-17 was the one now recorded. The table's last row is a library built without that option, measured before the
-library set it (2026-12-17).
+These totals are of 2026-12-17. Spec fixes have changed the
+[recorded hash](expected-sha256.txt) since. The table's last row is a library
+built without that option, measured before the library set it.
 
 With contraction on and FMA enabled, 105 of 480 trees differ: 72 of the first
 240 and 33 of trees 240 to 479. Within trees 240 to 479, the share of trees
