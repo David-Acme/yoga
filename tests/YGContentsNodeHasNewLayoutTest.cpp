@@ -187,4 +187,35 @@ TEST(
   YGNodeFreeRecursive(root);
 }
 
+// A box that becomes display: contents keeps nothing of its last layout
+TEST(YogaTest, box_that_becomes_contents_reports_an_empty_layout) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetMargin(box, YGEdgeAll, 3);
+  YGNodeStyleSetBorder(box, YGEdgeAll, 2);
+  YGNodeStyleSetPadding(box, YGEdgeAll, 5);
+  YGNodeInsertChild(root, box, 0);
+  YGNodeRef child = YGNodeNew();
+  YGNodeStyleSetHeight(child, 20);
+  YGNodeInsertChild(box, child, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(3.0f, YGNodeLayoutGetLeft(box));
+  EXPECT_EQ(5.0f, YGNodeLayoutGetPadding(box, YGEdgeLeft));
+
+  YGNodeStyleSetDisplay(box, YGDisplayContents);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(0.0f, YGNodeLayoutGetLeft(box));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetTop(box));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetWidth(box));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetHeight(box));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetMargin(box, YGEdgeLeft));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetBorder(box, YGEdgeLeft));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetPadding(box, YGEdgeLeft));
+
+  YGNodeFreeRecursive(root);
+}
+
 } // namespace facebook::yoga
