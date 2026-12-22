@@ -362,7 +362,8 @@ TEST_F(ConfigChangeTrees, a_clone_and_the_tree_it_shares_nodes_with) {
   layOut(original);
   expectSameLayout(original, fresh);
 
-  YGNodeFree(clone);
+  // The clone owns the copies its layout made, and no node of the original
+  YGNodeFreeRecursive(clone);
   YGNodeFreeRecursive(original);
   YGNodeFreeRecursive(before);
   YGNodeFreeRecursive(fresh);
