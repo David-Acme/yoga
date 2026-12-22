@@ -253,6 +253,28 @@ None of them adds an [erratum](reference/errata.md).
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
 
+### The flex basis comes from the request
+
+- **Wrong:** a node stored the flex basis its container computed, and later
+  passes and layouts read it back, so a live tree differed from a fresh one
+  ([react/yoga#2019](https://github.com/react/yoga/issues/2019),
+  [react/yoga#2020](https://github.com/react/yoga/pull/2020)). A column sized to
+  fit its content resolved a percentage basis against an indefinite height, and
+  `flex: <number>` there stood for `0px`. Under `WebFlexBasis`, a basis stored
+  by a pass with no main size became the flex base size of a later pass.
+- **Changed:** the basis comes from the request
+  ([percentage flex bases](reference/percentage-flex-basis.md)). The old rules
+  are the erratum `FlexBasisKeptBetweenPasses`, bit 24, part of `Classic`.
+- **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
+  `313b2ffe`, `a8908222`, `45eb731d` and `bb111e30`, test `51582ccb`.
+- **Upstream:** none has a fix for both issues.
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 12267 / 2952 to
+  1718 / 854, grid 12441 / 3053 to 2258 / 1025, extended 4184 / 1280 to
+  667 / 424, clones 549 / 347 to 94 / 75, clone grid 6044 / 2776 to 5830 / 2663.
+  A few seeds that were clean now fail, or fail earlier. The determinism hash
+  changes. COSTLINE
+- **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
+
 ## Tools
 
 `nacar/bench/` also measures

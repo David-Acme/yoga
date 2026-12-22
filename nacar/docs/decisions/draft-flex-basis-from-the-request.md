@@ -54,6 +54,13 @@ Figures are oracle mismatch steps over 10000 seeds of 30 steps, flex and grid.
   height.** Lost: results measured for the min-content size stop matching, 215%
   more instructions on a tree of text leaves. The key holds it only where a
   result read it.
+- **Find the definiteness in another way, to cost less:** a fast path first, one
+  comparison for both bits of a cached result, the function never inlined, the
+  one it calls always inlined, or the byte built once per request. Lost: none
+  saves more than 0.2% of instructions on a tree of 200 nodes, and each costs
+  more on another tree. The cost is in what the rule needs, a definiteness found
+  on each request and stored with each result. Reopen with a form that needs
+  neither.
 
 ## Decision
 

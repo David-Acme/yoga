@@ -23,6 +23,10 @@ upstream `b38f9324`.
 
 ### Changed
 
+- A [flex basis](docs/reference/percentage-flex-basis.md) comes from the size the
+  container is laid out for. In a column sized to fit its content, a percentage
+  basis and `flex: <number>` take the content into account, as browsers do. The
+  erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
 - An out-of-range child or grid track index is a fatal error
@@ -33,6 +37,8 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A relayout no longer reuses a flex basis from an earlier layout, so a resized
+  tree matches a fresh one.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.

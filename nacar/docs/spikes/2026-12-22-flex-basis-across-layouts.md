@@ -60,3 +60,44 @@ record, no walk and no comparison of layout numbers.
 Not expected. Reading a value stored by an earlier pass is what made each repair
 necessary. A repair would have to know every pass that a fresh tree runs,
 including the ones that the cache skips here.
+
+## Seeds that the replacement turns
+
+The basis from the request changes fresh layouts, so some seeds that were clean
+on `integrate` fail, or fail earlier. Figures: `e98df37d` against the
+replacement, 10000 seeds of 30 steps, first failing step of each kind. Flex and
+grid: `mismatch`. Extended: the ten kinds of `FailureKind`.
+
+| Kind             | Clean before, failing after | Failing earlier        |
+| ---------------- | --------------------------- | ---------------------- |
+| `mismatch`       | 842, 4038, 5442, 6482, 7801 | 2066, 2088, 4030, 6637 |
+| `grid`           | none                        | 754, 4262, 7635        |
+| `clone-mismatch` | 5614                        | none                   |
+| `clone-grid`     | 9782                        | 3831                   |
+| The other six    | none                        | none                   |
+
+An earlier comparison script for these figures left out the `dirty` kind, which
+is the third of the ten. Every kind after it was read one column off: it
+reported 5614 as `clone-nonfinite` and 754, 4262 and 7635 as `clone-mismatch`,
+and it never compared `clone-grid`, so 9782 and 3831 were missed. Take the names
+from the order of `FailureKind` in `nacar/oracle/src/Engine.h`, and check the
+number of columns.
+
+A seed counts as old behaviour when the tree that the shrinker makes from it
+fails on `integrate` too. That holds for every seed above but 6637 and 7635.
+
+With the branch `rounding-final` (`cef5c181`) merged into both sides:
+
+- 7635, 754, 4262, 9782 and 3831 pass.
+- 6637 still fails five steps earlier. Its configs set
+  `PixelGridRoundingFeedsLayout`, the erratum of that branch that keeps the old
+  rounding pass, which reads what an earlier pass rounded. A clean box answered
+  from its cache keeps those values. `integrate` takes the same cached result at
+  the same step; the box is 0 high there and 17 now, so only now do the snapped
+  edges differ. Without the bit the reduced tree passes. 842 and 4030 are the
+  same case.
+- Flex seed 6205 appears, which `integrate` alone fails at the same step for
+  another reason. A leaf measured at a width of 71 is answered with the result
+  for 71.5, which snap to the same pixel at scale 1.5
+  (`yoga/algorithm/Cache.cpp`). With the branch `cache-gaps` the reduced tree
+  passes.
