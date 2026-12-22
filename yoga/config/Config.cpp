@@ -96,8 +96,9 @@ void Config::removeErrata(Errata errata) {
 void Config::setPointScaleFactor(float pointScaleFactor) {
   if (pointScaleFactor_ != pointScaleFactor) {
     pointScaleFactor_ = pointScaleFactor;
-    recordChange();
-    invalidateRounding();
+    if (recordChange()) {
+      invalidateRounding();
+    }
   }
 }
 

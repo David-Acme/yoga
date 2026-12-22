@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <yoga/YGNodeDepth.h>
 #include <yoga/Yoga.h>
+#include <yoga/event/event.h>
 
 #include <array>
 #include <string>
@@ -422,6 +423,31 @@ TEST_F(ConfigChangeTrees, a_change_to_a_configuration_no_node_uses) {
   layOut(root);
   // The root answers from its cache, so nothing below it is laid out again
   EXPECT_FALSE(YGNodeGetHasNewLayout(YGNodeGetChild(root, 0)));
+  YGNodeFreeRecursive(root);
+}
+
+// How many nodes pixel rounding visits in the next layout of `root`
+int roundedNodes(YGNodeRef root) {
+  using facebook::yoga::Event;
+  int count = -1;
+  Event::subscribe(
+      [&count](YGNodeConstRef, Event::Type type, Event::Data data) {
+        if (type == Event::LayoutPassEnd) {
+          count = data.get<Event::LayoutPassEnd>().layoutData->roundedNodes;
+        }
+      });
+  layOut(root);
+  Event::reset();
+  return count;
+}
+
+// As React Native does for each new node, a configuration set up before any
+// layout read it changes nothing elsewhere
+TEST_F(ConfigChangeTrees, setting_up_a_new_configuration_rounds_nothing_again) {
+  const YGNodeRef root = laidOut(build(above));
+  const int unchanged = roundedNodes(root);
+  YGConfigSetPointScaleFactor(changed, 3);
+  EXPECT_EQ(roundedNodes(root), unchanged);
   YGNodeFreeRecursive(root);
 }
 
