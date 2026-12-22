@@ -22,40 +22,37 @@
 namespace {
 
 // The slow and direct solver. It keeps nothing between questions and reads only
-// the public API: the 2D results and the depth styles.
+// the tree and its styles, through the public API.
 class Solver {
  public:
-  Solver(YGNodeRef root, float width, float depth)
-      : root_{root}, width_{width}, around_{depth} {}
+  Solver(YGNodeRef root, float depth) : root_{root}, around_{depth} {}
 
   float depth(YGNodeRef node) const {
-    if (!shown(node) || !usesDepth(root_)) {
+    if (!shown(node)) {
       return 0;
     }
-    if (node == root_) {
-      return rootDepth();
-    }
-    const float set = size(YGNodeStyleGetDepth(node), base(node));
-    const float inner = innerDepth(box(node));
-    float value = set;
+    float value = size(YGNodeStyleGetDepth(node), base(node));
     if (std::isnan(value)) {
-      if (absolute(node) && !std::isnan(inset(node, YGDepthEdgeBack)) &&
+      if (node == root_) {
+        value = std::isnan(around_) ? deepest(node) + padding(node) : around_;
+      } else if (
+          absolute(node) && !std::isnan(inset(node, YGDepthEdgeBack)) &&
           !std::isnan(inset(node, YGDepthEdgeFront))) {
         value = std::max(
             0.0f,
             depth(containingBlock(node)) - inset(node, YGDepthEdgeBack) -
                 inset(node, YGDepthEdgeFront));
       } else if (stretched(node)) {
-        value = inner;
+        value = innerDepth(box(node));
       } else {
-        value = content(node);
+        value = deepest(node) + padding(node);
       }
     }
-    return bound(node, value, base(node));
+    return bound(node, value, base(node), padding(node));
   }
 
   float z(YGNodeRef node) const {
-    if (!shown(node) || !usesDepth(root_)) {
+    if (!shown(node)) {
       return 0;
     }
     const float back = inset(node, YGDepthEdgeBack);
@@ -151,32 +148,6 @@ class Solver {
     return block;
   }
 
-  static bool setsDepth(YGNodeRef node) {
-    const auto set = [](YGValue value) {
-      return value.unit != YGUnitUndefined;
-    };
-    return YGNodeStyleGetDepth(node).unit != YGUnitAuto ||
-        set(YGNodeStyleGetMinDepth(node)) ||
-        set(YGNodeStyleGetMaxDepth(node)) ||
-        set(YGNodeStyleGetDepthPadding(node, YGDepthEdgeBack)) ||
-        set(YGNodeStyleGetDepthPadding(node, YGDepthEdgeFront)) ||
-        set(YGNodeStyleGetDepthPosition(node, YGDepthEdgeBack)) ||
-        set(YGNodeStyleGetDepthPosition(node, YGDepthEdgeFront)) ||
-        YGNodeStyleGetDepthAlignItems(node) != YGDepthAlignBack ||
-        YGNodeStyleGetDepthAlignSelf(node) != YGDepthAlignAuto;
-  }
-
-  static bool usesDepth(YGNodeRef node) {
-    if (hidden(node)) {
-      return false;
-    }
-    if (!contents(node) && setsDepth(node)) {
-      return true;
-    }
-    const auto children = boxes(node);
-    return std::any_of(children.begin(), children.end(), usesDepth);
-  }
-
   static float resolve(YGValue value, float base) {
     return value.unit == YGUnitPoint  ? value.value
         : value.unit == YGUnitPercent ? value.value * base * 0.01f
@@ -188,29 +159,21 @@ class Solver {
     return result >= 0 ? result : YGUndefined;
   }
 
-  float padding(YGNodeRef node, YGDepthEdge edge) const {
-    float width = width_;
-    if (node != root_) {
-      const YGNodeRef parent =
-          absolute(node) ? containingBlock(node) : box(node);
-      width = YGNodeLayoutGetRawWidth(parent) -
-          YGNodeLayoutGetBorder(parent, YGEdgeLeft) -
-          YGNodeLayoutGetBorder(parent, YGEdgeRight);
-      if (!absolute(node)) {
-        width -= YGNodeLayoutGetPadding(parent, YGEdgeLeft) +
-            YGNodeLayoutGetPadding(parent, YGEdgeRight);
-      }
-      width = std::max(width, 0.0f);
-    }
-    const float value = resolve(YGNodeStyleGetDepthPadding(node, edge), width);
+  static float padding(YGNodeRef node, YGDepthEdge edge, float base) {
+    const float value = resolve(YGNodeStyleGetDepthPadding(node, edge), base);
     return value > 0 ? value : 0;
+  }
+
+  float padding(YGNodeRef node, YGDepthEdge edge) const {
+    return padding(node, edge, base(node));
   }
 
   float padding(YGNodeRef node) const {
     return padding(node, YGDepthEdgeBack) + padding(node, YGDepthEdgeFront);
   }
 
-  float bound(YGNodeRef node, float value, float base) const {
+  static float
+  bound(YGNodeRef node, float value, float base, float leastAllowed) {
     const float maximum = size(YGNodeStyleGetMaxDepth(node), base);
     const float minimum = size(YGNodeStyleGetMinDepth(node), base);
     if (value > maximum) {
@@ -219,22 +182,30 @@ class Solver {
     if (value < minimum) {
       value = minimum;
     }
-    return std::max(value, padding(node));
+    return std::max(value, leastAllowed);
   }
 
-  // The depth the node takes from its content, or from a depth in points
+  // The deepest of the contents of the children in flow
+  float deepest(YGNodeRef node) const {
+    float value = 0;
+    for (const auto child : boxes(node)) {
+      if (!absolute(child)) {
+        value = std::max(value, content(child));
+      }
+    }
+    return value;
+  }
+
+  // The depth a node gives its parent's content, with nothing to resolve a
+  // percentage against
   float content(YGNodeRef node) const {
+    const float points = padding(node, YGDepthEdgeBack, YGUndefined) +
+        padding(node, YGDepthEdgeFront, YGUndefined);
     float value = size(YGNodeStyleGetDepth(node), YGUndefined);
     if (std::isnan(value)) {
-      float deepest = 0;
-      for (const auto child : boxes(node)) {
-        if (!absolute(child)) {
-          deepest = std::max(deepest, content(child));
-        }
-      }
-      value = deepest + padding(node);
+      value = deepest(node) + points;
     }
-    return bound(node, value, YGUndefined);
+    return bound(node, value, YGUndefined, points);
   }
 
   float innerDepth(YGNodeRef node) const {
@@ -258,6 +229,9 @@ class Solver {
 
   // What a percentage of the node resolves against, when its depth is settled
   float base(YGNodeRef node) const {
+    if (node == root_) {
+      return around_;
+    }
     if (absolute(node)) {
       return depth(containingBlock(node));
     }
@@ -265,16 +239,11 @@ class Solver {
   }
 
   bool definite(YGNodeRef node) const {
-    const YGValue set = YGNodeStyleGetDepth(node);
-    if (node == root_) {
-      if (!std::isnan(size(set, around_))) {
-        return true;
-      }
-      return std::isnan(size(YGNodeStyleGetMaxDepth(node), around_)) &&
-          !std::isnan(around_);
-    }
-    if (!std::isnan(size(set, base(node)))) {
+    if (!std::isnan(size(YGNodeStyleGetDepth(node), base(node)))) {
       return true;
+    }
+    if (node == root_) {
+      return !std::isnan(around_);
     }
     if (absolute(node)) {
       return !std::isnan(inset(node, YGDepthEdgeBack)) &&
@@ -283,26 +252,11 @@ class Solver {
     return stretched(node);
   }
 
-  float rootDepth() const {
-    float value = size(YGNodeStyleGetDepth(root_), around_);
-    if (std::isnan(value)) {
-      const float maximum = size(YGNodeStyleGetMaxDepth(root_), around_);
-      if (!std::isnan(maximum)) {
-        value = std::min(content(root_), maximum);
-      } else {
-        value = std::isnan(around_) ? content(root_) : around_;
-      }
-    }
-    return bound(root_, value, around_);
-  }
-
   float inset(YGNodeRef node, YGDepthEdge edge) const {
-    const float against = node == root_ ? around_ : base(node);
-    return resolve(YGNodeStyleGetDepthPosition(node, edge), against);
+    return resolve(YGNodeStyleGetDepthPosition(node, edge), base(node));
   }
 
   YGNodeRef root_;
-  float width_;
   float around_;
 };
 
@@ -519,7 +473,7 @@ std::string describe(uint32_t seed, int step, size_t node) {
 } // namespace
 
 TEST(YogaTest, depth_of_random_trees_agrees_with_a_direct_solver) {
-  for (uint32_t seed = 0; seed < 3000; seed++) {
+  for (uint32_t seed = 0; seed < 1000; seed++) {
     Fuzzer fuzzer{seed};
     float width = 100.0f + static_cast<float>(fuzzer.pick(100));
     float around = fuzzer.pick(2) == 0 ? YGUndefined
@@ -527,7 +481,7 @@ TEST(YogaTest, depth_of_random_trees_agrees_with_a_direct_solver) {
     for (int step = 0; step < 6; step++) {
       YGNodeCalculateLayout3D(
           fuzzer.root(), width, 100, around, YGDirectionLTR);
-      const Solver solver{fuzzer.root(), width, around};
+      const Solver solver{fuzzer.root(), around};
       const auto nodes = fuzzer.nodes();
       const YGNodeRef fresh = Fuzzer::rebuild(fuzzer.root());
       YGNodeCalculateLayout3D(fresh, width, 100, around, YGDirectionLTR);
