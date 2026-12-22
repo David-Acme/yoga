@@ -511,9 +511,13 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   percentage basis in an item resolved against a height that a flex column
   leaves indefinite, and `align-self: baseline` in a column put the item at the
   far edge.
-- **Changed:** they ask `isFlexContainer` (`yoga/algorithm/GridContainer.h`).
-  `Align.h`, `CalculateLayout.cpp` and `FlexBasis.h`.
-- **Commits:** `fd1cc690`, test `c30befdc`.
+- **Changed:** three of them ask `isFlexContainer`
+  (`yoga/algorithm/GridContainer.h`): `Align.h`, `CalculateLayout.cpp` and
+  `isHeightFitContentIndependent` in `FlexBasis.h`. The fourth,
+  `isColumnStretchEdge`, still compares: no layout differs there, and asking cost
+  0.14% to 0.2% instructions in deep flex trees. `Align.h` reads the display
+  only for an item aligned by its baseline, so flex trees pay nothing.
+- **Commits:** `fd1cc690` and `24e0d0a0`, tests `c30befdc` and `756c132a`.
 - **Effect:** only trees with `grid-lanes` and the feature off change, to what
   `display: flex` gives. No erratum: the feature is experimental
   ([decision 0016](decisions/0016-classic-exceptions.md)).
