@@ -25,13 +25,35 @@ namespace nacar::oracle {
 
 inline constexpr std::size_t NO_NODE = std::numeric_limits<std::size_t>::max();
 
-/** Extended pass: configs every tree draws from, their point scales, the
- * errata subsets they may use (the single flags, bits 0 to 22 and 27), and the
+/** By name, so that a Yoga without one of these flags still builds. */
+template <typename Errata>
+constexpr std::uint32_t historyErrataOf() {
+  std::uint32_t mask = 0;
+  if constexpr (requires { Errata::YGErrataPixelGridRoundingFeedsLayout; }) {
+    mask |= Errata::YGErrataPixelGridRoundingFeedsLayout;
+  }
+  if constexpr (requires { Errata::YGErrataCacheReusesNearbySizes; }) {
+    mask |= Errata::YGErrataCacheReusesNearbySizes;
+  }
+  if constexpr (requires { Errata::YGErrataFlexBasisKeptBetweenPasses; }) {
+    mask |= Errata::YGErrataFlexBasisKeptBetweenPasses;
+  }
+  return mask;
+}
+
+/** The errata that keep, on purpose, a layout that depends on earlier ones: a
+ * live tree may differ from a fresh one under them. */
+inline constexpr std::uint32_t HISTORY_ERRATA = historyErrataOf<YGErrata>();
+
+/** The errata that the configs of an extended run draw from: every flag that
+ * YGErrata names, less HISTORY_ERRATA unless `history`. */
+std::uint32_t errataMask(bool history);
+
+/** Extended pass: configs every tree draws from, their point scales, and the
  * op buckets. */
 inline constexpr std::size_t CONFIG_POOL = 3;
 inline constexpr std::array<float, 6> CONFIG_SCALES =
     {0.0F, 1.0F, 1.25F, 1.5F, 2.0F, 3.0F};
-inline constexpr std::uint32_t CONFIG_ERRATA_MASK = 0x287FFFFF;
 inline constexpr std::size_t EXT_OP_COUNT = 16;
 inline constexpr std::size_t CLONE_OP = 13;
 
@@ -101,11 +123,8 @@ struct ConfigState {
 /** The authoritative description of the tree after each edit. */
 class Model {
  public:
-  Model(
-      std::uint8_t scaleIndex,
-      bool grid,
-      std::vector<std::size_t> dropped = {},
-      bool extended = false);
+  /** The empty model that planning `scenario` starts from. */
+  explicit Model(const Scenario& scenario);
 
   void apply(const Edit& edit);
 
@@ -133,6 +152,15 @@ class Model {
   }
   bool grid() const {
     return grid_;
+  }
+  /** A grid tree whose containers are mostly grid lanes, with the experimental
+   * feature on. */
+  bool lanes() const {
+    return lanes_;
+  }
+  /** The errata this run's configs draw from. */
+  std::uint32_t errataDrawn() const {
+    return errataDrawn_;
   }
 
   /** Copy for a clone session: every node but the root stays shared. */
@@ -165,6 +193,8 @@ class Model {
   std::vector<NodeState> nodes_;
   std::uint8_t scaleIndex_;
   bool grid_;
+  bool lanes_;
+  std::uint32_t errataDrawn_;
   std::vector<std::size_t> dropped_;
   bool extended_ = false;
   std::size_t settings_ = 0;

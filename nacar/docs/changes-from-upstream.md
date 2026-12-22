@@ -2,6 +2,8 @@
 
 Everything merged into `integrate` that makes the fork differ from upstream
 `b38f9324`, where it started. Work that is not merged is not listed.
+What it all adds up to in speed and results:
+[against upstream](spikes/2026-12-22-against-upstream.md).
 
 ## Library changes
 
@@ -702,6 +704,20 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Decision:** [a changed configuration](decisions/draft-config-changes.md).
 
 ## Tools
+
+The [history oracle](../oracle/README.md) leaves the errata that keep results
+between layouts out of the extended pass, runs the same seeds again with them,
+and lays out [grid lanes](../oracle/README.md#grid-lanes) trees
+([decision](decisions/0035-oracle-strict-errata.md)).
+
+Oracle, 10000 seeds, against `81b11008`, mismatch steps and seeds: flex and grid
+do not change. Extended goes from 326 / 210 to 47 / 23, `clone-mismatch` from
+48 / 41 to 1 / 1, `clone-grid` from 3 / 2 to 0 and the overflow flags from
+18 / 10 to 5 / 3, because the errata that keep results are no longer drawn
+there. Its grid rule rises from 15 / 12 to 21 / 13: the rule skips a tree whose
+root has `PixelGridRoundingFeedsLayout`, and no tree has it now. The engine did
+not change: with the old mask the new runner gives the old counts and
+fingerprint. Grid lanes is new, at 7 / 6.
 
 `nacar/bench/` also measures
 [cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several
