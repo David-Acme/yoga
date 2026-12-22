@@ -56,3 +56,12 @@ endif()
 target_link_libraries(yogatests yogacore GTest::gtest_main)
 
 gtest_discover_tests(yogatests DISCOVERY_TIMEOUT 120)
+
+# The tests that run threads, on their own, so that a ThreadSanitizer build
+# needs no other test
+add_executable(yogathreadtests EXCLUDE_FROM_ALL
+    YGNodeOwnerTest.cpp
+    YGNodeSwapChildTest.cpp
+    YGSharedTreeThreadsTest.cpp
+    util/TestUtil.cpp)
+target_link_libraries(yogathreadtests yogacore GTest::gtest_main)

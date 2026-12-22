@@ -327,6 +327,11 @@ void Node::setLayoutMeasuredDimension(
   layout_.setMeasuredDimension(dimension, measuredDimension);
 }
 
+void Node::setLayout(const LayoutResults& layout) {
+  layout_ = layout;
+  depthSource_.store(DepthSource::None);
+}
+
 void Node::setLayoutHadOverflow(bool hadOverflow) {
   layout_.setHadOverflow(hadOverflow);
 }

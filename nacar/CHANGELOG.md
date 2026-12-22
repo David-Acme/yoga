@@ -20,6 +20,8 @@ upstream `b38f9324`.
   [`max-content`](docs/reference/max-content.md)
   ([react/yoga#2228](https://github.com/react/yoga/pull/2228)). A minimum or
   maximum of `max-content` on its own still changes nothing.
+- The calls that may run at once on several threads, on trees that share nodes,
+  are [listed](docs/reference/threads.md) and checked with ThreadSanitizer.
 
 ### Changed
 
@@ -56,6 +58,14 @@ upstream `b38f9324`.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
+- `YGNodeSetChildren` on a clone no longer resets the children it drops, which
+  the source still holds. Before, they read NaN, also after the source was laid
+  out again. A dropped child that another node owns keeps that owner, so
+  `YGNodeInsertChild` refuses it.
+- Taking a shared node with `YGNodeSwapChild`, `YGNodeSetChildren` or
+  `YGNodeInsertChild`, while another thread clones or lays out the tree that
+  shares it, is no longer a data race. Only trees of nacar, which has a depth
+  result on each node, had it.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
 - A layout no longer ends the process when a child that a clone shares is set to
