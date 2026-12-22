@@ -84,6 +84,10 @@ struct SeedSummary {
   std::array<char, KEY_SIZE> depthMessage{};
   std::uint32_t roundingSteps = 0;
   std::array<char, KEY_SIZE> roundingMessage{};
+  std::uint32_t overflowSteps = 0;
+  std::array<char, KEY_SIZE> overflowMessage{};
+  std::uint32_t silentSteps = 0;
+  std::array<char, KEY_SIZE> silentMessage{};
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -135,6 +139,10 @@ SeedSummary summarize(
   copyText(summary.depthMessage, report.depthDetail);
   summary.roundingSteps = static_cast<std::uint32_t>(report.roundingSteps);
   copyText(summary.roundingMessage, report.roundingDetail);
+  summary.overflowSteps = static_cast<std::uint32_t>(report.overflowSteps);
+  copyText(summary.overflowMessage, report.overflowDetail);
+  summary.silentSteps = static_cast<std::uint32_t>(report.silentSteps);
+  copyText(summary.silentMessage, report.silentDetail);
   for (const auto& failure : report.failures) {
     summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
     if (failure.mismatch && failure.visible) {
@@ -321,6 +329,14 @@ int printDetail(const Options& options, std::uint64_t seed) {
     std::cout << "rounding_steps " << report.roundingSteps << " first "
               << report.roundingDetail << "\n";
   }
+  if (report.overflowSteps != 0) {
+    std::cout << "overflow_steps " << report.overflowSteps << " first "
+              << report.overflowDetail << "\n";
+  }
+  if (report.silentSteps != 0) {
+    std::cout << "silent_steps " << report.silentSteps << " first "
+              << report.silentDetail << "\n";
+  }
   for (const auto& failure : report.failures) {
     std::cout << "step " << failure.step << " " << failure.label;
     if (failure.mismatch) {
@@ -487,6 +503,10 @@ int runExtendedPass(const Options& options) {
   std::uint64_t depthSeeds = 0;
   std::uint64_t roundingSteps = 0;
   std::uint64_t roundingSeeds = 0;
+  std::uint64_t overflowSteps = 0;
+  std::uint64_t overflowSeeds = 0;
+  std::uint64_t silentSteps = 0;
+  std::uint64_t silentSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -539,6 +559,20 @@ int runExtendedPass(const Options& options) {
           "seed " + std::to_string(seed) + " rounding " +
           summary.roundingMessage.data());
     }
+    if (summary.overflowSteps != 0) {
+      overflowSteps += summary.overflowSteps;
+      overflowSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " overflow " +
+          summary.overflowMessage.data());
+    }
+    if (summary.silentSteps != 0) {
+      silentSteps += summary.silentSteps;
+      silentSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " silent container " +
+          summary.silentMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -575,6 +609,10 @@ int runExtendedPass(const Options& options) {
               << "\n";
   }
   std::cout << "rounding_steps " << roundingSteps << " seeds " << roundingSeeds
+            << "\n";
+  std::cout << "overflow_steps " << overflowSteps << " seeds " << overflowSeeds
+            << "\n"
+            << "silent_steps " << silentSteps << " seeds " << silentSeeds
             << "\n";
   std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
@@ -679,6 +717,10 @@ int main(int argc, char** argv) {
   std::uint64_t depthSeeds = 0;
   std::uint64_t roundingSteps = 0;
   std::uint64_t roundingSeeds = 0;
+  std::uint64_t overflowSteps = 0;
+  std::uint64_t overflowSeeds = 0;
+  std::uint64_t silentSteps = 0;
+  std::uint64_t silentSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -761,6 +803,20 @@ int main(int argc, char** argv) {
           "seed " + std::to_string(seed) + " rounding " +
           summary.roundingMessage.data());
     }
+    if (summary.overflowSteps != 0) {
+      overflowSteps += summary.overflowSteps;
+      overflowSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " overflow " +
+          summary.overflowMessage.data());
+    }
+    if (summary.silentSteps != 0) {
+      silentSteps += summary.silentSteps;
+      silentSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " silent container " +
+          summary.silentMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -798,6 +854,10 @@ int main(int argc, char** argv) {
               << "\n";
   }
   std::cout << "rounding_steps " << roundingSteps << " seeds " << roundingSeeds
+            << "\n";
+  std::cout << "overflow_steps " << overflowSteps << " seeds " << overflowSeeds
+            << "\n"
+            << "silent_steps " << silentSteps << " seeds " << silentSeeds
             << "\n";
   std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"

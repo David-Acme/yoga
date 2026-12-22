@@ -23,7 +23,7 @@
 
 namespace nacar::oracle {
 
-inline constexpr std::size_t LAYOUT_FIELD_COUNT = 16;
+inline constexpr std::size_t LAYOUT_FIELD_COUNT = 18;
 
 inline constexpr std::array<const char*, LAYOUT_FIELD_COUNT>
     LAYOUT_FIELD_NAMES = {
@@ -42,7 +42,9 @@ inline constexpr std::array<const char*, LAYOUT_FIELD_COUNT>
         "margin.left",
         "margin.top",
         "margin.right",
-        "margin.bottom"};
+        "margin.bottom",
+        "right",
+        "bottom"};
 
 using LayoutValues = std::array<float, LAYOUT_FIELD_COUNT>;
 
@@ -59,7 +61,40 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
     values[8 + edge] = YGNodeLayoutGetBorder(node, EDGES[edge]);
     values[12 + edge] = YGNodeLayoutGetMargin(node, EDGES[edge]);
   }
+  values[16] = YGNodeLayoutGetRight(node);
+  values[17] = YGNodeLayoutGetBottom(node);
   return values;
+}
+
+/** Whether an item of `owner` reports an overflow: a child in flow, or one of a
+ * display: contents child of it. */
+inline bool anyItemHadOverflow(YGNodeRef owner) {
+  for (std::size_t index = 0; index < YGNodeGetChildCount(owner); ++index) {
+    const auto child = YGNodeGetChild(owner, index);
+    const auto display = YGNodeStyleGetDisplay(child);
+    if (display == YGDisplayContents ? anyItemHadOverflow(child)
+                                     : display != YGDisplayNone &&
+                YGNodeStyleGetPositionType(child) != YGPositionTypeAbsolute &&
+                YGNodeLayoutGetHadOverflow(child)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a node under `node`, itself included, reports no overflow while an
+ * item of it reports one. */
+inline bool hasSilentContainer(YGNodeRef node) {
+  if (YGNodeStyleGetDisplay(node) != YGDisplayContents &&
+      !YGNodeLayoutGetHadOverflow(node) && anyItemHadOverflow(node)) {
+    return true;
+  }
+  for (std::size_t index = 0; index < YGNodeGetChildCount(node); ++index) {
+    if (hasSilentContainer(YGNodeGetChild(node, index))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether `root` has the legacy rounding pass. */

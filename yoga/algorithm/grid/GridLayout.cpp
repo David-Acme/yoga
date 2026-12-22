@@ -419,10 +419,7 @@ void calculateGridLayoutInternal(
         depth,
         generationCount);
 
-    // An item that overflows makes its container overflow, as in flex layout
-    if (item.node->getLayout().hadOverflow()) {
-      node->setLayoutHadOverflow(true);
-    }
+    collectHadOverflow(node, item.node);
   }
 
   layoutGridAbsoluteDescendants(
@@ -586,6 +583,12 @@ void layoutGridItemInArea(
       FlexDirection::Column, direction, containingBlockHeight);
   item.node->setLayoutPosition(
       finalTop + relativePositionBlock, PhysicalEdge::Top);
+
+  // An item is placed by its left and top. The other edges would keep those of
+  // an earlier flex or absolute layout
+  LayoutResults& layout = item.node->getLayout();
+  layout.setPosition(PhysicalEdge::Right, 0.0f);
+  layout.setPosition(PhysicalEdge::Bottom, 0.0f);
 }
 
 void layoutGridAbsoluteDescendants(

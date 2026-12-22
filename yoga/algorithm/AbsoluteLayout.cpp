@@ -8,8 +8,8 @@
 #include <yoga/algorithm/AbsoluteLayout.h>
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
-#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/TrailingPosition.h>
 

@@ -71,12 +71,20 @@ SHAPES = {
     "text": OPERATIONS,
     "list": ["full", "grow-whole", "grow-fraction", "clone-leaf"],
 }
+# The same trees with grid containers.
+GRID_SHAPES = ["grid-flat", "grid-nested", "grid-text"]
+GRID_SIZES = [200, 2000]
 TARGETED = [("percent", 200, "owner-noise")]
 MATRIX = [
     (shape, nodes, operation)
     for shape, operations in SHAPES.items()
     for nodes in SIZES
     for operation in operations
+] + [
+    (shape, nodes, operation)
+    for shape in GRID_SHAPES
+    for nodes in GRID_SIZES
+    for operation in OPERATIONS
 ] + TARGETED
 ERRATA_MODES = [None, "none"]
 
