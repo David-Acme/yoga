@@ -11,10 +11,12 @@
 
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/PixelGrid.h>
 #include <yoga/debug/AssertFatal.h>
 #include <yoga/debug/Log.h>
 #include <yoga/event/event.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/RoundingEpoch.h>
 
 using namespace facebook;
 using namespace facebook::yoga;
@@ -67,6 +69,32 @@ YGNodeRef YGNodeClone(YGNodeConstRef oldNodeRef) {
   return node;
 }
 
+namespace {
+
+// The owner gives up a child. If another tree may hold the owner's children, it
+// holds this one, and now sees what happens to it. With reset, its layout is
+// cleared too, which another tree sees if the child is not the owner's.
+void leaveOwner(
+    const yoga::Node* owner,
+    const yoga::Node* child,
+    bool reset = false) {
+  if (owner->isMarkedShared() || (reset && child->getOwner() != owner)) {
+    child->markShared();
+    invalidateRounding();
+  }
+}
+
+// The owner takes a child that another tree may still hold
+void joinOwner(const yoga::Node* owner, const yoga::Node* child) {
+  auto* const previous = child->getOwner();
+  if (child->isMarkedShared() || (previous != nullptr && previous != owner)) {
+    child->markShared();
+    owner->markShared();
+  }
+}
+
+} // namespace
+
 void YGNodeFree(const YGNodeRef nodeRef) {
   const auto node = resolveRef(nodeRef);
 
@@ -80,6 +108,10 @@ void YGNodeFree(const YGNodeRef nodeRef) {
   for (size_t i = 0; i < childCount; i++) {
     auto child = node->getChild(i);
     if (child->getOwner() == node) {
+      // Copies of the node keep the children it leaves behind
+      if (node->isMarkedShared()) {
+        child->markShared();
+      }
       child->setOwner(nullptr);
     }
   }
@@ -179,6 +211,7 @@ void YGNodeInsertChild(
       index <= owner->getChildCount(),
       "Cannot insert child: index out of bounds.");
 
+  joinOwner(owner, child);
   owner->insertChild(child, index);
   child->setOwner(owner);
   forgetBorrowedDepth(child);
@@ -204,6 +237,10 @@ void YGNodeSwapChild(
   // A clean clone put in place of its original keeps the cache
   const bool isStale = !owner->isDirty() && !child->laysOutAs(*previous);
 
+  if (previous != child) {
+    leaveOwner(owner, previous);
+  }
+  joinOwner(owner, child);
   owner->replaceChild(child, index);
   child->setOwner(owner);
 
@@ -236,6 +273,7 @@ void YGNodeRemoveChild(
   auto childOwner = excludedChild->getOwner();
   if (owner->removeChild(excludedChild)) {
     if (owner == childOwner) {
+      leaveOwner(owner, excludedChild);
       detachOwnedChild(excludedChild);
     }
     owner->markDirtyAndPropagate();
@@ -253,6 +291,7 @@ void YGNodeRemoveAllChildren(const YGNodeRef ownerRef) {
   for (size_t i = 0; i < childCount; i++) {
     yoga::Node* oldChild = owner->getChild(i);
     if (oldChild->getOwner() == owner) {
+      leaveOwner(owner, oldChild);
       detachOwnedChild(oldChild);
     }
   }
@@ -275,6 +314,7 @@ void YGNodeSetChildren(
   if (childrenVector.empty()) {
     if (owner->getChildCount() > 0) {
       for (auto* child : owner->getChildren()) {
+        leaveOwner(owner, child, true);
         child->setLayout({});
         child->setOwner(nullptr);
       }
@@ -288,6 +328,7 @@ void YGNodeSetChildren(
         // don't reset these common nodes.
         if (std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
             childrenVector.end()) {
+          leaveOwner(owner, oldChild, true);
           oldChild->setLayout({});
           oldChild->setOwner(nullptr);
         }
@@ -297,6 +338,7 @@ void YGNodeSetChildren(
     for (yoga::Node* child : childrenVector) {
       if (child->getOwner() != owner) {
         forgetBorrowedDepth(child);
+        joinOwner(owner, child);
       }
       child->setOwner(owner);
     }
@@ -406,7 +448,12 @@ bool YGNodeIsReferenceBaseline(YGNodeConstRef node) {
 }
 
 void YGNodeSetNodeType(YGNodeRef node, YGNodeType nodeType) {
-  return resolveRef(node)->setNodeType(scopedEnum(nodeType));
+  auto* const resolved = resolveRef(node);
+  if (resolved->getNodeType() != scopedEnum(nodeType)) {
+    resolved->setNodeType(scopedEnum(nodeType));
+    // Pixel rounding depends on the type, so the next layout must round again.
+    resolved->markDirtyAndPropagate();
+  }
 }
 
 YGNodeType YGNodeGetNodeType(YGNodeConstRef node) {

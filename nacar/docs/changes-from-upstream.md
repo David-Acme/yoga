@@ -5,7 +5,7 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Three of them add an [erratum](reference/errata.md): the
+Four of them add an [erratum](reference/errata.md): pixel rounding, the
 [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
 the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 [`order` on grid items](#order-on-grid-items).
@@ -192,6 +192,81 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   fresh tree do not change; some of its reported margins and paddings do. Up to
   3.0% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
 - **Decision:** [0020](decisions/0020-edges-on-cached-layouts.md).
+
+### Pixel rounding from unrounded absolute edges
+
+- **Wrong:** positions were rounded relative to the parent and sizes from
+  absolute edges, so boxes that touched could separate or overlap. A subtree that
+  was not laid out again was rounded from its own rounded values, so a live tree
+  could differ from a new one. A node type change did not mark the node dirty.
+- **Changed:** one pass writes the public values from the unrounded layout
+  (`yoga/algorithm/PixelGrid.cpp`) and clones a shared node before it changes
+  it. See [rounding](reference/rounding.md). The erratum
+  `PixelGridRoundingFeedsLayout` restores the old results.
+- **Also edits:** `enums.py` and the generated enums,
+  `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`,
+  `website/docs/getting-started/configuring-yoga.mdx`,
+  `yoga/numeric/Comparison.h` (names the tolerance), and the generated rounding and static-position tests
+  in C++, Java and JavaScript.
+- **Flags:** rounding sets `hasNewLayout` on each node whose public values it
+  changes and on the way to it
+  ([reference](reference/layout-algorithm.md#the-new-layout-flag)). A cached
+  subtree that a move rounds differently changes without being laid out.
+- **Commits:** from `e1e4332c` on `rounding-final`.
+- **Upstream:** react/yoga#2067, react/yoga#2215, and the open
+  react/yoga#2068.
+- **Effect:** default output changes. History oracle, 10000 seeds, mismatch
+  steps and seeds against `a40d0dbd`, with the two entries below: flex 12180 /
+  2929 to 10910 / 2449, grid 12022 / 2984 to 10561 / 2391, non-finite unchanged.
+  Extended pass `mismatch` 4159 / 1266 to 3777 / 1094, `grid` 47980 / 5880 to
+  1322 / 387, `clone-mismatch` 538 / 343 to 500 / 313, `clone-grid` 6044 / 2776
+  to 163 / 102. No seed that passed now fails. Flex seed 2893, which fails on
+  both, first fails one step earlier because of a flex basis kept from an earlier
+  layout, which rounding used to hide. 405 of the 480 2D determinism trees
+  change, all through this rounding: with bit 16 forced on, the total is that of
+  `a40d0dbd`. The depth and `Classic` totals do not change. `Node` grows by 16
+  bytes. The instructions are in
+  [Round only the subtrees that changed](#round-only-the-subtrees-that-changed).
+- **Decision:** [0024](decisions/0024-pixel-rounding.md).
+
+### A layout started on a node with a parent
+
+- **Wrong:** `YGNodeCalculateLayout` on a node that has an owner, answered from
+  the cache, wrote the node's unrounded size over its public size, and only a
+  root was rounded again: two equal calls gave 33 and then 33.4. A measured
+  leaf answered from a cached measurement of another size got that size, not
+  rounded. And the root's cached layout kept what an inner layout had written,
+  so the next layout of the root differed from that of a new tree.
+- **Changed:** `calculateLayout` in `CalculateLayout.cpp` keeps the public size
+  where the node's size stays, lays it out and rounds it where the size differs,
+  and drops the owners' cached layouts after any layout that writes
+  ([reference](reference/layout-algorithm.md#a-layout-started-below-the-root)).
+  It has no erratum: the old results depended on what had been laid out before.
+- **Upstream:** `b38f9324` writes the same unrounded size and keeps the owners'
+  cached layouts.
+- **Effect:** an inner layout answered from the cache costs 382 instructions
+  against 364 on `a40d0dbd`, and the owners keep their layouts. After one that
+  writes, the next layout of the root lays out the path to the node again.
+- **Decision:** [0025](decisions/0025-round-only-changed-subtrees.md).
+
+### Round only the subtrees that changed
+
+- **Missing:** rounding visited every node on every layout.
+- **Changed:** each node keeps the part of a pixel it was last rounded at and a
+  stamp, and the pass skips a subtree that would come out the same
+  ([when it runs](reference/rounding.md#when-it-runs)). New files
+  `yoga/node/RoundingEpoch.h` and `SharedMark.h`. Also edited:
+  `AbsoluteLayout.cpp`, `CalculateLayout.cpp`, `grid/TrackSizing.cpp`,
+  `Config.cpp`, `Node.{h,cpp}`, `YGNode.cpp` and `LayoutResults.{h,cpp}`.
+- **Commits:** from `fb730ba2` on `rounding-final`.
+- **Upstream:** none.
+- **Effect:** same results. `LayoutData::roundedNodes` counts the nodes a pass
+  computed. Bench, 67 scenarios against `a40d0dbd`, which has none of the three
+  entries above, GCC: 64 take fewer instructions, down to -78 %
+  (`nested-10000-leaf-style`), and the three full text layouts take 0.05 % to
+  0.07 % more ([study](spikes/2026-12-22-round-only-what-changed.md), measured
+  against `45542072`).
+- **Decision:** [0025](decisions/0025-round-only-changed-subtrees.md).
 
 ### An optional depth axis
 

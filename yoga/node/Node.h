@@ -25,6 +25,7 @@
 #include <yoga/enums/PhysicalEdge.h>
 #include <yoga/node/LayoutResults.h>
 #include <yoga/node/NodeRareData.h>
+#include <yoga/node/SharedMark.h>
 #include <yoga/style/Style.h>
 
 // Tag struct used to form the opaque YGNodeRef for the public C API
@@ -51,6 +52,15 @@ class YG_EXPORT Node : public ::YGNode {
   // Getters
   void* getContext() const {
     return context_;
+  }
+
+  // Whether another tree may hold this node or one of its children
+  bool isMarkedShared() const {
+    return sharedMark_.isSet();
+  }
+
+  void markShared() const {
+    sharedMark_.set();
   }
 
   bool alwaysFormsContainingBlock() const {
@@ -140,6 +150,16 @@ class YG_EXPORT Node : public ::YGNode {
 
   const LayoutResults& getLayout() const {
     return layout_;
+  }
+
+  // The position a layout pass reads from a node it may not have placed. The
+  // pixel grid pass rounds the public position, so this is the unrounded one,
+  // unless the config keeps the pass that rounded it. A position set earlier in
+  // the same pass is not rounded yet and can be read directly.
+  float layoutPosition(PhysicalEdge physicalEdge) const {
+    return hasErrata(Errata::PixelGridRoundingFeedsLayout)
+        ? layout_.position(physicalEdge)
+        : layout_.unroundedPosition(physicalEdge);
   }
 
   size_t getLineIndex() const {
@@ -271,9 +291,7 @@ class YG_EXPORT Node : public ::YGNode {
     hasNewLayout_ = hasNewLayout;
   }
 
-  void setNodeType(NodeType nodeType) {
-    nodeType_ = nodeType;
-  }
+  void setNodeType(NodeType nodeType);
 
   void setMeasureFunc(YGMeasureFunc measureFunc);
 
@@ -367,7 +385,9 @@ class YG_EXPORT Node : public ::YGNode {
   void setLayoutMargin(float margin, PhysicalEdge edge);
   void setLayoutBorder(float border, PhysicalEdge edge);
   void setLayoutPadding(float padding, PhysicalEdge edge);
-  void setLayoutPosition(float position, PhysicalEdge edge);
+  void setLayoutPosition(float position, PhysicalEdge edge) {
+    layout_.setPosition(edge, position);
+  }
   void setPosition(Direction direction, float ownerWidth, float ownerHeight);
 
   // Other methods
@@ -497,6 +517,7 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  SharedMark sharedMark_;
   // Given by YGNodeClone and taken away by dirtying, so that equal ones other
   // than 0 mean clean copies. A thread that reads a number given on another one
   // also has to see the count it came from, or it takes the number for an old

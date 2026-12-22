@@ -56,15 +56,27 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Dict, Iterator, List, NamedTuple, Optional, Tuple
 
-SHAPES = ["flat", "nested", "text"]
 SIZES = [200, 2000, 10000]
-OPERATIONS = ["full", "leaf-size", "leaf-style", "no-change", "root-resize"]
+OPERATIONS = [
+    "full",
+    "leaf-size",
+    "leaf-style",
+    "no-change",
+    "root-resize",
+    "clone-leaf",
+]
+SHAPES = {
+    "flat": OPERATIONS,
+    "nested": OPERATIONS,
+    "text": OPERATIONS,
+    "list": ["full", "grow-whole", "grow-fraction", "clone-leaf"],
+}
 TARGETED = [("percent", 200, "owner-noise")]
 MATRIX = [
     (shape, nodes, operation)
-    for shape in SHAPES
+    for shape, operations in SHAPES.items()
     for nodes in SIZES
-    for operation in OPERATIONS
+    for operation in operations
 ] + TARGETED
 ERRATA_MODES = [None, "none"]
 

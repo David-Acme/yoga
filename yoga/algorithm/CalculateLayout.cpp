@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cassert>
 #include <cfloat>
 #include <cmath>
@@ -3163,6 +3164,8 @@ bool calculateLayoutInternal(
     if (performLayout) {
       // Use the single layout cache entry.
       newCacheEntry = &layout->cachedLayout;
+      // Laying out a node writes its children, which rounding must see
+      layout->markRoundingStale();
     } else {
       // Allocate a new measurement cache entry.
       newCacheEntry =
@@ -3396,6 +3399,17 @@ void calculateLayout(
       widthSizingMode = SizingMode::StretchFit;
     }
   }
+  const float publicWidth = node->getLayout().dimension(Dimension::Width);
+  const float publicHeight = node->getLayout().dimension(Dimension::Height);
+  // The unrounded size, as bits
+  const auto size = [node] {
+    return std::array{
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Width)),
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Height))};
+  };
+  const auto previousSize = size();
   const bool didLayout = calculateLayoutInternal(
       node,
       width,
@@ -3411,17 +3425,37 @@ void calculateLayout(
       0, // tree root
       generationCount);
 
-  if (didLayout) {
+  // A cached measurement can answer a leaf with a size other than that of its
+  // last layout. Below an owner, that one is laid out like a new one
+  const bool hasNewSize = node->getOwner() != nullptr && size() != previousSize;
+  if (didLayout || hasNewSize) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
-  } else if (node->getOwner() == nullptr) {
-    // Round only the root when it was answered from its cache: the cache hit
-    // reset its layout size to the measured, unrounded size, and its subtree,
-    // which was not laid out, keeps the rounded layout it has. A node with an
-    // owner that was answered from its cache keeps the position its owner's
-    // layout gave it.
+    roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
+    // A layout started below the root writes nodes that the root's next layout
+    // and rounding must visit
+    if (node->getOwner() != nullptr) {
+      markRoundingStaleUpwards(node->getOwner());
+      invalidateOwnerLayouts(node);
+    }
+  } else if (node->getOwner() != nullptr) {
+    // A node with an owner that was answered from its cache at the size it had
+    // keeps the position its owner's layout gave it, and the public size: the
+    // cache hit wrote the unrounded one, and only a root is rounded again
+    node->getLayout().setRoundedDimension(Dimension::Width, publicWidth);
+    node->getLayout().setRoundedDimension(Dimension::Height, publicHeight);
+  } else {
+    const float previousLeft =
+        node->getLayout().unroundedPosition(PhysicalEdge::Left);
+    const float previousTop =
+        node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundNodeToPixelGrid(node);
+    roundCachedRootToPixelGrid(
+        node,
+        previousLeft !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
+            previousTop !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Top),
+        markerData.roundedNodes);
   }
 
   Event::publish<Event::LayoutPassEnd>(node, {&markerData});

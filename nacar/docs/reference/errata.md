@@ -8,7 +8,8 @@ every language. The policy for new bits is
 
 ## Bits on `integrate`
 
-Bits 0 to 12 come from upstream. The fork adds bits 22
+Bits 0 to 12 come from upstream. The fork adds bits 16
+([decision](../decisions/0024-pixel-rounding.md)), 22
 ([decision](../decisions/0022-cache-exact-sizes.md)), 27
 ([decision](../decisions/0021-grid-absolute-static-position.md)) and 29
 ([decision](../decisions/0023-order-on-grid-items.md)). "Default" means a new
@@ -29,6 +30,7 @@ configuration has the bit on (`yoga/config/Config.h`).
 | 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                                                              |
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                                                         |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                                                                    |
+| 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                                                                       |
 | 22  | `CacheReusesNearbySizes`                       | no      | A node with a measure function reuses a result for available sizes that round to the same pixel, and for owner sizes less than 0.0001 apart |
 | 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                            |
 | 29  | `GridIgnoresOrder`                             | no      | Grid and grid lanes place their items in document order, not by `order`                                                                     |

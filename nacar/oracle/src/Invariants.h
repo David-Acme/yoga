@@ -9,8 +9,12 @@
 
 #include <yoga/Yoga.h>
 
+#include <yoga/numeric/Comparison.h>
+
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -25,14 +29,41 @@ namespace nacar::oracle {
  */
 inline constexpr double GRID_TOLERANCE = 1e-3;
 
-/** Rounds to the pixel grid of `scale`, halves up as Yoga does. */
-inline double roundToGrid(double value, double scale) {
-  return std::floor(value * scale + 0.5) / scale;
+/** YGErrataPixelGridRoundingFeedsLayout, written out so that the oracle builds
+ * on a Yoga without it. */
+inline constexpr std::uint32_t ROUNDING_FEEDS_LAYOUT = 1U << 16;
+
+// The three ways Yoga snaps to the pixel grid of `scale`. Whether a value is a
+// whole or a half pixel is Yoga's own inexactEquals, so both use one tolerance.
+
+/** The fraction of a pixel above the grid line below `scaled`. */
+inline double pixelFraction(double scaled) {
+  return scaled - std::floor(scaled);
 }
 
-/** Floors to the pixel grid of `scale`; a value on a grid line stays on it. */
+/** Rounds to the grid, halves up. */
+inline double roundToGrid(double value, double scale) {
+  using facebook::yoga::inexactEquals;
+  const auto scaled = value * scale;
+  const auto fraction = pixelFraction(scaled);
+  const bool up = !inexactEquals(fraction, 0.0) &&
+      (inexactEquals(fraction, 1.0) || fraction > 0.5 ||
+       inexactEquals(fraction, 0.5));
+  return (std::floor(scaled) + (up ? 1.0 : 0.0)) / scale;
+}
+
+/** Floors to the grid; a value on a grid line stays on it. */
 inline double floorToGrid(double value, double scale) {
-  return std::floor(value * scale + GRID_TOLERANCE) / scale;
+  const auto scaled = value * scale;
+  const bool up = facebook::yoga::inexactEquals(pixelFraction(scaled), 1.0);
+  return (std::floor(scaled) + (up ? 1.0 : 0.0)) / scale;
+}
+
+/** Ceils to the grid; a value on a grid line stays on it. */
+inline double ceilToGrid(double value, double scale) {
+  const auto scaled = value * scale;
+  const bool up = !facebook::yoga::inexactEquals(pixelFraction(scaled), 0.0);
+  return (std::floor(scaled) + (up ? 1.0 : 0.0)) / scale;
 }
 
 /** How the public-position rule treats a node, by its own config and type. */
@@ -59,13 +90,19 @@ struct Axis {
  * nodes in an unrounded tree whose configs all have point scale 0, so its
  * edges are the unrounded absolute edges.
  *
- * The rule, by the node's own point scale s and type:
- * - s = 0: the public relative position equals the unrounded one.
+ * The rule covers every node with a box, by its own point scale s and type:
+ * - s = 0: the public relative position and size equal the unrounded ones.
  * - Text: the public left (and top) equals the parent's public edge plus the
- *   unrounded relative position floored to the grid of s.
+ *   unrounded relative position floored to the grid of s. The public width
+ *   (and height) is the unrounded one if it is a whole number of pixels, or the
+ *   float nearest to one, else the right edge rounded up minus the left edge
+ *   rounded down.
  * - otherwise: the public left (and top) equals the unrounded edge rounded to
  *   the grid of s, and the public right (and bottom) equals the unrounded right
  *   (bottom) edge rounded to that grid.
+ *
+ * A node inside display: none, or with display: contents below the root, has
+ * no box. A root with ROUNDING_FEEDS_LAYOUT asks for another pass.
  */
 struct GridCheck {
   bool violated = false;
@@ -155,11 +192,27 @@ inline std::string axisProblem(const Axis& axis, double scale, GridKind kind) {
   }
   const auto relative = axis.unroundedEdge - axis.unroundedParentEdge;
   if (kind == GridKind::Unrounded) {
-    return edgeProblem(axis.name, axis.edge, axis.parentEdge + relative);
+    const auto start =
+        edgeProblem(axis.name, axis.edge, axis.parentEdge + relative);
+    return !start.empty()
+        ? start
+        : edgeProblem(axis.name + " size", axis.size, axis.unroundedSize);
   }
   if (kind == GridKind::Text) {
-    return edgeProblem(
+    const auto start = edgeProblem(
         axis.name, axis.edge, axis.parentEdge + floorToGrid(relative, scale));
+    if (!start.empty()) {
+      return start;
+    }
+    const auto pixels = axis.unroundedSize * scale;
+    const auto whole = std::round(pixels) / scale;
+    const auto size =
+        facebook::yoga::inexactEquals(std::round(pixels), pixels) ||
+            static_cast<float>(whole) == static_cast<float>(axis.unroundedSize)
+        ? whole
+        : ceilToGrid(axis.unroundedEdge + axis.unroundedSize, scale) -
+            floorToGrid(axis.unroundedEdge, scale);
+    return edgeProblem(axis.name + " size", axis.size, size);
   }
   const auto start =
       edgeProblem(axis.name, axis.edge, roundToGrid(axis.unroundedEdge, scale));
@@ -172,11 +225,24 @@ inline std::string axisProblem(const Axis& axis, double scale, GridKind kind) {
       roundToGrid(axis.unroundedEdge + axis.unroundedSize, scale));
 }
 
+/** Whether the rule says nothing about the first node of the chain. */
+inline bool isOutsideGridRule(const std::vector<YGNodeConstRef>& chain) {
+  const auto rootErrata = static_cast<std::uint32_t>(
+      YGConfigGetErrata(YGNodeGetConfig(const_cast<YGNodeRef>(chain.back()))));
+  return (rootErrata & ROUNDING_FEEDS_LAYOUT) != 0 ||
+      (chain.size() > 1 &&
+       YGNodeStyleGetDisplay(chain.front()) == YGDisplayContents) ||
+      std::any_of(chain.begin(), chain.end(), [](YGNodeConstRef node) {
+           return YGNodeStyleGetDisplay(node) == YGDisplayNone;
+         });
+}
+
 inline GridCheck gridCheck(
     const std::vector<YGNodeConstRef>& chain,
     const std::vector<YGNodeConstRef>& reference) {
   GridCheck result;
-  if (chain.empty() || chain.size() != reference.size()) {
+  if (chain.empty() || chain.size() != reference.size() ||
+      isOutsideGridRule(chain)) {
     return result;
   }
   const auto node = const_cast<YGNodeRef>(chain.front());

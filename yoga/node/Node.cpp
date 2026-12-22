@@ -14,6 +14,7 @@
 #include <yoga/debug/AssertFatal.h>
 #include <yoga/debug/Log.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/RoundingEpoch.h>
 #include <yoga/numeric/Comparison.h>
 
 namespace facebook::yoga {
@@ -49,6 +50,7 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
+      sharedMark_(std::move(node.sharedMark_)),
       cloneStamp_(node.cloneStamp_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
@@ -144,6 +146,15 @@ bool Node::isLayoutDimensionDefined(const FlexDirection axis) {
 
 // Setters
 
+// Out of line, so that a shared library moves its own rounding count
+void Node::setNodeType(NodeType nodeType) {
+  // Pixel rounding depends on the type
+  if (nodeType != nodeType_ && layout_.generationCount != 0) {
+    invalidateRounding();
+  }
+  nodeType_ = nodeType;
+}
+
 void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
   if (measureFunc == nullptr) {
     // TODO: t18095186 Move nodeType to opt-in function and mark appropriate
@@ -209,6 +220,9 @@ void Node::setConfig(yoga::Config* config) {
   if (yoga::configUpdateInvalidatesLayout(*config_, *config)) {
     markDirtyAndPropagate();
     layout_.configVersion = 0;
+    if (layout_.generationCount != 0) {
+      invalidateRounding();
+    }
   } else {
     // If the config is functionally the same, then align the configVersion so
     // that we can reuse the layout cache
@@ -310,10 +324,6 @@ void Node::setLayoutLastOwnerDirection(Direction direction) {
   layout_.lastOwnerDirection = direction;
 }
 
-void Node::setLayoutPosition(float position, PhysicalEdge edge) {
-  layout_.setPosition(edge, position);
-}
-
 void Node::setLayoutMeasuredDimension(
     float measuredDimension,
     Dimension dimension) {
@@ -347,7 +357,6 @@ void Node::setDepthStyle(const DepthStyle& style) {
 
 void Node::setLayoutDimension(float lengthValue, Dimension dimension) {
   layout_.setDimension(dimension, lengthValue);
-  layout_.setRawDimension(dimension, lengthValue);
 }
 
 // If both left and right are defined, then use left. Otherwise return +left or

@@ -53,16 +53,20 @@ constexpr auto minOrDefined(
 
 // Custom equality functions using a hardcoded epsilon of 0.0001f, or returning
 // true if both floats are NaN.
+// How far apart two values can be and still count as equal. The pixel grid pass
+// ties and snaps with it.
+inline constexpr double kInexactTolerance = 0.0001;
+
 inline bool inexactEquals(float a, float b) {
   if (yoga::isDefined(a) && yoga::isDefined(b)) {
-    return std::abs(a - b) < 0.0001f;
+    return std::abs(a - b) < static_cast<float>(kInexactTolerance);
   }
   return yoga::isUndefined(a) && yoga::isUndefined(b);
 }
 
 inline bool inexactEquals(double a, double b) {
   if (yoga::isDefined(a) && yoga::isDefined(b)) {
-    return std::abs(a - b) < 0.0001;
+    return std::abs(a - b) < kInexactTolerance;
   }
   return yoga::isUndefined(a) && yoga::isUndefined(b);
 }

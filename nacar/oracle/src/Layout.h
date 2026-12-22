@@ -16,6 +16,11 @@
 #include <cstddef>
 #include <cstdint>
 
+#if NACAR_ORACLE_HAS_ROUNDING_CHECK
+#include <yoga/algorithm/PixelGrid.h>
+#include <yoga/node/Node.h>
+#endif
+
 namespace nacar::oracle {
 
 inline constexpr std::size_t LAYOUT_FIELD_COUNT = 16;
@@ -55,6 +60,30 @@ inline LayoutValues readLayout(YGNodeConstRef node) {
     values[12 + edge] = YGNodeLayoutGetMargin(node, EDGES[edge]);
   }
   return values;
+}
+
+/** Whether `root` has the legacy rounding pass. */
+inline bool legacyRounding(YGNodeRef root) {
+#if NACAR_ORACLE_HAS_ROUNDING_CHECK
+  return facebook::yoga::resolveRef(root)->hasErrata(
+      facebook::yoga::Errata::PixelGridRoundingFeedsLayout);
+#else
+  static_cast<void>(root);
+  return false;
+#endif
+}
+
+/** Whether every public value under `root` is the one that a rounding pass over
+ * the whole tree would write. True where there is nothing to compare: a Yoga
+ * without the check, or a root with the legacy pass. */
+inline bool roundedAsByFullPass(YGNodeRef root) {
+#if NACAR_ORACLE_HAS_ROUNDING_CHECK
+  return legacyRounding(root) ||
+      facebook::yoga::isRoundedAsByFullPass(facebook::yoga::resolveRef(root));
+#else
+  static_cast<void>(root);
+  return true;
+#endif
 }
 
 inline std::uint32_t bitsOf(float value) {

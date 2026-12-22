@@ -71,9 +71,15 @@ struct LayoutResults {
   // information to break early when nothing changed
   uint32_t generationCount = 0;
   uint32_t configVersion = 0;
+
+ private:
+  // The count of RoundingEpoch.h that pixel rounding left this subtree at
+  uint32_t roundingEpoch_ = 0;
+
+ public:
   Direction lastOwnerDirection = Direction::Inherit;
 
-  uint32_t nextCachedMeasurementsIndex = 0;
+  uint8_t nextCachedMeasurementsIndex = 0;
   std::array<CachedMeasurement, MaxCachedMeasurements> cachedMeasurements = {};
 
   CachedMeasurement cachedLayout{};
@@ -133,11 +139,46 @@ struct LayoutResults {
     }
   }
 
+  // The stamp of a rounded subtree that must not be skipped
+  static constexpr uint32_t kRoundedInPlace = UINT32_MAX;
+
+  uint32_t roundingEpoch() const {
+    return roundingEpoch_;
+  }
+
+  // Whether the leading edge of this node was at this part of a pixel when its
+  // subtree was last rounded
+  bool hasRoundingPhase(double left, double top) const {
+    return static_cast<double>(roundingPhase_[0]) == left &&
+        static_cast<double>(roundingPhase_[1]) == top;
+  }
+
+  void setRounded(double left, double top, uint32_t epoch) {
+    const auto exact = [](double value) {
+      const auto stored = static_cast<float>(value);
+      return static_cast<double>(stored) == value ? stored : YGUndefined;
+    };
+    roundingPhase_ = {{exact(left), exact(top)}};
+    roundingEpoch_ = epoch;
+  }
+
+  // Rounding must visit this node's subtree again: something in it was laid
+  // out, or moved between trees
+  void markRoundingStale() {
+    roundingEpoch_ = 0;
+  }
+
   float dimension(Dimension axis) const {
     return dimensions_[yoga::to_underlying(axis)];
   }
 
+  // The size layout gives: rounding changes dimension() and keeps this one
   void setDimension(Dimension axis, float dimension) {
+    dimensions_[yoga::to_underlying(axis)] = dimension;
+    rawDimensions_[yoga::to_underlying(axis)] = dimension;
+  }
+
+  void setRoundedDimension(Dimension axis, float dimension) {
     dimensions_[yoga::to_underlying(axis)] = dimension;
   }
 
@@ -153,15 +194,26 @@ struct LayoutResults {
     measuredDimensions_[yoga::to_underlying(axis)] = dimension;
   }
 
-  void setRawDimension(Dimension axis, float dimension) {
-    rawDimensions_[yoga::to_underlying(axis)] = dimension;
-  }
-
   float position(PhysicalEdge physicalEdge) const {
     return position_[yoga::to_underlying(physicalEdge)];
   }
 
   void setPosition(PhysicalEdge physicalEdge, float dimension) {
+    const auto edge = yoga::to_underlying(physicalEdge);
+    position_[edge] = dimension;
+    if (edge < unroundedPosition_.size()) {
+      unroundedPosition_[edge] = dimension;
+    }
+  }
+
+  // Only Left and Top are rounded, so the other edges have no unrounded copy.
+  float unroundedPosition(PhysicalEdge physicalEdge) const {
+    const auto edge = yoga::to_underlying(physicalEdge);
+    return edge < unroundedPosition_.size() ? unroundedPosition_[edge]
+                                            : position_[edge];
+  }
+
+  void setRoundedPosition(float dimension, PhysicalEdge physicalEdge) {
     position_[yoga::to_underlying(physicalEdge)] = dimension;
   }
 
@@ -222,9 +274,16 @@ struct LayoutResults {
   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> rawDimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 4> position_ = {};
+  std::array<float, 2> unroundedPosition_ = {};
+  std::array<float, 2> roundingPhase_ = {};
   std::array<float, 4> margin_ = {};
   std::array<float, 4> border_ = {};
   std::array<float, 4> padding_ = {};
+
+  static_assert(
+      yoga::to_underlying(PhysicalEdge::Left) == 0 &&
+          yoga::to_underlying(PhysicalEdge::Top) == 1,
+      "unroundedPosition_ holds the Left and Top edges");
 };
 
 } // namespace facebook::yoga

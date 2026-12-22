@@ -167,6 +167,12 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Keep the pixel grid's history-dependent rounding. A cached subtree
+        # keeps the rounding of its old position, and a cached root that moves
+        # does not round its children again. Clear this bit so layout reads
+        # only unrounded values: a cached subtree is rounded from the unrounded
+        # layout, as a fresh layout is.
+        ("PixelGridRoundingFeedsLayout", 1 << 16),
         # Reuse a cached result for a nearby size: compare available sizes after
         # rounding them to the pixel grid, and owner sizes within 0.0001. Clear
         # by default, where both must be the same. Set by Classic and All to

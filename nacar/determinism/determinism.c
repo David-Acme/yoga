@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <yoga/Yoga.h>
@@ -519,6 +520,8 @@ build(uint64_t* rng, YGConfigRef config, Tree* tree, unsigned minCount) {
   return count;
 }
 
+static YGErrata g_errataOr = YGErrataNone;
+
 static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
   static const YGErrata ERRATA[16] = {
       YGErrataNone,
@@ -542,7 +545,7 @@ static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
   plan.grid = pick(rng, 2) == 0;
   plan.baseline = pick(rng, 2) == 0;
   plan.gridLanes = pick(rng, 3) == 0;
-  YGConfigSetErrata(config, ERRATA[pick(rng, 16)]);
+  YGConfigSetErrata(config, ERRATA[pick(rng, 16)] | g_errataOr);
   YGConfigSetExperimentalFeatureEnabled(
       config, YGExperimentalFeatureWebFlexBasis, pick(rng, 3) == 0);
   YGConfigSetExperimentalFeatureEnabled(
@@ -1361,7 +1364,13 @@ static void depth_corpus(void) {
   printf("depth sha256 %s\n", hex);
 }
 
-int main(void) {
+int main(int argc, char** argv) {
+  if (argc == 3 && strcmp(argv[1], "--errata-or") == 0) {
+    g_errataOr = (YGErrata)strtoul(argv[2], NULL, 0);
+  } else if (argc != 1) {
+    fprintf(stderr, "usage: %s [--errata-or <mask>]\n", argv[0]);
+    return 2;
+  }
   uint64_t rng = SEED;
   Sha256 total;
   uint8_t digest[32];
@@ -1385,6 +1394,9 @@ int main(void) {
     bool extended = t >= BASE_TREE_COUNT;
     float scale = POINT_SCALES[t % 5];
     YGConfigRef config = YGConfigNew();
+    if (g_errataOr != YGErrataNone) {
+      YGConfigSetErrata(config, YGConfigGetErrata(config) | g_errataOr);
+    }
     YGErrata initialErrata = YGConfigGetErrata(config);
     Plan plan = {false, false, false};
     Tree tree;
