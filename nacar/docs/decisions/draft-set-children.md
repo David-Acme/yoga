@@ -8,6 +8,8 @@ Status: Proposed, 2026-12-22.
 and left a dropped child clean with an empty layout.
 [0018](0018-swap-child-and-the-cache.md) already decides when a child put in
 place of another keeps the parent's cache.
+React Native does not call this function: it calls the C++
+[`Node::setChildren`](https://github.com/react/react-native/blob/83347d9dad0e9049beaa0ed77826832534af0bc2/packages/react-native/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp#L372).
 
 ## Decision
 
