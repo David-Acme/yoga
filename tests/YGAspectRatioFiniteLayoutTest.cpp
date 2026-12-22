@@ -447,3 +447,83 @@ TEST(
 
   YGNodeFreeRecursive(root);
 }
+
+// Where the width comes from `max-content` and the height it transfers to is
+// not a size, the height comes from the content, in each place that transfers
+TEST(YGAspectRatioFiniteLayoutTest, max_content_width_keeps_content_height) {
+  expectItemSize(
+      [](YGNodeRef, YGNodeRef item) {
+        YGNodeStyleSetPositionType(item, YGPositionTypeAbsolute);
+        YGNodeStyleSetWidthMaxContent(item);
+        YGNodeStyleSetAspectRatio(item, 1e-38f);
+      },
+      30,
+      10);
+  expectItemSize(
+      [](YGNodeRef root, YGNodeRef item) {
+        YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+        YGNodeStyleSetWidthMaxContent(item);
+        YGNodeStyleSetAspectRatio(item, 1e-38f);
+      },
+      // The content's height then gives the width through the ratio
+      0,
+      10);
+  expectItemSize(
+      [](YGNodeRef root, YGNodeRef item) {
+        YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+        YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+        YGNodeStyleSetHeightMaxContent(item);
+        YGNodeStyleSetOverflow(item, YGOverflowHidden);
+        YGNodeStyleSetAspectRatio(item, 1e-38f);
+      },
+      30,
+      10);
+}
+
+TEST(
+    YGAspectRatioFiniteLayoutTest,
+    max_content_root_width_keeps_content_height) {
+  const auto root = YGNodeNew();
+  YGNodeStyleSetWidthMaxContent(root);
+  YGNodeStyleSetAspectRatio(root, 1e-38f);
+  const auto content = YGNodeNew();
+  YGNodeStyleSetWidth(content, 30);
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeInsertChild(root, content, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_TRUE(everyLayoutValueIsFinite(root));
+  EXPECT_FLOAT_EQ(30, YGNodeLayoutGetWidth(root));
+  EXPECT_FLOAT_EQ(10, YGNodeLayoutGetHeight(root));
+
+  YGNodeFreeRecursive(root);
+}
+
+// Without a width from the ratio, the content gives it, above the width that a
+// minimum height transfers
+TEST(
+    YGAspectRatioFiniteLayoutTest,
+    absolute_max_content_width_and_minimum_height) {
+  expectItemSize(
+      [](YGNodeRef, YGNodeRef item) {
+        YGNodeStyleSetPositionType(item, YGPositionTypeAbsolute);
+        YGNodeStyleSetWidthMaxContent(item);
+        YGNodeStyleSetHeight(item, 50);
+        YGNodeStyleSetMinHeight(item, 1e-37f);
+        YGNodeStyleSetAspectRatio(item, 1e38f);
+      },
+      30,
+      50);
+}
+
+// The last pass stretches the item again
+TEST(YGAspectRatioFiniteLayoutTest, stretched_item_keeps_the_line_size) {
+  expectItemSize(
+      [](YGNodeRef root, YGNodeRef item) {
+        YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+        YGNodeStyleSetFlexBasis(item, 50);
+        YGNodeStyleSetAspectRatio(item, 1e-38f);
+      },
+      50,
+      100);
+}
