@@ -167,6 +167,11 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # A minimum above the maximum does not always win: a size bounded once
+        # gets the maximum, and one bounded again the minimum, so the result
+        # depends on the path layout takes. CSS applies the maximum first and
+        # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
+        ("MaxDimensionOverridesMinDimension", 1 << 17),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
         # Enable all errata except for "StretchFlexBasis" (Defaults behavior
