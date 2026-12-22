@@ -503,6 +503,21 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   Chrome 159 gives the width of the columns: 50 for two `auto` or `1fr` columns
   with items 30 and 20 wide, 80 for two 40px columns, and 60 for grid lanes with
   two rows and four items 30 wide, where the engine gives 30.
+- **Cost:** against `81b11008`, of 103 bench rows 72 take fewer instructions
+  and two rise over the margin: nested trees of 10,000 nodes, `leaf-size`
+  +0.15% and `clone-leaf` +0.13%
+  ([decision 0019](decisions/0019-a-fix-may-cost.md)). It is no work of the fix:
+  with a few more lines in `CalculateLayout.cpp`, GCC no longer inlines
+  `resolvedMinDimension` in `sizeFlexLine`. Either fix alone is enough. Forms
+  measured, and why each lost:
+
+  | Form                                                                  | Result                                |
+  | --------------------------------------------------------------------- | ------------------------------------- |
+  | The walk rule as a ternary, or out of line                            | The same two rows                     |
+  | `gnu::always_inline` on `resolvedMinDimension`                        | +1.3% `list` full layouts             |
+  | A forced inline copy for that call alone                              | +2.1% `flat` full layouts, 23 rows up |
+  | `gnu::flatten` on `sizeFlexLine`                                      | +1.7% `flat` full layouts, 25 rows up |
+  | No clamp in `sizeFlexLine` where the box states no minimum or maximum | +2.0% `flat` full layouts, 23 rows up |
 
 ### Grid lanes without their feature are a flex container
 
