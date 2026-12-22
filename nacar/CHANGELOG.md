@@ -43,6 +43,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- An item of a grid, or of grid lanes with their experimental feature on, with
+  its own height and a flex basis keeps a definite height, so percentages in it
+  resolve as in browsers. Before, it was taken for an item of a column, and a
+  live tree could differ from a new one.
 - `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept
