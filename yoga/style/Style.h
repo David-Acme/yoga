@@ -199,7 +199,6 @@ class YG_EXPORT Style {
     pool_.store(border_[yoga::to_underlying(edge)], value);
     hasBorder_ = std::any_of(
         border_.begin(), border_.end(), [](auto h) { return h.isDefined(); });
-    updateOwnerDependentEdges();
   }
 
   Style::Length gap(Gutter gutter) const {
@@ -465,8 +464,8 @@ class YG_EXPORT Style {
     return hasPadding_ && anyIsPercent(padding_);
   }
 
-  // Whether a margin, padding or border depends on the owner: a percentage
-  // resolves against its width, and a start or end edge against its direction.
+  // Whether a margin or padding resolves against the owner's width, so that it
+  // can differ between two calls that do not change the style.
   bool hasOwnerDependentEdges() const {
     return hasOwnerDependentEdges_;
   }
@@ -934,16 +933,8 @@ class YG_EXPORT Style {
         });
   }
 
-  template <size_t N>
-  static inline bool anyLogical(
-      const std::array<StyleValueHandle, N>& handles) {
-    return handles[yoga::to_underlying(Edge::Start)].isDefined() ||
-        handles[yoga::to_underlying(Edge::End)].isDefined();
-  }
-
   void updateOwnerDependentEdges() {
-    hasOwnerDependentEdges_ = anyIsPercent(margin_) || anyLogical(margin_) ||
-        anyIsPercent(padding_) || anyLogical(padding_) || anyLogical(border_);
+    hasOwnerDependentEdges_ = anyIsPercent(margin_) || anyIsPercent(padding_);
   }
 
   static inline bool numbersEqual(

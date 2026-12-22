@@ -15,17 +15,19 @@ a 10% top margin put the item at 20 and reported a margin of 0.
 
 A layout answered from the node's cache rewrites the owner-dependent edges. A
 measure pass writes them while it runs and puts the previous ones back. The
+min-content probe does so for every node it probes, and a measure cache hit does
+so for a node with a baseline callback. The
 [layout edges reference](../reference/layout-edges.md) says which edges these
-are and when they are written. No erratum is added.
+are and when they are written. No erratum is added: the old values depended on
+the history of the tree.
 
 ## Consequences
 
-- Positions and sizes do not change. The determinism hash does not change.
+- The determinism hash does not change. Positions and sizes change where a
+  callback reads its node's edges and used to read stale ones.
 - Reported margins and paddings also change on a tree without history, where a
   measure pass ran after the layout pass, mostly grid items with a measure
   function. The new values are the ones the layout used.
-- Open: whether an erratum has to keep the old values in the Classic set. The
-  [errata policy](0003-errata-policy.md) asks for one when fresh output changes.
 - A node with a baseline callback and owner-dependent edges can cost the nodes
   above it a cache hit.
 - A subtree that the layout cache reuses within its tolerance keeps the edges of
@@ -38,6 +40,9 @@ are and when they are written. No erratum is added.
 
 The figures are in the [study](../spikes/2026-12-21-cached-edge-designs.md).
 
+- **Treat logical start and end edges as owner-dependent too.** Lost: a change
+  of direction already makes the node be visited, so no output differs. Reopen
+  if a direction can change without a visit.
 - **Write on layout visits and on some cache hits only.** Lost: other cache hits
   still leave another owner's edges. Reopen: not expected.
 - **Put the owner width in the layout cache key.** Lost: it failed the bench
