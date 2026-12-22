@@ -59,7 +59,7 @@ A change that alters rounding without a layout makes the next pass visit again:
 | Point scale factor of a config                                      | Every tree, once      |
 | `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out | Every tree, once      |
 | A child that another tree may hold is removed or replaced           | Every tree, once      |
-| A layout started on a node that has an owner                        | Its owners            |
+| A layout started on a node that has an owner, when it writes        | Its owners            |
 | A pass with the erratum `PixelGridRoundingFeedsLayout`              | Every tree, once      |
 
 Adding and removing children also marks the tree dirty, so it is laid out

@@ -34,8 +34,16 @@ reading the whole tree under that node.
 - A grid that lays out a baseline aligned item while the grid is only measured
   sets it on the nodes above the item.
 
-A layout started on a node that has an owner, and answered from the cache,
-changes no public value.
+## A layout started below the root
+
+`YGNodeCalculateLayout` on a node that has an owner lays it out and rounds it
+from the origin, as a root, with what the arguments give it. Its owners drop
+their cached layouts, so the next layout of the root visits it again and gives
+the tree what a new one has.
+
+Answered from the node's cache at the size the node has, it changes no public
+value, and the owners keep their layouts. A leaf with a measure function can be
+answered from a cached measurement of another size. That is laid out as above.
 
 ## One node
 

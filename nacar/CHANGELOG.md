@@ -37,8 +37,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
-- A second `YGNodeCalculateLayout` on a node that has a parent no longer gives it
-  an unrounded size.
+- `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
+  tree would, rounded, and the next layout of the root lays it out again. Before,
+  a second call could give it an unrounded or outdated size, and the root kept
+  what the call had written.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.

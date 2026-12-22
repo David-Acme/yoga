@@ -31,10 +31,16 @@ node or a node above it does not already have `hasNewLayout`, and sets the flag
 on what differs and on the way to it
 ([reference](../reference/layout-algorithm.md#the-new-layout-flag)).
 
-A layout of a node with an owner that is answered from the cache leaves its
-public size as it was. Before, it wrote the unrounded size there, and only a
-root was rounded again, so the second of two equal calls gave another result
-than the first. That result depended on the history, so the fix has no erratum.
+A layout of a node with an owner that is answered from the cache at the size the
+node has leaves its public size as it was. Before, it wrote the unrounded size
+there, and only a root was rounded again, so the second of two equal calls gave
+another result than the first. A measured leaf answered from a cached
+measurement of another size is laid out and rounded as after a miss, since the
+restored size would not be that of its unrounded one. After a layout of an owned
+node that writes, its owners drop their cached layouts: before, the next layout
+of the root kept what the inner one had written
+([reference](../reference/layout-algorithm.md#a-layout-started-below-the-root)).
+These results depended on the history, so the fixes have no erratum.
 
 A full pass over the tree stays as the check: `isRoundedAsByFullPass` runs the
 same code without writing and without skipping.
@@ -92,7 +98,9 @@ same code without writing and without skipping.
 ## Confirmation
 
 `tests/YGRoundingSkipTest.cpp` counts the nodes a pass computes and checks each
-case against a full pass. `tests/YGRoundingFlagTest.cpp` reads trees only where
+case against a full pass, and runs random histories with and without skipping.
+`tests/YGOwnedNodeLayoutTest.cpp` checks layouts started below the root against
+new trees. `tests/YGRoundingFlagTest.cpp` reads trees only where
 the flags lead, among them random ones. The history oracle does that check after
 every layout, for flex, grid and the extended pass with clones, also at point
 scale factors 1, 1.5, 2, 3 and 100 (`HistoryOracle.SkippedRoundingMatchesFullPass`). The bench

@@ -227,15 +227,24 @@ and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
   bytes. The instructions are in the next entry.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
-### A cached layout of a node with a parent
+### A layout started on a node with a parent
 
 - **Wrong:** `YGNodeCalculateLayout` on a node that has an owner, answered from
   the cache, wrote the node's unrounded size over its public size, and only a
-  root was rounded again. Two equal calls gave 33 and then 33.4.
+  root was rounded again: two equal calls gave 33 and then 33.4. A measured
+  leaf answered from a cached measurement of another size got that size, not
+  rounded. And the root's cached layout kept what an inner layout had written,
+  so the next layout of the root differed from that of a new tree.
 - **Changed:** `calculateLayout` in `CalculateLayout.cpp` keeps the public size
-  of such a node. It has no erratum: the old result depended on what had been
-  laid out before.
-- **Upstream:** `b38f9324` writes the same unrounded size.
+  where the node's size stays, lays it out and rounds it where the size differs,
+  and drops the owners' cached layouts after any layout that writes
+  ([reference](reference/layout-algorithm.md#a-layout-started-below-the-root)).
+  It has no erratum: the old results depended on what had been laid out before.
+- **Upstream:** `b38f9324` writes the same unrounded size and keeps the owners'
+  cached layouts.
+- **Effect:** an inner layout answered from the cache costs 378 instructions
+  against 364 on `45542072`, and the owners keep their layouts. After one that
+  writes, the next layout of the root lays out the path to the node again.
 - **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 
 ### Round only the subtrees that changed
