@@ -55,17 +55,37 @@ bool isSameRequest(
     SizingMode widthMode,
     SizingMode heightMode);
 
+// Whether the configs of `node` and of the nodes below it are those their
+// cached layouts were computed with, given that `configCount` is the current
+// count of config changes.
+// With `remember`, the nodes below that the tree of `node` owns keep the
+// answer; the caller says so only for a node that it may write.
+bool hasCurrentConfigs(
+    const yoga::Node* node,
+    uint32_t configCount,
+    bool remember);
+
+// For a layout that starts at `node`, below other nodes. It brings the stamps
+// under `node` past the config changes it reads, which what the nodes above
+// cached has not seen, so clear their stamps if it finds one.
+void showConfigChangesToOwners(yoga::Node* node);
+
 // Whether what an earlier layout cached for `node` no longer holds: the node or
-// a descendant changed and has not been visited in this layout yet, or its
-// config or the direction it inherits changed.
+// a descendant changed and has not been visited in this layout yet, or the
+// direction it inherits or a config at or below it changed.
 inline bool isCacheStale(
     const yoga::Node* const node,
     const Direction ownerDirection,
-    const uint32_t generationCount) {
+    const uint32_t generationCount,
+    const uint32_t configCount,
+    const bool remember) {
   const LayoutResults& layout = node->getLayout();
-  return (node->isDirty() && layout.generationCount != generationCount) ||
-      layout.configVersion != node->getConfig()->getVersion() ||
-      layout.lastOwnerDirection != ownerDirection;
+  if ((node->isDirty() && layout.generationCount != generationCount) ||
+      layout.lastOwnerDirection != ownerDirection) {
+    return true;
+  }
+  return layout.configVersion != configCount &&
+      !hasCurrentConfigs(node, configCount, remember);
 }
 
 } // namespace facebook::yoga

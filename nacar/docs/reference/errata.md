@@ -74,5 +74,7 @@ A new bit below 31 is part of `Classic` and `All` without any edit.
 
 ## Effect on the cache
 
-Changing a configuration's errata raises its version, which drops the cache of
-its nodes. Moving a node to a configuration with other errata marks it dirty.
+A change of a configuration's errata
+[shows in the next layout](measurement-cache.md#changed-configurations) of every
+tree with a node of it. Moving a node to a configuration with other errata marks
+it dirty.

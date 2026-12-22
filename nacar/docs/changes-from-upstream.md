@@ -2,6 +2,8 @@
 
 Everything merged into `integrate` that makes the fork differ from upstream
 `b38f9324`, where it started. Work that is not merged is not listed.
+What it all adds up to in speed and results:
+[against upstream](spikes/2026-12-22-against-upstream.md).
 
 ## Library changes
 
@@ -716,7 +718,63 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Decision:**
   [aspect ratio sizes](decisions/draft-aspect-ratio-transfer-sizes.md).
 
+### A changed configuration below a node
+
+- **Wrong:** a node answered from its layout cache when its own configuration
+  had not changed, so a setter on the configuration of a node further down, with
+  a configuration of its own, did not show. A point scale set to 0 there left the
+  values rounded at the old scale.
+- **Changed:** a setter counts the change if a layout has read the
+  configuration, `LayoutResults::configVersion` holds the count a cached layout
+  is current at, and the cache is asked below a node where the two differ. A
+  layout started below the root clears the stamps above it when it finds a
+  change. A new point scale factor invalidates rounding under the same
+  condition. `yoga/config/Config.{h,cpp}`, `yoga/algorithm/Cache.{h,cpp}`,
+  `yoga/node/Node.cpp`, `yoga/YGNode.cpp`.
+- **Effect:** a tree lays out like a new one after any configuration change. No
+  erratum, because no layout of a new tree changes. The oracle's extended pass
+  now also turns the `WebFlexBasis` and `FixFlexBasisFitContent` experiments of
+  each configuration on and off. On the same trees it falls from 47 failing
+  steps in 23 seeds to 22 in 8, and its grid rule from 21 steps in 13 seeds to 3
+  in 2. No seed gains one.
+- **Decision:** [a changed configuration](decisions/0036-config-changes.md).
+
+### The list that `YGNodeSetChildren` sets
+
+- **Wrong:** a dropped child got an empty layout and stayed clean, unlike after
+  `YGNodeRemoveChild`. The parent was marked dirty even for the list it had, so
+  a tree cloned with this call was laid out again. In the Java binding,
+  `swapChildAt` left the owner on the replaced child, and `removeChildAt`
+  cleared it also when the child was another node's.
+- **Changed:** dropped children go through the same release as in the other
+  calls. The parent is marked dirty only if some child does not lay out as the
+  one at its index
+  ([when the cache holds](reference/measurement-cache.md#the-list-set-by-ygnodesetchildren)).
+  The Java binding checks the owner. `yoga/YGNode.{h,cpp}` and
+  `java/com/facebook/yoga/YogaNodeJNIBase.kt`, which CI compiles and no test
+  runs.
+- **Upstream:** the code at `b38f9324` does both in C++; no issue or pull request
+  recorded.
+- **Effect:** cloning a tree of 2,101 nodes child by child with this call and
+  laying out the clone takes 1.32 million instructions (GCC -O3), against 8.26
+  million before. No erratum: fresh layouts do not change.
+- **Decision:** [the child list and the cache](decisions/0037-set-children.md).
+
 ## Tools
+
+The [history oracle](../oracle/README.md) leaves the errata that keep results
+between layouts out of the extended pass, runs the same seeds again with them,
+and lays out [grid lanes](../oracle/README.md#grid-lanes) trees
+([decision](decisions/0035-oracle-strict-errata.md)).
+
+Oracle, 10000 seeds, against `81b11008`, mismatch steps and seeds: flex and grid
+do not change. Extended goes from 326 / 210 to 47 / 23, `clone-mismatch` from
+48 / 41 to 1 / 1, `clone-grid` from 3 / 2 to 0 and the overflow flags from
+18 / 10 to 5 / 3, because the errata that keep results are no longer drawn
+there. Its grid rule rises from 15 / 12 to 21 / 13: the rule skips a tree whose
+root has `PixelGridRoundingFeedsLayout`, and no tree has it now. The engine did
+not change: with the old mask the new runner gives the old counts and
+fingerprint. Grid lanes is new, at 7 / 6.
 
 `nacar/bench/` also measures
 [cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several
@@ -739,7 +797,10 @@ These can conflict on an upstream merge.
 | `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                    |
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                         |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
+| new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
+| `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |
 | new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                     |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                         |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                     |

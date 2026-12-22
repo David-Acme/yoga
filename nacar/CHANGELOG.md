@@ -56,6 +56,13 @@ upstream `b38f9324`.
   maximum size or ignored, not turned into NaN, infinity or a size of 0. The
   erratum `FlexAspectRatioTransferDropsSizes`, part of `Classic`, keeps both old
   results.
+- A change to a configuration shows in the next layout, wherever its nodes are.
+  Before, a tree could keep the old result after `YGConfigSetErrata`,
+  `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
+  `YGConfigSetUseWebDefaults` on the configuration of a node below a node with
+  another one, and after `YGNodeSetConfig` with a configuration equal to a
+  changed one. A point scale set to 0 that way now leaves unrounded values,
+  not those rounded at the old scale.
 - `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept
@@ -77,6 +84,11 @@ upstream `b38f9324`.
   the source still holds. Before, they read NaN, also after the source was laid
   out again. A dropped child that another node owns keeps that owner, so
   `YGNodeInsertChild` refuses it.
+- `YGNodeSetChildren` keeps the parent's cache when the new list is the old one,
+  or clean clones of it made since the last layout. Before, it always marked the
+  parent dirty. A child it drops is now dirty, as after `YGNodeRemoveChild`.
+- In the Java binding, `swapChildAt` clears the owner of the child it replaces,
+  and `removeChildAt` no longer clears an owner that is another node.
 - Taking a shared node with `YGNodeSwapChild`, `YGNodeSetChildren` or
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth
@@ -137,6 +149,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Setting the point scale factor of a configuration that no layout has read, as
+  React Native does for each node it clones, no longer makes every tree round
+  all its nodes again.
 - Pixel rounding visits only what can have changed, not the whole tree. After one
   leaf changes it visits the leaf's path and the siblings along it, and rows that
   move by whole pixels are not visited. A relayout of a large tree with one

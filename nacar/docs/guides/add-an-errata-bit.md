@@ -60,10 +60,11 @@ fixture, use `data-errata="MyOldBehavior"`.
 
 ## 6. Check the fork's tools
 
-- The extended oracle pass draws bits 0 to 22, 27 and 29
-  (`CONFIG_ERRATA_MASK` in `nacar/oracle/src/Model.h`). Another bit needs a
-  wider mask, unless the behaviour it restores depends on earlier layouts, as
-  that of bit 24 does: a live tree then differs from a fresh one by design.
+- The extended oracle pass [draws every flag](../../oracle/README.md#errata-drawn)
+  of the enum, so a new bit needs no edit there. The exception is a bit that
+  restores a behaviour that depends on earlier layouts, as bit 24 does: a live
+  tree then differs from a fresh one by design. Add it to `HISTORY_ERRATA` in
+  `nacar/oracle/src/Model.h`.
 - Run the [oracle](../../oracle/README.md). Counts must not rise.
 - Run the [determinism program](../../determinism/README.md). A spec fix may
   change its hash. Name every tree that changes and say why.

@@ -12,7 +12,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iomanip>
+#include <iostream>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -21,6 +23,7 @@
 
 #include "nacar/oracle/src/Engine.h"
 #include "nacar/oracle/src/Expect.h"
+#include "nacar/oracle/src/Model.h"
 #include "nacar/oracle/src/Properties.h"
 #include "nacar/oracle/src/Repro.h"
 #include "nacar/oracle/src/Scenario.h"
@@ -62,11 +65,21 @@ struct Totals {
   std::uint64_t fingerprint = FNV_OFFSET_BASIS;
 };
 
-Totals sweep(bool grid, std::uint64_t seeds, std::uint64_t steps) {
+/** One of the generators of the flex, grid and grid lanes passes. */
+using Generator = Scenario (*)(std::uint64_t seed, std::size_t steps);
+
+Scenario flexScenario(std::uint64_t seed, std::size_t steps) {
+  return nacar::oracle::generate(seed, false, steps);
+}
+
+Scenario gridScenario(std::uint64_t seed, std::size_t steps) {
+  return nacar::oracle::generate(seed, true, steps);
+}
+
+Totals sweep(Generator generator, std::uint64_t seeds, std::uint64_t steps) {
   Totals totals;
   for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
-    const auto report =
-        nacar::oracle::runScenario(nacar::oracle::generate(seed, grid, steps));
+    const auto report = nacar::oracle::runScenario(generator(seed, steps));
     totals.fingerprint = (totals.fingerprint ^ report.fingerprint) * FNV_PRIME;
     if (report.asserted) {
       totals.assertSeeds += 1;
@@ -96,12 +109,12 @@ Totals sweep(bool grid, std::uint64_t seeds, std::uint64_t steps) {
 
 /** The first failure of `kind` in one seed, with its minimized reproduction. */
 std::string reproductionOf(
-    bool grid,
+    Generator generator,
     std::uint64_t seed,
     std::uint64_t steps,
     FailureKind kind,
     const char* name) {
-  const auto scenario = nacar::oracle::generate(seed, grid, steps);
+  const auto scenario = generator(seed, steps);
   const auto key =
       nacar::oracle::firstKey(nacar::oracle::runScenario(scenario), kind);
   return "seed " + std::to_string(seed) + " first " + key + "\n" +
@@ -169,10 +182,11 @@ bool expectBaseline(
 /** Runs one pass and compares its counts and fingerprint with the baseline at
  * `path`. The seed count and the steps come from the baseline, so the counts
  * only mean something at the recorded values. */
-void expectBaselinePass(bool grid, const char* path) {
+void expectBaselinePass(Generator generator, const char* path) {
   const auto baseline = readBaseline(path);
   const auto steps = baselineNumber(baseline, "steps");
-  const auto totals = sweep(grid, baselineNumber(baseline, "seeds"), steps);
+  const auto totals =
+      sweep(generator, baselineNumber(baseline, "seeds"), steps);
   bool drifted = false;
   drifted |= !expectBaseline<std::uint64_t>(
       path,
@@ -218,7 +232,7 @@ void expectBaselinePass(bool grid, const char* path) {
       << "layouts with a container that does not report the overflow of an item";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
-        grid,
+        generator,
         totals.firstMismatchSeed,
         steps,
         FailureKind::Mismatch,
@@ -226,7 +240,7 @@ void expectBaselinePass(bool grid, const char* path) {
   }
   if (drifted && totals.nonFiniteSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
-        grid,
+        generator,
         totals.firstNonFiniteSeed,
         steps,
         FailureKind::NonFinite,
@@ -248,11 +262,12 @@ struct ExtendedTotals {
   std::uint64_t silentSteps = 0;
 };
 
-ExtendedTotals sweepExtended(std::uint64_t seeds, std::uint64_t steps) {
+ExtendedTotals
+sweepExtended(std::uint64_t seeds, std::uint64_t steps, bool historyErrata) {
   ExtendedTotals totals;
   for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
     const auto report = nacar::oracle::runScenario(
-        nacar::oracle::generateExtended(seed, steps));
+        nacar::oracle::generateExtended(seed, steps, historyErrata));
     if (report.asserted) {
       totals.assertSeeds += 1;
     }
@@ -281,8 +296,10 @@ std::string extendedReproductionOf(
     std::uint64_t seed,
     std::uint64_t steps,
     FailureKind kind,
-    const std::string& name) {
-  const auto scenario = nacar::oracle::generateExtended(seed, steps);
+    const std::string& name,
+    bool historyErrata) {
+  const auto scenario =
+      nacar::oracle::generateExtended(seed, steps, historyErrata);
   const auto key =
       nacar::oracle::firstKey(nacar::oracle::runScenario(scenario), kind);
   return "seed " + std::to_string(seed) + " first " + key + "\n" +
@@ -310,7 +327,8 @@ bool expectNoRise(
 void expectExtendedBaselinePass(const char* path) {
   const auto baseline = readBaseline(path);
   const auto steps = baselineNumber(baseline, "steps");
-  const auto totals = sweepExtended(baselineNumber(baseline, "seeds"), steps);
+  const auto totals =
+      sweepExtended(baselineNumber(baseline, "seeds"), steps, false);
   EXPECT_EQ(totals.assertSeeds, 0U) << "extended seeds that threw";
   EXPECT_EQ(totals.roundingSteps, 0U)
       << "layouts with a value a full rounding pass changes, or with a changed "
@@ -347,12 +365,123 @@ void expectExtendedBaselinePass(const char* path) {
           totals.firstSeed[index],
           steps,
           kind,
-          "FirstExtended" + std::to_string(index));
+          "FirstExtended" + std::to_string(index),
+          false);
     }
   }
 }
 
+/** Gates the run of the same seeds that also draws the errata that keep results
+ * that depend on the history. A live tree may differ from a fresh one under
+ * them, so mismatches and the grid rule are printed, not compared. Every other
+ * class must be empty. A crash ends the test; the runner's --history-errata
+ * isolates each seed. */
+void expectExtendedHistoryPass(const char* path) {
+  const auto baseline = readBaseline(path);
+  const auto steps = baselineNumber(baseline, "steps");
+  const auto totals =
+      sweepExtended(baselineNumber(baseline, "seeds"), steps, true);
+  EXPECT_EQ(totals.assertSeeds, 0U) << "extended seeds that threw";
+  EXPECT_EQ(totals.roundingSteps, 0U)
+      << "layouts with a value a full rounding pass changes, or with a changed "
+         "box that hasNewLayout does not lead to";
+  EXPECT_EQ(totals.silentSteps, 0U)
+      << "extended layouts with a container that does not report the overflow "
+         "of an item";
+  std::cout << "expected overflow_steps " << totals.overflowSteps << " seeds "
+            << totals.overflowSeeds << "\n";
+  for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
+       ++index) {
+    const auto kind = static_cast<FailureKind>(index);
+    const std::string name = nacar::oracle::failureKindName(kind);
+    if (kind == FailureKind::Mismatch || kind == FailureKind::Grid ||
+        kind == FailureKind::CloneMismatch || kind == FailureKind::CloneGrid) {
+      std::cout << "expected " << name << "_steps " << totals.steps[index]
+                << " seeds " << totals.seeds[index] << "\n";
+      continue;
+    }
+    EXPECT_EQ(totals.steps[index], 0U) << name;
+    if (totals.seeds[index] != 0) {
+      ADD_FAILURE() << extendedReproductionOf(
+          totals.firstSeed[index],
+          steps,
+          kind,
+          "FirstHistory" + std::to_string(index),
+          true);
+    }
+  }
+}
+
+/** Every erratum that some config of the first extended seeds draws, planned as
+ * the runs plan them. */
+std::uint32_t errataDrawnBy(
+    const std::function<Scenario(std::uint64_t)>& scenarioOf) {
+  std::uint32_t drawn = 0;
+  for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+    const auto scenario = scenarioOf(seed);
+    nacar::oracle::ExtPlanner planner{scenario};
+    std::vector<nacar::oracle::Edit> edits;
+    planner.planRoot(edits);
+    for (const auto& step : scenario.steps) {
+      planner.planStep(step, edits);
+    }
+    for (const auto& edit : edits) {
+      if (edit.kind == nacar::oracle::EditKind::ConfigNew ||
+          edit.kind == nacar::oracle::EditKind::ConfigErrata) {
+        drawn |= edit.errata;
+      }
+    }
+  }
+  return drawn;
+}
+
+/** The flags that YGErrata names, so a flag added to the enum is one of them.
+ */
+std::uint32_t namedErrata() {
+  std::uint32_t named = 0;
+  for (std::uint32_t bit = 0; bit < 31; ++bit) {
+    const std::uint32_t flag = 1U << bit;
+    if (std::string{YGErrataToString(static_cast<YGErrata>(flag))} !=
+        "unknown") {
+      named |= flag;
+    }
+  }
+  return named;
+}
+
+/** The errata that keep, on purpose, a layout that depends on earlier ones.
+ * None in a Yoga without them. */
+template <typename Errata>
+constexpr std::uint32_t keptHistory() {
+  if constexpr (requires { Errata::YGErrataFlexBasisKeptBetweenPasses; }) {
+    return Errata::YGErrataPixelGridRoundingFeedsLayout |
+        Errata::YGErrataCacheReusesNearbySizes |
+        Errata::YGErrataFlexBasisKeptBetweenPasses;
+  } else {
+    return 0;
+  }
+}
+constexpr std::uint32_t KEPT_HISTORY = keptHistory<YGErrata>();
+
 } // namespace
+
+TEST(HistoryOracle, ExtendedRunDrawsEveryErratumButTheHistoryOnes) {
+  EXPECT_EQ(
+      errataDrawnBy([](std::uint64_t seed) {
+        return nacar::oracle::generateExtended(
+            seed, nacar::oracle::DEFAULT_STEPS);
+      }),
+      namedErrata() & ~KEPT_HISTORY);
+}
+
+TEST(HistoryOracle, HistoryRunDrawsEveryErratum) {
+  EXPECT_EQ(
+      errataDrawnBy([](std::uint64_t seed) {
+        return nacar::oracle::generateExtended(
+            seed, nacar::oracle::DEFAULT_STEPS, true);
+      }),
+      namedErrata());
+}
 
 TEST(HistoryOracle, DefaultsMatchYoga) {
   auto* node = YGNodeNew();
@@ -400,7 +529,7 @@ TEST(HistoryOracle, SameSeedSameResult) {
 
 /** The CI gate for the flex pass: an exact ratchet on flex-baseline.txt. */
 TEST(HistoryOracle, FlexPass) {
-  expectBaselinePass(false, NACAR_ORACLE_FLEX_BASELINE);
+  expectBaselinePass(flexScenario, NACAR_ORACLE_FLEX_BASELINE);
 }
 
 /** The CI gate for the grid pass: an exact ratchet on grid-baseline.txt. */
@@ -408,7 +537,17 @@ TEST(HistoryOracle, GridPass) {
   if (!nacar::oracle::HAS_GRID) {
     GTEST_SKIP() << "this Yoga has no grid API";
   }
-  expectBaselinePass(true, NACAR_ORACLE_GRID_BASELINE);
+  expectBaselinePass(gridScenario, NACAR_ORACLE_GRID_BASELINE);
+}
+
+/** The grid lanes share of the grid pass: an exact ratchet on
+ * grid-lanes-baseline.txt. */
+TEST(HistoryOracle, GridLanesPass) {
+  if (!nacar::oracle::HAS_GRID_LANES) {
+    GTEST_SKIP() << "this Yoga has no grid lanes";
+  }
+  expectBaselinePass(
+      nacar::oracle::generateLanes, NACAR_ORACLE_GRID_LANES_BASELINE);
 }
 
 /** The CI gate for the extended pass: a ratchet on extended-baseline.txt that
@@ -419,6 +558,15 @@ TEST(HistoryOracle, ExtendedPass) {
                     "YGConfigSetErrata";
   }
   expectExtendedBaselinePass(NACAR_ORACLE_EXTENDED_BASELINE);
+}
+
+/** The second run of the extended seeds, with every erratum drawn. */
+TEST(HistoryOracle, ExtendedHistoryErrataPass) {
+  if (!nacar::oracle::HAS_EXTENDED) {
+    GTEST_SKIP() << "this Yoga lacks YGNodeClone, YGNodeSetNodeType or "
+                    "YGConfigSetErrata";
+  }
+  expectExtendedHistoryPass(NACAR_ORACLE_EXTENDED_BASELINE);
 }
 
 YGSize measureLeafOf14By22(
@@ -438,31 +586,39 @@ void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
   YGNodeInsertChild(root, child, 0);
 }
 
+/** The scenarios of one seed that checks without a baseline lay out. Their
+ * extended trees draw every erratum: no result here depends on the history. */
+std::vector<Scenario> everyScenarioOf(std::uint64_t seed, std::size_t steps) {
+  std::vector<Scenario> scenarios{flexScenario(seed, steps)};
+  if (nacar::oracle::HAS_GRID) {
+    scenarios.push_back(gridScenario(seed, steps));
+  }
+  if (nacar::oracle::HAS_GRID_LANES) {
+    scenarios.push_back(nacar::oracle::generateLanes(seed, steps));
+  }
+  if (nacar::oracle::HAS_EXTENDED) {
+    scenarios.push_back(nacar::oracle::generateExtended(seed, steps, true));
+  }
+  return scenarios;
+}
+
 // Rounding skips what it says cannot have changed: after every layout each
 // public value must be the one a pass over the whole tree writes, and following
 // hasNewLayout from the root must reach every box that changed. The passes
 // above check it at the seeds' own scales, this one at each scale of the list,
-// flex and grid trees and clones alike.
+// flex, grid and grid lanes trees and clones alike.
 TEST(HistoryOracle, SkippedRoundingMatchesFullPass) {
   constexpr std::size_t steps = nacar::oracle::DEFAULT_STEPS;
   const auto seeds = envNumber("NACAR_ORACLE_ROUNDING_SEEDS", 300);
   for (const float scale : {1.0F, 1.5F, 2.0F, 3.0F, 100.0F}) {
     for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
-      std::vector<Scenario> scenarios{
-          nacar::oracle::generate(seed, false, steps)};
-      if (nacar::oracle::HAS_GRID) {
-        scenarios.push_back(nacar::oracle::generate(seed, true, steps));
-      }
-      if (nacar::oracle::HAS_EXTENDED) {
-        scenarios.push_back(nacar::oracle::generateExtended(seed, steps));
-      }
-      for (const auto& scenario : scenarios) {
+      for (const auto& scenario : everyScenarioOf(seed, steps)) {
         const auto report =
             nacar::oracle::runScenario(scenario, {.scale = scale});
         ASSERT_EQ(report.roundingSteps, 0U)
             << "scale " << scale << " seed " << seed << " grid "
-            << scenario.grid << " extended " << scenario.extended << " "
-            << report.roundingDetail;
+            << scenario.grid << " lanes " << scenario.lanes << " extended "
+            << scenario.extended << " " << report.roundingDetail;
       }
     }
   }
@@ -475,15 +631,7 @@ TEST(HistoryOracle, DepthPass) {
   const nacar::oracle::RunOptions options{.depth = true};
   constexpr std::size_t steps = nacar::oracle::DEFAULT_STEPS;
   for (std::uint64_t seed = 1; seed <= 1000; ++seed) {
-    std::vector<nacar::oracle::Scenario> scenarios{
-        nacar::oracle::generate(seed, false, steps)};
-    if (nacar::oracle::HAS_GRID) {
-      scenarios.push_back(nacar::oracle::generate(seed, true, steps));
-    }
-    if (nacar::oracle::HAS_EXTENDED) {
-      scenarios.push_back(nacar::oracle::generateExtended(seed, steps));
-    }
-    for (const auto& scenario : scenarios) {
+    for (const auto& scenario : everyScenarioOf(seed, steps)) {
       const auto report = nacar::oracle::runScenario(scenario, options);
       ASSERT_EQ(report.depthSteps, 0U)
           << "seed " << seed << " " << report.depthDetail;
@@ -545,25 +693,31 @@ TEST(HistoryOracle, ScenarioRoundTripsThroughText) {
   scenario.dropped = {1, 4};
   EXPECT_EQ(
       scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
+  const auto lanes = nacar::oracle::generateLanes(7, 9);
+  EXPECT_EQ(lanes.lanes, nacar::oracle::HAS_GRID_LANES);
+  EXPECT_EQ(lanes, nacar::oracle::deserialize(nacar::oracle::serialize(lanes)));
   EXPECT_THROW(nacar::oracle::deserialize("9 0 0 0 0"), std::invalid_argument);
 }
 
 TEST(HistoryOracle, ExtendedScenarioRoundTripsThroughText) {
-  const auto scenario = nacar::oracle::generateExtended(3, 12);
-  EXPECT_TRUE(scenario.extended);
-  EXPECT_EQ(
-      scenario, nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
+  for (const bool historyErrata : {false, true}) {
+    const auto scenario = nacar::oracle::generateExtended(3, 12, historyErrata);
+    EXPECT_TRUE(scenario.extended);
+    EXPECT_EQ(
+        scenario,
+        nacar::oracle::deserialize(nacar::oracle::serialize(scenario)));
+  }
 }
 
 TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
-  // Which seeds fail changes with the engine. The extended pass always has
-  // some, because its configs draw errata that keep results that depend on the
-  // history
+  // Which seeds fail changes with the engine. The run with every erratum always
+  // has some, because its configs draw errata that keep results that depend on
+  // the history
   Scenario scenario;
   nacar::oracle::Report report;
   for (std::uint64_t seed = 1; seed <= 1000; ++seed) {
-    scenario =
-        nacar::oracle::generateExtended(seed, nacar::oracle::DEFAULT_STEPS);
+    scenario = nacar::oracle::generateExtended(
+        seed, nacar::oracle::DEFAULT_STEPS, true);
     report = nacar::oracle::runScenario(scenario);
     if (report.firstFinding(FailureKind::Mismatch) != nullptr) {
       break;

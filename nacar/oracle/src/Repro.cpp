@@ -40,7 +40,8 @@ std::string freshCheck(const Model& model, const Edit& layout) {
       << "  // Fresh tree built from this step's state, with no edit history.\n"
       << "  YGConfigRef freshConfig = YGConfigNew();\n"
       << "  YGConfigSetPointScaleFactor(freshConfig, "
-      << formatFloat(model.scale()) << ");\n";
+      << formatFloat(model.scale()) << ");\n"
+      << printLanesFeature(model.lanes(), "freshConfig");
   for (const auto node : model.alive()) {
     out << "  YGNodeRef " << freshName(node)
         << " = YGNodeNewWithConfig(freshConfig);\n";
@@ -90,7 +91,7 @@ std::string reproduce(const Scenario& scenario, const std::string& testName) {
   if (scenario.extended) {
     return reproduceExtended(scenario, testName);
   }
-  Model model{scenario.scale, scenario.grid, scenario.dropped};
+  Model model{scenario};
   std::vector<Edit> edits;
   planRoot(model, scenario.rootEntropy, edits);
   std::vector<std::string> checks;
@@ -113,7 +114,8 @@ std::string reproduce(const Scenario& scenario, const std::string& testName) {
       << "TEST(HistoryOracleReproduction, " << testName << ") {\n"
       << "  YGConfigRef config = YGConfigNew();\n"
       << "  YGConfigSetPointScaleFactor(config, "
-      << formatFloat(SCALES[scenario.scale]) << ");\n";
+      << formatFloat(SCALES[scenario.scale]) << ");\n"
+      << printLanesFeature(scenario.lanes, "config");
 
   for (std::size_t index = 0; index < edits.size(); ++index) {
     const auto& edit = edits[index];
