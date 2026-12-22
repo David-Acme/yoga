@@ -14,7 +14,7 @@ package files or `website/`.
 | `core`        | The upstream suite on 17 builds: Linux x64 and arm64 (GCC and Clang), macOS arm64 and x64, Windows x64 and arm64, Debug and Release, and one ASan and UBSan build. Each also runs `ctest -L determinism` |
 | `determinism` | All 17 builds printed the [recorded hashes](../../determinism/README.md#recorded-hashes)                                                                                                                 |
 | `oracle`      | `ctest -L oracle` in GCC and Clang Debug builds                                                                                                                                                          |
-| `bench`       | The 45 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                          |
+| `bench`       | The 46 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                          |
 
 The Windows builds use the Visual Studio generator, which compiles the files of a
 target one at a time unless MSBuild's Multi-ToolTask is on. The workflow turns it

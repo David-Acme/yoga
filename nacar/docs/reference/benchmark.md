@@ -15,7 +15,8 @@ Instructions are counted only around the layout, not the tree build.
 | Nodes     | 200, 2000, 10000                                                    |
 | Operation | `full`, `leaf-size`, `leaf-style`, `no-change`, `root-resize`       |
 
-That is 45 scenarios. `run_scenarios.py` runs them under cachegrind:
+That is 45 scenarios, and `percent 200 owner-noise` makes 46.
+`run_scenarios.py` runs them under cachegrind:
 
 ```sh
 python3 nacar/bench/run_scenarios.py scenarios \
@@ -35,6 +36,11 @@ python3 nacar/bench/run_scenarios.py compare \
 
 A row fails if head instructions are above base by more than the margin, or if
 an allocation count rises.
+
+A base older than a scenario does not know it. Run that base with
+`--allow-unknown`: it records the scenario as unknown, and `compare` lists it as
+new, with nothing to compare. A scenario that has no record on one side, or that
+the head does not know, is an error.
 
 ## Upstream captures
 
