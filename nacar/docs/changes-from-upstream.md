@@ -255,6 +255,21 @@ and the [reuse of nearby sizes](#reuse-of-nearby-sizes).
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
 
+### Shared children that switch to `display: contents`
+
+- **Wrong:** a change of display counted the `display: contents` children again
+  for the owner of the node only. A clone that held the node, or a tree whose
+  child `YGNodeSetChildren` had given to another, kept the old count: its layout
+  ended the process (`availableWidth is indefinite ...`), and in a release
+  build the flex line was sized from the old count.
+- **Changed:** each such change takes a new number, and a node with an older one
+  counts again before the count is read. `yoga/node/Node.{h,cpp}`,
+  `yoga/YGNodeStyle.cpp` and `yoga/algorithm/CalculateLayout.cpp`.
+- **Commits:** `588ad26f`, tests `19502775`, `dbf463cd` and `c2340692`.
+- **Upstream:** `314274da` does the same; no issue or pull request recorded.
+- **Effect:** a walk of a node reads one global number. `Node` keeps its size.
+- **Decision:** [shared children](decisions/draft-shared-children-in-clones.md).
+
 ### Static position of a grid's absolute child
 
 - **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
@@ -314,6 +329,7 @@ These can conflict on an upstream merge.
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                    | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                        | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)                                                    |
+| new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                 | `19502775`                                                                                     |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                                                         |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                                                     |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                                                         |

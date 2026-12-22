@@ -88,6 +88,27 @@ more than 16 out of order or for `display: contents`. Sorting and flattening are
 separate functions, so a container that needs neither does not save the
 registers they use.
 
+## Clones and shared children
+
+`YGNodeClone` copies one node. The copy and the original hold the same children,
+and those children stay owned by the original. A node copies the children it
+does not own before it lays them out (step 5 above). What a clone sees of a
+change to a child it still shares:
+
+- The change dirties the owner's tree, never the clone. A clone keeps its cached
+  results. It sees the change when it lays that node out again, which copies the
+  child as it then is.
+- A shared child has one set of results, those of the last layout that wrote
+  them. A later layout of the original changes what the clone reads there.
+- To change what a clone holds, change a copy of the child and put it in the
+  clone with `YGNodeSwapChild`. That dirties the clone.
+
+Each node counts its `display: contents` children. A change to or from
+`contents` counts again for the owner of the changed node only, and takes a new
+global change number. A clone, or a tree whose child another tree took, sees
+that its count is older and counts again before a walk reads it
+(`Node::countContentsChildrenIfStale`).
+
 ## Flex-line storage
 
 One flex pass uses one buffer for the items of its current line

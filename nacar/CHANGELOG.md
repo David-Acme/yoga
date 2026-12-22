@@ -38,6 +38,8 @@ upstream `b38f9324`.
   `YGNodeRemoveChild`.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
+- A layout no longer ends the process when a child that a clone shares is set to
+  `display: contents`, or when a child that another tree took is.
 - An absolute child of a grid is where browsers put it: `flex-direction` and
   `flex-wrap` of the grid no longer move it, and a static grid places it in its
   content box. The `GridAbsoluteLegacyStaticPosition`
