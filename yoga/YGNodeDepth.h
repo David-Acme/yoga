@@ -33,6 +33,44 @@ YG_ENUM_DECL(
     YGDepthAlignFront,
     YGDepthAlignStretch)
 
+/** A size along all three axes. */
+typedef struct YGSize3D {
+  float width;
+  float height;
+  float depth;
+} YGSize3D;
+
+/**
+ * Measures a 3D leaf: the width, height and depth offered, each with its mode,
+ * as YGMeasureFunc has them for width and height. All three are content box
+ * sizes. The 2D layout calls it for the width and height, and a 3D layout calls
+ * it once more, with both exactly those of the content box, for the depth.
+ *
+ * The depth offered is undefined where nothing bounds it, at most where
+ * something does, and exactly where the depth of the node does not come from
+ * its content, in which case the depth returned is not used.
+ */
+typedef YGSize3D (*YGMeasureFunc3D)(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode);
+
+/**
+ * Gives a leaf a measure function for all three axes. A node has one measure
+ * function: this one and that of YGNodeSetMeasureFunc replace each other, and
+ * NULL from either removes it. Setting another function marks the node dirty.
+ *
+ * What the function returns must follow from its arguments and from what is
+ * reported with YGNodeMarkDirty.
+ */
+YG_EXPORT void YGNodeSetMeasureFunc3D(
+    YGNodeRef node,
+    YGMeasureFunc3D measureFunc);
+
 YG_EXPORT void YGNodeStyleSetDepth(YGNodeRef node, float depth);
 YG_EXPORT void YGNodeStyleSetDepthPercent(YGNodeRef node, float depth);
 YG_EXPORT void YGNodeStyleSetDepthAuto(YGNodeRef node);
@@ -81,9 +119,11 @@ YG_EXPORT void YGNodeStyleSetDepthAlignSelf(
 YG_EXPORT YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node);
 
 /**
- * Lays out the tree as YGNodeCalculateLayout does, then finds the depth and z
- * of every node. `availableDepth` is the depth of the box around the root,
- * YGUndefined when there is none; a root with an auto depth takes it.
+ * Offers each 3D leaf the depth around it, lays out the tree as
+ * YGNodeCalculateLayout does, then finds the depth and z of every node.
+ * `availableDepth` is the depth of the box around the root, YGUndefined when
+ * there is none; a root with an auto depth takes it. A 3D leaf whose depth
+ * offered changed is measured again.
  *
  * Depth edits leave the 2D tree clean, so YGNodeIsDirty does not report them:
  * call this after them. YGNodeCalculateLayout does not compute depth.

@@ -29,6 +29,25 @@ const DepthStyle& depthStyle(YGNodeConstRef node) {
   return resolveRef(node)->getDepthStyle();
 }
 
+// The 2D measure function of a 3D leaf: the 3D one, at the depth offered
+YGSize measureWidthAndHeight(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  const DepthLeaf& leaf = resolveRef(node)->getDepth()->leaf;
+  const YGSize3D size = leaf.measure(
+      node,
+      width,
+      widthMode,
+      height,
+      heightMode,
+      offeredDepth(leaf),
+      leaf.offeredMode);
+  return {.width = size.width, .height = size.height};
+}
+
 } // namespace
 
 const char* YGDepthEdgeToString(const YGDepthEdge value) {
@@ -55,6 +74,24 @@ const char* YGDepthAlignToString(const YGDepthAlign value) {
       return "stretch";
   }
   return "unknown";
+}
+
+void YGNodeSetMeasureFunc3D(YGNodeRef nodeRef, YGMeasureFunc3D measureFunc) {
+  Node* const node = resolveRef(nodeRef);
+  const NodeDepth* const record = node->getDepth();
+  const bool isSet = measureFunc == nullptr
+      ? !node->hasMeasureFunc()
+      : record != nullptr && record->leaf.measure == measureFunc;
+  if (isSet) {
+    return;
+  }
+  if (measureFunc == nullptr) {
+    node->setMeasureFunc(nullptr);
+  } else {
+    node->setMeasureFunc(measureWidthAndHeight);
+    node->ensureDepth().leaf.measure = measureFunc;
+  }
+  node->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetDepth(YGNodeRef node, float depth) {
@@ -183,6 +220,7 @@ void YGNodeCalculateLayout3D(
     float availableHeight,
     float availableDepth,
     YGDirection ownerDirection) {
+  offerDepth(resolveRef(node), availableDepth);
   YGNodeCalculateLayout(node, availableWidth, availableHeight, ownerDirection);
   calculateDepthLayout(resolveRef(node), availableDepth);
 }

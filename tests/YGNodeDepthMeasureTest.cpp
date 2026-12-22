@@ -587,25 +587,29 @@ TEST(YogaTest, depth_limit_of_a_2d_layout_is_that_of_the_last_3d_one) {
   EXPECT_OFFER(model, YGMeasureModeAtMost, 40.0f);
 }
 
-// The function is asked after the 2D layout, with the content box it gave, not
-// rounded to pixels
-TEST(YogaTest, depth_is_asked_at_the_final_unrounded_content_box) {
-  Model model;
+// The function is asked after the 2D layout, with the content box of the node
+// as laid out, which the host draws. The unrounded size that 2D keeps can
+// depend on the layouts before it.
+TEST(YogaTest, depth_is_asked_at_the_content_box_as_laid_out) {
+  Model models[3];
   Tree tree;
   YGNodeStyleSetFlexDirection(tree.root, YGFlexDirectionRow);
   YGNodeStyleSetWidth(tree.root, 100);
   YGNodeRef leaves[3];
-  for (auto& leaf : leaves) {
-    leaf = Tree::add(tree.root, model);
-    YGNodeStyleSetFlexGrow(leaf, 1);
-    YGNodeStyleSetFlexBasis(leaf, 0);
-    YGNodeStyleSetPadding(leaf, YGEdgeHorizontal, 1);
+  for (size_t i = 0; i < 3; i++) {
+    leaves[i] = Tree::add(tree.root, models[i]);
+    YGNodeStyleSetFlexGrow(leaves[i], 1);
+    YGNodeStyleSetFlexBasis(leaves[i], 0);
+    YGNodeStyleSetPadding(leaves[i], YGEdgeHorizontal, 1);
   }
   tree.layout();
-  EXPECT_EQ(model.widthMode, YGMeasureModeExactly);
-  EXPECT_EQ(model.heightMode, YGMeasureModeExactly);
-  EXPECT_NEAR(model.offeredWidth, 100.0f / 3.0f - 2.0f, 1e-4f);
-  EXPECT_EQ(model.offeredHeight, 100.0f);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaves[1]), 34.0f);
+  for (size_t i = 0; i < 3; i++) {
+    EXPECT_EQ(models[i].widthMode, YGMeasureModeExactly);
+    EXPECT_EQ(models[i].heightMode, YGMeasureModeExactly);
+    EXPECT_EQ(models[i].offeredWidth, YGNodeLayoutGetWidth(leaves[i]) - 2);
+    EXPECT_EQ(models[i].offeredHeight, 100.0f);
+  }
 }
 
 TEST(YogaTest, depth_of_a_leaf_is_kept_until_the_node_is_marked_dirty) {

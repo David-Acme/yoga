@@ -173,6 +173,10 @@ void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
   }
 
   measureFunc_ = measureFunc;
+  // This function replaces a 3D one, which YGNodeSetMeasureFunc3D records after
+  if (NodeDepth* const depth = getDepth()) {
+    depth->leaf = {};
+  }
 }
 
 // A node is told of a change of display only by its own children, so the count
@@ -555,6 +559,12 @@ bool Node::laysOutAs(const Node& other) const {
 }
 
 void Node::markDirtyAndPropagate() {
+  // The content may have changed, also that of a node already dirty. Written
+  // only where there is something to drop: another tree may hold the node
+  if (NodeDepth* const depth = getDepth();
+      depth != nullptr && depth->leaf.isMeasured) {
+    depth->leaf.isMeasured = false;
+  }
   if (!isDirty_) {
     setDirty(true);
     setLayoutComputedFlexBasis(FloatOptional());
