@@ -241,7 +241,9 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   `yoga/YGNode.{h,cpp}` and `yoga/node/Node.{h,cpp}`.
 - **Commits:** `f3d89b32`, `b8910907`, `151d42bf`, `4503fc5b`, `9dc626f0` and
   `d06bcc4f`, tests `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29` and
-  `0f66d64a`.
+  `0f66d64a`. `19a81c21` orders the clone number between threads: on arm64, copies
+  of one node made by two threads could get different numbers, and a swap then
+  lost the cache.
 - **Upstream:** the code at `b38f9324` does both; no issue or pull request
   recorded.
 - **Effect:** a layout with nothing to do takes 10 instructions more (GCC, 779 to
