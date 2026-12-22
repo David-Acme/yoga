@@ -33,6 +33,11 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
+  used freed memory once that parent was gone. Its results are reset, as after
+  `YGNodeRemoveChild`.
+- A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
+  could answer from its cache and leave the child without a size.
 - An absolute child of a grid is where browsers put it: `flex-direction` and
   `flex-wrap` of the grid no longer move it, and a static grid places it in its
   content box. The `GridAbsoluteLegacyStaticPosition`

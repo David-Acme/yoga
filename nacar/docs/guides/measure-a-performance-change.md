@@ -31,7 +31,9 @@ python3 nacar/bench/run_scenarios.py compare \
 ```
 
 No row may fail, unless the cycles of step 4 meet the exception of
-[decision 0013](../decisions/0013-measure-cycles-over-several-links.md). Check also that the layout hashes of the two runs are equal,
+[decision 0013](../decisions/0013-measure-cycles-over-several-links.md), or the
+change fixes a wrong result and meets
+[decision 0019](../decisions/0019-a-fix-may-cost.md). Check also that the layout hashes of the two runs are equal,
 unless the change is meant to alter layouts.
 
 ## 3. Look for hidden costs
