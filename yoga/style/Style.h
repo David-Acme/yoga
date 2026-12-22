@@ -159,6 +159,7 @@ class YG_EXPORT Style {
   }
   void setFlexBasis(Style::SizeLength value) {
     pool_.store(flexBasis_, value);
+    updateHasMaxContentSize();
   }
 
   Style::Length margin(Edge edge) const {
@@ -217,6 +218,15 @@ class YG_EXPORT Style {
   }
   Style::SizeLength processedDimension(Dimension axis) const {
     return processedDimensions_[yoga::to_underlying(axis)];
+  }
+  // For layout only, to give a box the size it resolved for `max-content`. The
+  // pass that overrides calls resetProcessedDimensions() before it returns.
+  void overrideProcessedDimension(Dimension axis, Style::SizeLength value) {
+    processedDimensions_[yoga::to_underlying(axis)] = value;
+  }
+  void resetProcessedDimensions() {
+    updateProcessedDimension(Dimension::Width);
+    updateProcessedDimension(Dimension::Height);
   }
   bool processedDimensionsMatchStyle() const {
     return processedDimension(Dimension::Width) ==
@@ -389,6 +399,13 @@ class YG_EXPORT Style {
   void setMaxDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(maxDimensions_[yoga::to_underlying(axis)], value);
     updateProcessedDimension(axis);
+  }
+
+  // Whether the flex basis, a width or height, or both the minimum and the
+  // maximum of one, is `max-content`, so that layout tests one bit for the
+  // keyword
+  bool hasMaxContentSize() const {
+    return hasMaxContentSize_;
   }
 
   bool hasMinOrMaxDimension(Dimension axis) const {
@@ -892,6 +909,7 @@ class YG_EXPORT Style {
   void updateProcessedDimension(Dimension axis) {
     processedDimensions_[yoga::to_underlying(axis)] =
         computeProcessedDimension(axis);
+    updateHasMaxContentSize();
   }
 
   using Dimensions = std::array<StyleValueHandle, ordinalCount<Dimension>()>;
@@ -1118,6 +1136,21 @@ class YG_EXPORT Style {
     return pool_.resolveLength(handle, referenceLength);
   }
 
+  void updateHasMaxContentSize() {
+    const auto isMaxContent = [this](StyleValueHandle handle) {
+      return pool_.getSize(handle).isMaxContent();
+    };
+    // A minimum or maximum counts only through the processed dimensions, where
+    // an equal pair gives the size. Alone it bounds nothing.
+    hasMaxContentSize_ = isMaxContent(flexBasis_) ||
+        std::any_of(dimensions_.begin(), dimensions_.end(), isMaxContent) ||
+        std::any_of(processedDimensions_.begin(),
+                    processedDimensions_.end(),
+                    [](const Style::SizeLength& size) {
+                      return size.isMaxContent();
+                    });
+  }
+
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
   // Whether any margin, position, padding or border edge is set, so unset
   // edges resolve to 0 at once
@@ -1139,6 +1172,8 @@ class YG_EXPORT Style {
   Overflow overflow_ : bitCount<Overflow>() = Overflow::Visible;
   Display display_ : bitCount<Display>() = Display::Flex;
   BoxSizing boxSizing_ : bitCount<BoxSizing>() = BoxSizing::BorderBox;
+  // Placed after the other bitfields so that they keep their bit offsets
+  bool hasMaxContentSize_ : 1 = false;
 
   StyleValueHandle flex_{};
   StyleValueHandle flexGrow_{};

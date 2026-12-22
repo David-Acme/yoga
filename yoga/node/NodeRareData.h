@@ -10,9 +10,38 @@
 #include <memory>
 
 #include <yoga/Yoga.h>
+#include <yoga/node/NodeDepth.h>
 #include <yoga/numeric/FloatOptional.h>
 
 namespace facebook::yoga {
+
+// A unique_ptr whose copy copies the value.
+template <typename Value>
+class ClonedPtr {
+ public:
+  ClonedPtr() = default;
+  ClonedPtr(ClonedPtr&&) noexcept = default;
+  ClonedPtr& operator=(ClonedPtr&&) noexcept = default;
+  ClonedPtr(const ClonedPtr& other)
+      : value_{
+            other.value_ == nullptr ? nullptr
+                                    : std::make_unique<Value>(*other.value_)} {}
+  ~ClonedPtr() = default;
+
+  Value* get() const noexcept {
+    return value_.get();
+  }
+
+  Value& ensure() {
+    if (value_ == nullptr) {
+      value_ = std::make_unique<Value>();
+    }
+    return *value_;
+  }
+
+ private:
+  std::unique_ptr<Value> value_;
+};
 
 // The values of a node that few nodes set. Each default is the value
 // initialised one, which is what a node without the block reports.
@@ -22,40 +51,36 @@ struct NodeRareData {
   YGDirtiedFunc dirtiedFunc = nullptr;
   FloatOptional minContentWidth{};
   FloatOptional minContentHeight{};
+  ClonedPtr<NodeDepth> depth{};
 };
 
 // The NodeRareData of a node, absent until a value other than the default is
 // set. A copy of the node gets its own block, and a move takes it.
 class NodeRareDataStorage {
  public:
-  NodeRareDataStorage() = default;
-  NodeRareDataStorage(NodeRareDataStorage&&) noexcept = default;
-  NodeRareDataStorage& operator=(NodeRareDataStorage&&) noexcept = default;
-  NodeRareDataStorage(const NodeRareDataStorage& other)
-      : data_{
-            other.data_ == nullptr
-                ? nullptr
-                : std::make_unique<NodeRareData>(*other.data_)} {}
-  ~NodeRareDataStorage() = default;
-
   template <typename Value>
   Value get(Value NodeRareData::* field) const noexcept {
-    return data_ == nullptr ? Value{} : data_.get()->*field;
+    return data_.get() == nullptr ? Value{} : data_.get()->*field;
   }
 
   template <typename Value>
   void set(Value NodeRareData::* field, Value value) {
-    if (data_ == nullptr) {
-      if (value == Value{}) {
-        return;
-      }
-      data_ = std::make_unique<NodeRareData>();
+    if (data_.get() == nullptr && value == Value{}) {
+      return;
     }
-    data_.get()->*field = value;
+    data_.ensure().*field = value;
+  }
+
+  NodeDepth* depth() const noexcept {
+    return data_.get() == nullptr ? nullptr : data_.get()->depth.get();
+  }
+
+  NodeDepth& ensureDepth() {
+    return data_.ensure().depth.ensure();
   }
 
  private:
-  std::unique_ptr<NodeRareData> data_;
+  ClonedPtr<NodeRareData> data_;
 };
 
 } // namespace facebook::yoga

@@ -16,14 +16,23 @@ on both axes, as its dimensions do.
 
 ## Who writes it
 
-Only `Style::setDimension`, `Style::setMinDimension` and
-`Style::setMaxDimension`. They are the only code that writes the dimension, min
-and max values, and each recomputes the processed value of its axis. Copying,
-moving or assigning a `Style` carries it along.
+`Style::setDimension`, `Style::setMinDimension` and `Style::setMaxDimension`.
+They are the only code that writes the dimension, min and max values, and each
+recomputes the processed value of its axis. Copying, moving or assigning a
+`Style` carries it along.
 
 Every other path goes through these: the C setters, `YGNodeCopyStyle`,
 `Node::setStyle`, node clone and reset, and writes through the mutable
 `Node::style()`. A write through `Node::style()` does not mark the node dirty.
+
+## Override during layout
+
+For a [`max-content`](max-content.md) size, layout replaces the processed value
+of a flex item with the size it resolved
+(`Style::overrideProcessedDimension`). The pass of the item's owner recomputes
+it from the style before it returns (`resetProcessedDimensions`), so between
+layouts the value always matches the style. The reason is in the
+[decision](../decisions/0017-max-content-processed-override.md).
 
 ## Adding a writer
 

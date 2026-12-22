@@ -17,6 +17,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "nacar/oracle/src/Engine.h"
 #include "nacar/oracle/src/Expect.h"
@@ -390,6 +391,32 @@ void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
   YGNodeInsertChild(root, child, 0);
 }
 
+// Depth and z come from the styles and the inputs alone, so unlike the 2D
+// passes this one has no history-dependent mismatch to ratchet
+TEST(HistoryOracle, DepthPass) {
+#if NACAR_ORACLE_HAS_DEPTH
+  const nacar::oracle::RunOptions options{.depth = true};
+  constexpr std::size_t steps = nacar::oracle::DEFAULT_STEPS;
+  for (std::uint64_t seed = 1; seed <= 1000; ++seed) {
+    std::vector<nacar::oracle::Scenario> scenarios{
+        nacar::oracle::generate(seed, false, steps)};
+    if (nacar::oracle::HAS_GRID) {
+      scenarios.push_back(nacar::oracle::generate(seed, true, steps));
+    }
+    if (nacar::oracle::HAS_EXTENDED) {
+      scenarios.push_back(nacar::oracle::generateExtended(seed, steps));
+    }
+    for (const auto& scenario : scenarios) {
+      const auto report = nacar::oracle::runScenario(scenario, options);
+      ASSERT_EQ(report.depthSteps, 0U)
+          << "seed " << seed << " " << report.depthDetail;
+    }
+  }
+#else
+  GTEST_SKIP() << "no depth API";
+#endif
+}
+
 TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 1.0F);
@@ -481,7 +508,11 @@ void countDirtied(YGNodeConstRef) {
   gDirtiedCount++;
 }
 
-YGNodeRef makeDisplayNoneTree(YGConfigRef config, float dWidth, YGNodeRef* a, YGNodeRef* d) {
+YGNodeRef makeDisplayNoneTree(
+    YGConfigRef config,
+    float dWidth,
+    YGNodeRef* a,
+    YGNodeRef* d) {
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetWidth(root, 100.0F);
   YGNodeStyleSetHeight(root, 100.0F);

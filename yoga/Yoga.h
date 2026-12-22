@@ -15,6 +15,7 @@
 #include <yoga/YGEnums.h> // IWYU pragma: export
 #include <yoga/YGMacros.h> // IWYU pragma: export
 #include <yoga/YGNode.h> // IWYU pragma: export
+#include <yoga/YGNodeDepth.h> // IWYU pragma: export
 #include <yoga/YGNodeLayout.h> // IWYU pragma: export
 #include <yoga/YGNodeStyle.h> // IWYU pragma: export
 #include <yoga/YGPixelGrid.h> // IWYU pragma: export

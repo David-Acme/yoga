@@ -8,20 +8,19 @@ It runs on pushes and pull requests to the `nacar` branch, and by hand. It does
 not run on pushes to `integrate`. It skips changes that touch only JavaScript
 package files or `website/`.
 
-| Job           | What it checks                                                                                                                                                                                            |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`        | The upstream suite on 17 builds: Linux x64 and arm64 (GCC and Clang), macOS arm64 and x64, Windows x64 and arm64, Debug and Release, and one ASan and UBSan build. Each also runs the determinism program |
-| `determinism` | All 17 builds printed the same total hash                                                                                                                                                                 |
-| `oracle`      | `ctest -L oracle` in GCC and Clang Debug builds                                                                                                                                                           |
-| `bench`       | The 45 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                           |
+| Job           | What it checks                                                                                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs`        | [`check_docs.py`](../check_docs.py): links, the decision index and private data                                                                                                                          |
+| `core`        | The upstream suite on 17 builds: Linux x64 and arm64 (GCC and Clang), macOS arm64 and x64, Windows x64 and arm64, Debug and Release, and one ASan and UBSan build. Each also runs `ctest -L determinism` |
+| `determinism` | All 17 builds printed the [recorded hashes](../../determinism/README.md#recorded-hashes)                                                                                                                 |
+| `oracle`      | `ctest -L oracle` in GCC and Clang Debug builds                                                                                                                                                          |
+| `bench`       | The 45 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                          |
 
-The `determinism` job compares the builds with each other. It does not compare
-them with a recorded hash, so a change of results on every platform passes it.
+No job passes a floating-point flag, so the builds test the library's
+[own](build.md#floating-point-contraction).
 
-Nothing in CI checks the documentation yet. `nacar/docs/check_docs.py` is ready
-for it:
+The tests of `check_docs.py` are not run by CI:
 
 ```sh
 python3 -m unittest discover -s nacar/docs
-python3 nacar/docs/check_docs.py
 ```

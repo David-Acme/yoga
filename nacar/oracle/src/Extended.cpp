@@ -7,6 +7,8 @@
 
 #include "nacar/oracle/src/Extended.h"
 
+#include "nacar/oracle/src/Depth.h"
+
 #include <yoga/Yoga.h>
 
 #include <algorithm>
@@ -113,12 +115,13 @@ class FreshTree {
 
   /** Lays out the root with the step's available size and direction, as the
    * live tree was laid out. */
-  void layout(const Edit& edit) {
-    YGNodeCalculateLayout(
-        refs_[0],
-        edit.width,
-        edit.height,
-        edit.rtl ? YGDirectionRTL : YGDirectionLTR);
+  void layout(const Edit& edit, bool depth, std::uint64_t entropy) {
+    const auto direction = edit.rtl ? YGDirectionRTL : YGDirectionLTR;
+    if (depth) {
+      layoutWithDepth(refs_[0], edit.width, edit.height, direction, entropy);
+    } else {
+      YGNodeCalculateLayout(refs_[0], edit.width, edit.height, direction);
+    }
   }
 
   YGNodeRef ref(std::size_t index) const {
@@ -150,7 +153,8 @@ std::vector<YGNodeConstRef> chainOf(
 
 class Run {
  public:
-  explicit Run(const Scenario& scenario) : planner_{scenario} {}
+  Run(const Scenario& scenario, bool depth)
+      : planner_{scenario}, depth_{depth} {}
 
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
@@ -183,6 +187,11 @@ class Run {
       for (std::size_t index = 0; index < scenario.steps.size(); ++index) {
         step_ = index;
         seen_ = {};
+        depthSeen_ = false;
+        entropy_ = scenario.steps[index].entropy;
+        if (depth_) {
+          editDepth(entropy_, writableNodes());
+        }
         edits.clear();
         label_ = planner_.planStep(scenario.steps[index], edits);
         for (const auto& edit : edits) {
@@ -200,6 +209,32 @@ class Run {
   }
 
  private:
+  /** The nodes of the current tree that this step may write: all of them, or
+   * in a clone session those the clone owns. */
+  std::vector<YGNodeRef> writableNodes() {
+    const Model* model = inSession_ ? planner_.clone() : &planner_.original();
+    std::vector<YGNodeRef> nodes;
+    for (const auto index : model->alive()) {
+      const auto ref = (inSession_ ? clone_ : original_).refs[index];
+      if (!inSession_ || index == 0 || ref != original_.refs[index]) {
+        nodes.push_back(ref);
+      }
+    }
+    return nodes;
+  }
+
+  void depthFailure(const std::string& detail) {
+    if (depthSeen_) {
+      return;
+    }
+    depthSeen_ = true;
+    report_.depthSteps += 1;
+    if (report_.depthDetail.empty()) {
+      report_.depthDetail =
+          "step " + std::to_string(step_) + " " + label_ + " " + detail;
+    }
+  }
+
   void apply(const Edit& edit) {
     TreeState& tree = inSession_ ? clone_ : original_;
     switch (edit.kind) {
@@ -304,6 +339,10 @@ class Run {
       nodes.push_back(original_.refs[index]);
     }
     snapshot_ = snapshotOf(nodes);
+    depthSnapshot_.clear();
+    for (const auto node : nodes) {
+      depthSnapshot_.push_back(readDepth(node));
+    }
     clone_ = TreeState{};
     clone_.refs[0] = YGNodeClone(original_.refs[0]);
     for (const auto index : sessionNodes_) {
@@ -333,11 +372,13 @@ class Run {
       throw std::logic_error{"a clone layout without a clone model"};
     }
     TreeState& tree = inSession_ ? clone_ : original_;
-    YGNodeCalculateLayout(
-        tree.refs[0],
-        edit.width,
-        edit.height,
-        edit.rtl ? YGDirectionRTL : YGDirectionLTR);
+    const auto direction = edit.rtl ? YGDirectionRTL : YGDirectionLTR;
+    if (depth_) {
+      layoutWithDepth(
+          tree.refs[0], edit.width, edit.height, direction, entropy_);
+    } else {
+      YGNodeCalculateLayout(tree.refs[0], edit.width, edit.height, direction);
+    }
     if (inSession_) {
       refresh(*model, tree);
     }
@@ -371,9 +412,14 @@ class Run {
       const Edit& layout,
       bool clone) {
     FreshTree fresh{model};
-    fresh.layout(layout);
+    if (depth_) {
+      for (const auto node : model.alive()) {
+        copyDepthStyle(tree.refs[node], fresh.ref(node));
+      }
+    }
+    fresh.layout(layout, depth_, entropy_);
     FreshTree reference{model, true};
-    reference.layout(layout);
+    reference.layout(layout, false, 0);
     const auto nodes = model.subtree(0);
     for (const auto node : nodes) {
       const auto actual = readLayout(tree.refs[node]);
@@ -399,6 +445,25 @@ class Run {
               std::string{"nonfinite "} + LAYOUT_FIELD_NAMES[field] + " " +
                   label_,
               where + values);
+        }
+      }
+    }
+    if (depth_) {
+      for (const auto node : nodes) {
+        const auto actual = readDepth(tree.refs[node]);
+        const auto expected = readDepth(fresh.ref(node));
+        for (const auto word :
+             {actual[0], actual[1], expected[0], expected[1]}) {
+          report_.fingerprint = fold(report_.fingerprint, word);
+        }
+        if (actual != expected || !isFinite(actual)) {
+          depthFailure(
+              std::string{clone ? "clone " : ""} + "node " +
+              std::to_string(node) + " live depth and z " +
+              describeFloat(std::bit_cast<float>(actual[0])) + " " +
+              describeFloat(std::bit_cast<float>(actual[1])) + " fresh " +
+              describeFloat(std::bit_cast<float>(expected[0])) + " " +
+              describeFloat(std::bit_cast<float>(expected[1])));
         }
       }
     }
@@ -439,6 +504,15 @@ class Run {
           "clone-original-layout " + layouts.what + " " + label_,
           "node " + std::to_string(sessionNodes_[layouts.node]));
     }
+    if (depth_) {
+      for (std::size_t index = 0; index < nodes.size(); ++index) {
+        if (readDepth(nodes[index]) != depthSnapshot_[index]) {
+          depthFailure(
+              "the original's node " + std::to_string(sessionNodes_[index]) +
+              " changed depth or z during a clone session");
+        }
+      }
+    }
     const auto dirty = dirtyDifference(snapshot_, nodes);
     if (dirty.found) {
       record(
@@ -464,6 +538,10 @@ class Run {
   }
 
   ExtPlanner planner_;
+  bool depth_;
+  bool depthSeen_ = false;
+  std::uint64_t entropy_ = 0;
+  std::vector<DepthValues> depthSnapshot_;
   Report report_;
   std::array<YGConfigRef, CONFIG_POOL> configs_{};
   TreeState original_;
@@ -849,8 +927,7 @@ class Printer {
 Report runExtendedScenario(
     const Scenario& scenario,
     const RunOptions& options) {
-  static_cast<void>(options);
-  Run run{scenario};
+  Run run{scenario, options.depth};
   return run.execute(scenario);
 }
 

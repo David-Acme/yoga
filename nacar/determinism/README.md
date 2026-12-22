@@ -3,7 +3,9 @@
 `nacar_determinism` lays out a fixed corpus of trees through the C API and
 prints SHA-256 digests of every node's layout floats, as IEEE bit patterns,
 little-endian. Equal output on every platform and toolchain is goal 2 of
-[NACAR.md](../../NACAR.md).
+[NACAR.md](../../NACAR.md). The 2D layout and the
+[depth axis](../docs/reference/depth.md) each have a corpus and a total of their
+own.
 
 ## Corpus
 
@@ -20,6 +22,15 @@ input is exact.
 Trees 240 to 479 add the features in the table below. Half of them are grid
 trees, with 8 to 48 nodes each.
 
+## Depth corpus
+
+240 more trees from a second stream, seeded with `depth`, so that they change no
+2D tree. A tree has 1 to 48 nodes with random depth styles, position types,
+`display: none` and `contents` nodes and containing blocks, and lengths in
+quarters, some negative. Each is laid out with `YGNodeCalculateLayout3D`, with
+an `availableDepth` two times in three. The floats hashed are the depth and z of
+every node.
+
 ## Output
 
     trees 480
@@ -27,6 +38,10 @@ trees, with 8 to 48 nodes each.
     ...
     feature <name> trees <n> nodes <m>
     ...
+    depth-trees 240
+    depth-tree 0 nodes 7 sha256 <hex>
+    ...
+    depth sha256 <hex>
     unlaid-nodes <count>
     nan-or-inf <count>
     total sha256 <hex>
@@ -40,8 +55,8 @@ trees, with 8 to 48 nodes each.
   that re-introduces the self-pick reports 5563 unlaid nodes.
 - `nan-or-inf` counts the NaN and infinite layout values of every node, before
   canonicalisation: left, top, right, bottom, width, height, raw width, raw
-  height, and the margin, padding and border on each edge. The first 20
-  offenders go to stderr as `nan-or-inf tree T node N field F value V`.
+  height, and the margin, padding and border on each edge, and the depth and z
+  of the depth corpus. The first 20 offenders go to stderr as `nan-or-inf tree T node N field F value V`.
 - `feature`: `trees` counts the trees where a node has the feature at a
   non-default value. `nodes` counts the nodes that have it. For most features,
   non-default means the value differs from a fresh node in the same config.
@@ -49,7 +64,9 @@ trees, with 8 to 48 nodes each.
   and `point-scale` when the scale is not 1. `grid-auto-placement` counts grid
   items with auto lines on both axes and no named area. That is the default
   placement, so it is a coverage marker, not a changed value.
-- `total sha256` is the last line. CI parses only that line.
+- `depth sha256` is the total of the depth corpus.
+- `total sha256`, the total of the 2D corpus, is the last line. CI parses these
+  two totals.
 
 The program first checks its SHA-256 against the FIPS 180-4 vectors and exits
 with status 1 if they fail. The implementation was also checked against
@@ -122,15 +139,39 @@ count between the original trees and the added ones.
 ## Build
 
     cmake -S . -B build/det -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
       -DNACAR_DETERMINISM=ON
     cmake --build build/det --target nacar_determinism
     build/det/nacar/determinism/nacar_determinism
 
 `NACAR_DETERMINISM` is OFF by default. `.github/workflows/nacar-ci.yml` builds
-the program on every platform with the flags set in its `env` block:
-`-ffp-contract=off` for GCC and Clang, `/fp:precise` for MSVC. Each job uploads
-its total, and the last job fails if the totals differ.
+the program on every platform with no floating-point flag: the library's build
+[sets its own](../docs/reference/build.md#floating-point-contraction). Each job
+uploads its total, and the last job fails unless every total is the recorded
+one.
+
+## Recorded hashes
+
+[`expected-sha256.txt`](expected-sha256.txt) holds the totals that every build
+must print: `total` on its first line and `depth` on its second. CI compares
+with them, and so does:
+
+```sh
+ctest --test-dir <build> -L determinism --output-on-failure
+```
+
+A change that alters a hash is a spec fix or a defect
+([decision 0004](../docs/decisions/0004-determinism-and-floating-point.md)). To
+record a new one on purpose:
+
+1. Run the program before and after the change and compare the `tree` or
+   `depth-tree` lines.
+2. Explain every tree that changes, in the commit message.
+3. Check that GCC and Clang, Debug and Release, print the same new total.
+4. Write that total on its line of `expected-sha256.txt`, in the same commit as
+   the change.
+
+Do not copy a new total without step 2: the file exists so that a change of
+results is never silent.
 
 ## Floating-point findings
 
@@ -144,7 +185,7 @@ FMA:
 
 | build                                                      | total sha256                                                       |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| GCC 16.2.1, Debug, `-ffp-contract=off`                     | `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7` |
+| GCC 16.2.1, Debug, `-ffp-contract=off`                     | the [recorded hash](expected-sha256.txt)                           |
 | GCC 16.2.1, Release, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Debug, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Release, `-ffp-contract=off`                 | same                                                               |
@@ -154,14 +195,18 @@ FMA:
 All four non-FMA builds give the same output on every line, per tree and in
 total, and `unlaid-nodes` and `nan-or-inf` are 0 in each.
 
+The total of 2026-12-17 was the one now recorded. The table's last row is a library built without that option, measured before the
+library set it (2026-12-17).
+
 With contraction on and FMA enabled, 105 of 480 trees differ: 72 of the first
 240 and 33 of trees 240 to 479. Within trees 240 to 479, the share of trees
 with a given feature that differs runs from 4.2% (`exp-grid-lanes`,
 `display-grid-lanes`) to 15.5% (`display-none`), against 13.8% for those trees
 overall. The first 240 trees differ more often, 30%. No new feature stands out.
-The cause in the engine was not traced. This is not fixed here. The engine
-decision belongs to a later task. CI pins contraction off so that the decision
-stays visible in one place.
+The library's build therefore
+[turns contraction off](../docs/reference/build.md#floating-point-contraction).
+With GCC, `-march=x86-64-v3` and no contraction flag, it now gives the same
+hash as the builds above.
 
 The Clang builds above used libstdc++, because libc++ was not installed for
 these runs. CI builds Clang on Linux with libc++, as upstream does,

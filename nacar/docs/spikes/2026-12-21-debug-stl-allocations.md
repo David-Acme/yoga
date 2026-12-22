@@ -8,7 +8,7 @@
 > **Overtaken:** by the last section, the `noinline` on
 > `hasChildWithPercentageOfWidth` and the stack figures. Current facts are in
 > [layout algorithm](../reference/layout-algorithm.md#allocations). The decision
-> is a [draft record](../decisions/draft-child-walks-without-containers.md).
+> is a [draft record](../decisions/0014-child-walks-without-containers.md).
 
 ## Question
 

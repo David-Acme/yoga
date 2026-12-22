@@ -79,6 +79,69 @@ None of them adds an [erratum](reference/errata.md).
 - **Effect:** no layout change. A constant expression with the complement now
   compiles with Clang.
 
+### `max-content` sizes
+
+- **Wrong:** `width`, `height` and `flex-basis` accepted `max-content`, and
+  layout ignored it.
+- **Changed:** they are honoured ([reference](reference/max-content.md)). The
+  path for other items was then made cheaper.
+- **Commits:** `9ed32cea`, `2fd9b858`, `d9b6a2e4`.
+- **Here:** a `min-*` or `max-*` set to `max-content` on its own changes
+  nothing. A resolved size is held in `Style` for one pass
+  ([decision](decisions/0017-max-content-processed-override.md)).
+- **Upstream:** react/yoga#2228, which supersedes #2012.
+- **Effect:** no determinism tree changes. A tree that uses `max-content` can
+  change under Classic: see the
+  [decision](decisions/0016-classic-exceptions.md).
+
+### Percentage flex bases follow the container
+
+- **Wrong:** without the `ContentSizedPercentWidthUnresolved` erratum, a stored
+  flex basis stayed when the size it was resolved against changed.
+- **Changed:** it is resolved again
+  ([reference](reference/percentage-flex-basis.md)).
+- **Commits:** `0d4ac46e`.
+- **Upstream:** react/yoga#2188.
+- **Effect:** 15 determinism trees change, all without the erratum.
+
+### Grid lanes alignment
+
+- **Wrong:** `center` and `end` did not move an item into the free space after it
+  in the stacking axis.
+- **Changed:** they do ([reference](reference/grid-lanes.md)).
+- **Commits:** `d0ce6a27`.
+- **Upstream:** react/yoga#2136.
+- **Effect:** 15 determinism trees change, 16 with Classic forced. All use the
+  `GridLanes` feature.
+
+### Rounding of cached text nodes
+
+- **Wrong:** at a large scale factor, a measured text node grew by a pixel on a
+  relayout.
+- **Changed:** a size that is the float nearest to a whole pixel is whole
+  ([reference](reference/rounding.md)). Other nodes skip the check.
+- **Commits:** `75bf308f`.
+- **Upstream:** react/yoga#2054.
+- **Effect:** no determinism tree changes. All 45 scenarios run fewer
+  instructions.
+
+### Overflow from float rounding
+
+- **Wrong:** a flex line whose items fit could report overflow.
+- **Changed:** a small deficit is summed again in double
+  ([reference](reference/had-overflow.md)).
+- **Commits:** `a58ea1ae`.
+- **Upstream:** react/yoga#2200.
+- **Effect:** no determinism tree changes. Flex layout runs fewer instructions.
+
+### Index checks
+
+- **Wrong:** an out-of-range child or grid track index wrote past storage.
+- **Changed:** it is a fatal error ([reference](reference/index-checks.md)).
+- **Commits:** `ec12b4de`, `6baa50a2`.
+- **Upstream:** react/yoga#1971, #1973.
+- **Effect:** no layout change.
+
 ### Width and height resolved when the style changes
 
 - **Slow:** layout worked out the processed width and height of every node, from
@@ -88,10 +151,11 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `0371283b`, `4751f9a9`.
 - **Upstream:** none recorded.
 - **Effect:** 45 scenarios against `edf72b66`, GCC: 0.9% to 8.4% fewer
-  instructions, none slower. Cycles on hardware: 2.4% fewer on average and up to
-  8.9% on nested trees; flat relayouts and first layouts of text are unchanged
-  within the noise. Results are identical. `Style` grows from 160 to 176 bytes
-  and `Node` stays at 688.
+  instructions, none slower. Cycles on hardware, over 8 function orders: 2% to
+  8% fewer on nested and flat trees and on a first layout of text; a text
+  relayout is unchanged within the noise
+  ([figures](spikes/2026-12-21-style-memo.md#cycles-on-hardware)). Results are
+  identical. `Style` grows from 160 to 176 bytes and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
 ### Rarely used node data in a block of its own
@@ -108,19 +172,63 @@ None of them adds an [erratum](reference/errata.md).
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### An optional depth axis
+
+- **Missing:** layout had two axes, so 3D content took no part in it.
+- **Changed:** depth styles and `YGNodeCalculateLayout3D`, which finds the depth
+  and z of each node after the 2D layout ([depth](reference/depth.md)). New
+  files `yoga/YGNodeDepth.{h,cpp}`, `yoga/algorithm/CalculateDepth.{h,cpp}` and
+  `yoga/node/NodeDepth.h`. Edited: `yoga/node/Node.{h,cpp}`, `NodeRareData.h`,
+  `LayoutResults.{h,cpp}`, `yoga/YGNode.cpp`, `YGNodeStyle.cpp`, `Yoga.h` and
+  `module.modulemap`.
+- **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979`, `b89dd71e`,
+  `23e6699b` and `9ad7e1cf`, tests `a423d363`, `11536c84`, `e697525b`,
+  `0c79e701`, `a034e671`, `d14e96ae`, `51d8d292` and `c3925646`, oracle
+  `14c2e7bb`, determinism `547883ff`.
+- **Upstream:** none.
+- **Effect:** a tree without depth keeps its node sizes and the 2D layout
+  algorithm. Inserting, swapping, setting and copying the style of nodes check
+  for depth. A node with a block of rarely used data has 8 more bytes in it.
+- **Checked:** the [determinism program](../determinism/README.md) records a
+  second hash, of depth and z, and CI compares it between platforms.
+- **Decision:** [0015](decisions/0015-depth-after-the-2d-layout.md).
+
+### Floating-point contraction off in the library's build
+
+- **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
+  rounds once. On arm64, where FMA is always present, an app that built the
+  library without `-ffp-contract=off` got different layout bits.
+- **Changed:** `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt` and
+  `Package.swift` turn contraction off for the library's sources, and fast math
+  with it: `-ffast-math` assumes no NaN, which is Yoga's undefined value
+  ([build](reference/build.md#floating-point-contraction)).
+- **Upstream:** none recorded.
+- **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
+  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  to the same code, so instruction counts do not change.
+- **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
+
+## Tools
+
+`nacar/bench/` also measures
+[cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several
+function orders. It is off by default.
+
 ## Other upstream files the fork edits
 
 These can conflict on an upstream merge.
 
-| Files                                                         | Change                                                             | Commits                                                    |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `CMakeLists.txt`                                              | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`             |
-| `gentest/src/cli.ts`                                          | Scratch HTML goes to the system temporary directory                | `504fa966`                                                 |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                 |
-| Several files in `tests/`                                     | Tests free what they allocate                                      | `a3d817ba`                                                 |
-| Several files in `tests/`                                     | Float literals in errata conditions                                | `e82b6b6b`                                                 |
-| `tests/`                                                      | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183` |
-| `tests/CMakeLists.txt`                                        | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                 |
-| `tests/YGLayoutableChildrenTest.cpp`                          | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                     |
-| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`     | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                 |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`    | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                     |
+| Files                                                               | Change                                                             | Commits                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`             |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                    | this change                                                |
+| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                | `504fa966`                                                 |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                 |
+| Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                                 |
+| Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                                 |
+| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183` |
+| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                 |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)                |
+| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                     |
+| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                 |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                     |
