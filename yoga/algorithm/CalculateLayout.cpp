@@ -469,7 +469,7 @@ static bool isLayoutZeroedOutRecursively(const yoga::Node* const node) {
     return false;
   }
   // `configVersion` only validates the layout cache, which is empty after
-  // zeroing out. Embedders set it again when they give a cloned node a config.
+  // zeroing out.
   LayoutResults zeroedOutLayout;
   zeroedOutLayout.setDimension(Dimension::Width, 0);
   zeroedOutLayout.setDimension(Dimension::Height, 0);
@@ -3139,8 +3139,12 @@ bool calculateLayoutInternal(
   // dimensions. We handle nodes with measure functions specially here because
   // they are the most expensive to measure, so it's worth avoiding redundant
   // measurements if at all possible.
+  // Read once: a change counted from here on leaves the stamp behind
+  const uint32_t configCount = gConfigEpoch.load(std::memory_order_relaxed);
   const bool needToVisitNode =
-      isCacheStale(node, ownerDirection, generationCount);
+      isCacheStale(node, ownerDirection, generationCount, configCount, true);
+  // Whatever this call reuses or computes is of the configs counted so far
+  layout->configVersion = configCount;
 
   if (needToVisitNode) {
     // Invalidate the cached results.
@@ -3276,6 +3280,8 @@ bool calculateLayoutInternal(
     (performLayout ? layoutMarkerData.cachedLayouts
                    : layoutMarkerData.cachedMeasures) += 1;
   } else {
+    // Before the config is read, so that a change from now on is counted
+    node->getConfig()->markReadByLayout();
     // What the node's own style reads of its owner and, with items, the
     // definiteness of its height
     layout->beginVisit(
@@ -3323,7 +3329,6 @@ bool calculateLayoutInternal(
       }
     }
     layout->lastOwnerDirection = ownerDirection;
-    layout->configVersion = node->getConfig()->getVersion();
 
     layoutMarkerData.maxMeasureCache = std::max(
         layoutMarkerData.maxMeasureCache,

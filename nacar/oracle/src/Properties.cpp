@@ -133,7 +133,15 @@ constexpr std::array<EnumChoice, 3> OVERFLOWS = {
     NACAR_CHOICE(YGOverflowVisible),
     NACAR_CHOICE(YGOverflowHidden),
     NACAR_CHOICE(YGOverflowScroll)};
-#if NACAR_ORACLE_HAS_GRID
+#if NACAR_ORACLE_HAS_GRID_LANES
+constexpr std::array<EnumChoice, 5> DISPLAYS = {
+    NACAR_CHOICE(YGDisplayFlex),
+    NACAR_CHOICE(YGDisplayNone),
+    NACAR_CHOICE(YGDisplayContents),
+    NACAR_CHOICE(YGDisplayGrid),
+    NACAR_CHOICE(YGDisplayGridLanes)};
+constexpr int LANES_DISPLAY = YGDisplayGridLanes;
+#elif NACAR_ORACLE_HAS_GRID
 constexpr std::array<EnumChoice, 4> DISPLAYS = {
     NACAR_CHOICE(YGDisplayFlex),
     NACAR_CHOICE(YGDisplayNone),
@@ -200,6 +208,9 @@ constexpr std::array<EnumChoice, 4> GRID_AUTO_FLOWS = {
 constexpr int GRID_DISPLAY = YGDisplayGrid;
 #else
 constexpr int GRID_DISPLAY = YGDisplayFlex;
+#endif
+#if !NACAR_ORACLE_HAS_GRID_LANES
+constexpr int LANES_DISPLAY = GRID_DISPLAY;
 #endif
 
 #undef NACAR_CHOICE
@@ -729,6 +740,40 @@ Value randomValue(Prop prop, bool grid, Random& random) {
       break;
   }
   std::abort();
+}
+
+Value lanesDisplay() {
+  return Value::ofNumber(static_cast<float>(LANES_DISPLAY));
+}
+
+Value randomLanesDisplay(Random& random) {
+  constexpr std::array<int, 8> CHOICES = {
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      GRID_DISPLAY,
+      YGDisplayFlex,
+      YGDisplayNone,
+      YGDisplayContents};
+  return Value::ofNumber(static_cast<float>(CHOICES[random.below(8)]));
+}
+
+void enableLanes(
+    [[maybe_unused]] YGConfigRef config,
+    [[maybe_unused]] bool lanes) {
+#if NACAR_ORACLE_HAS_GRID_LANES
+  if (lanes) {
+    YGConfigSetExperimentalFeatureEnabled(
+        config, YGExperimentalFeatureGridLanes, true);
+  }
+#endif
+}
+
+std::string printLanesFeature(bool lanes, std::string_view config) {
+  return lanes ? "  YGConfigSetExperimentalFeatureEnabled(" +
+          std::string{config} + ", YGExperimentalFeatureGridLanes, true);\n"
+               : std::string{};
 }
 
 bool needsApplying(Prop prop, std::size_t /*sub*/, const Value& value) {

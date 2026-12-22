@@ -582,8 +582,7 @@ TEST_F(
   consumeNewLayout(root->node);
 
   // Clone "B" for a change that doesn't affect layout, setting the config on
-  // each clone like React Native does. This aligns their `configVersion` with
-  // the config, while the rest of the zeroed out subtree has none.
+  // each clone like React Native does.
   auto setConfig = [&](const std::shared_ptr<NodeWrapper>& wrapper) {
     YGNodeSetConfig(wrapper->node, config);
     return wrapper;

@@ -55,6 +55,13 @@ upstream `b38f9324`.
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
   live tree could differ from a new one.
+- A change to a configuration shows in the next layout, wherever its nodes are.
+  Before, a tree could keep the old result after `YGConfigSetErrata`,
+  `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
+  `YGConfigSetUseWebDefaults` on the configuration of a node below a node with
+  another one, and after `YGNodeSetConfig` with a configuration equal to a
+  changed one. A point scale set to 0 that way now leaves unrounded values,
+  not those rounded at the old scale.
 - `YGNodeCalculateLayout` on a node that has a parent gives it the size a new
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept
@@ -136,6 +143,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Setting the point scale factor of a configuration that no layout has read, as
+  React Native does for each node it clones, no longer makes every tree round
+  all its nodes again.
 - Pixel rounding visits only what can have changed, not the whole tree. After one
   leaf changes it visits the leaf's path and the siblings along it, and rows that
   move by whole pixels are not visited. A relayout of a large tree with one

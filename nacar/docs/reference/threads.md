@@ -60,6 +60,12 @@ changed or read reliably.
 - A setter of a configuration that a tree in use has, and `Event::subscribe` or
   `Event::reset` during a layout.
 
+Trees with no node in common may be configured and laid out on different
+threads, each with its own configurations: the count of
+[configuration changes](measurement-cache.md#changed-configurations) and the
+mark of a read configuration are atomic. Trees may share a configuration that
+no thread changes while one of them is laid out.
+
 ## What React Native does
 
 React Native 0.89.1 lays a new revision out on the committing thread, outside the
@@ -75,5 +81,6 @@ so the takes it makes are of nodes that no tree owns.
 ## Tests
 
 `tests/YGSharedTreeThreadsTest.cpp` runs each call of the table while a third
-thread copies every node of the source. CI runs it under
+thread copies every node of the source, and `tests/YGConfigThreadsTest.cpp`
+changes and reads configurations on several threads. CI runs both under
 [ThreadSanitizer](ci.md).

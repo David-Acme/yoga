@@ -8,9 +8,9 @@
 # the tests with threads under ThreadSanitizer, builds and hashes the
 # determinism program on each platform, and compares the hashes with the
 # recorded ones. The docs job checks the fork's documentation.
-# The oracle job runs the nacar/oracle tests labelled oracle, whose flex and
-# grid passes must match exact baselines, under GCC and Clang. The bench job
-# runs the cachegrind scenarios twice and fails if their counts differ.
+# The oracle job runs the nacar/oracle tests labelled oracle, whose flex, grid
+# and grid lanes passes must match exact baselines, under GCC and Clang. The
+# bench job runs the cachegrind scenarios twice and fails if their counts differ.
 # On a pull request it also builds the base and fails if any scenario's
 # instructions rise above the base by more than 0.1 %, or if an allocation count
 # rises at all.

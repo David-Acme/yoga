@@ -32,7 +32,8 @@ inline bool hasMemoizedMinContent(
           .minContentGeneration[yoga::to_underlying(axisDimension)];
   return memoizedGeneration == generationCount ||
       (memoizedGeneration != 0 &&
-       !isCacheStale(node, ownerDirection, generationCount));
+       !isCacheStale(
+           node, ownerDirection, generationCount, configEpoch(), false));
 }
 
 // A min-content size, and whether the walk behind it resolved a percentage
