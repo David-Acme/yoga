@@ -1,0 +1,61 @@
+# Measure cycles over several function orders
+
+Status: Proposed, 2026-12-21. It complements
+[0006](0006-instruction-counts-as-the-performance-gate.md), which stays the
+gate.
+
+## Context
+
+Cycles are the real goal of performance work, and the gate counts instructions.
+One linked binary misleads: the same code varies by up to 5% with where the
+linker puts each function. On 2026-12-21 a change that looked like 5% more
+cycles on nested trees was 0.4% to 1.4% over 8 random function orders, within
+the noise. A published figure taken from one link was wrong the same way
+([figures](../spikes/2026-12-21-style-memo.md#cycles-on-hardware)).
+
+## Decision
+
+- A cycle figure comes from `run_scenarios.py cycles`: each side linked in
+  several random function orders, run in turn, reported as the change of the
+  mean with two standard errors ([tool](../reference/benchmark.md#cycles-on-hardware)).
+- A change within two standard errors is reported as noise.
+- The counters are user mode only, so that a busy kernel does not count.
+- It is not a gate. It is run by hand, on an idle Linux machine.
+
+## Consequences
+
+- It needs Linux, hardware counters and lld.
+- A comparison takes about a minute.
+- About one row in twenty of unchanged code can cross two standard errors.
+  Confirm a small change with more links.
+
+## Options considered
+
+- **One link.** Lost: see Context. Reopen: not expected.
+- **A gate on cycles.** Lost: CI's shared virtual machines give no stable
+  counters. Reopen: a dedicated runner with counters.
+- **Simulated cycles (cachegrind's cache simulation).** Lost as the measure of
+  cycles: it models no pipeline, prefetch or branch predictor, and it depends on
+  one layout too. Still used to explain a change. Reopen: not expected.
+- **Aligning every function to 64 bytes.** Lost: it changes what is measured and
+  does not remove the effect of the order. Reopen: not recorded.
+- **Stopping other processes during the run.** Left out of the repository: it
+  depends on the machine. Whoever measures may do it around the command.
+
+## Confirmation
+
+`cycles --self-check` compares a build with itself and fails on a significant
+change. `ctest -L bench` tests the arithmetic and the refusals.
+
+## Confidence
+
+Medium for the 0.05% below which a change is not called significant: it was
+chosen to sit under the gate's 0.1% and above the jitter of instruction counts.
+
+## Sources
+
+- Mytkowicz et al., "Producing wrong data without doing anything obviously
+  wrong!", ASPLOS 2009, on link order as a source of measurement bias:
+  <https://doi.org/10.1145/1508244.1508275>
+- [lld: `--shuffle-sections`](https://man.archlinux.org/man/ld.lld.1)
+- Branch `tooling`.

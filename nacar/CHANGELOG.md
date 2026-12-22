@@ -11,7 +11,7 @@ upstream `b38f9324`.
 ### Added
 
 - Tools to check the engine: a history-independence test, a cross-platform
-  determinism hash, an instruction benchmark and allocation tests. They are off
+  determinism hash, instruction and cycle benchmarks and allocation tests. They are off
   by default and add nothing to the library.
 
 ### Changed

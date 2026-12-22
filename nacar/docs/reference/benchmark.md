@@ -42,6 +42,42 @@ an allocation count rises.
 counting `YGNodeCalculateLayout` only. See `--help`, and
 [`benchmark/`](../../../benchmark) for the captures.
 
+## Cycles on hardware
+
+`nacar-bench-counters <shape> <nodes> <operation>` runs one scenario 10 times
+(10000 nodes) or 40 times and prints the hardware counters of the repetition at
+the lower quartile of cycles: `cycles`, `instructions`, `branch-misses` and
+`l1d-misses`, user mode only. A counter that the CPU does not have prints as
+`missing`. It is built on Linux only.
+
+`run_scenarios.py cycles` compares two Release build directories:
+
+```sh
+python3 nacar/bench/run_scenarios.py cycles \
+  --base <base>/build/bench --head build/bench --linker <path to ld.lld>
+```
+
+- It compiles [`Counters.cpp`](../../bench/Counters.cpp) of the current tree
+  against each build's headers, so both sides are measured by the same program.
+  Build the `yogacore` target of both directories first.
+- It links that program against each side's library in `--links` function
+  orders (default 8) with lld's `--shuffle-sections`. `--linker` defaults to
+  `ld.lld`. Without lld it stops: it never measures one link only.
+- It runs base and head in turn, `--rounds` times (default 2), on one CPU
+  (`--cpu`, by default the last one allowed).
+- For each scenario and counter it prints the mean of each side over the orders,
+  the change, two standard errors of the change, and whether the change is
+  significant: larger than two standard errors and than 0.05%.
+- The default is seven scenarios (`--scenario "<shape> <nodes> <operation>"`
+  picks others) and takes about a minute on an idle machine.
+- `--self-check` compares the base with itself and fails on a significant
+  change. Run it before trusting a machine.
+
+Both builds need the same compiler and flags. It needs
+`kernel.perf_event_paranoid` of 2 or less. It does not stop other processes: run
+it on an idle machine. Why several links:
+[decision](../decisions/draft-measure-cycles-over-several-links.md).
+
 ## Footprint
 
 `nacar-footprint` prints the type sizes, the heap of a built tree, and the
@@ -56,4 +92,4 @@ allocations and transient peak of one layout.
 ## What the counts do not show
 
 Instructions and allocations say nothing about cache misses, cycles or binary
-size. See [measure a performance change](../guides/measure-a-performance-change.md).
+size. [Cycles on hardware](#cycles-on-hardware) measures the first two. See [measure a performance change](../guides/measure-a-performance-change.md).

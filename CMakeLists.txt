@@ -32,6 +32,7 @@ endif()
 
 option(NACAR_BENCH "Build nacar's cachegrind scenario benchmark" OFF)
 if(NACAR_BENCH)
+    enable_testing()
     add_subdirectory(nacar/bench)
 endif()
 

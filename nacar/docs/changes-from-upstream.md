@@ -69,10 +69,11 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `0371283b`, `4751f9a9`.
 - **Upstream:** none recorded.
 - **Effect:** 45 scenarios against `edf72b66`, GCC: 0.9% to 8.4% fewer
-  instructions, none slower. Cycles on hardware: 2.4% fewer on average and up to
-  8.9% on nested trees; flat relayouts and first layouts of text are unchanged
-  within the noise. Results are identical. `Style` grows from 160 to 176 bytes
-  and `Node` stays at 688.
+  instructions, none slower. Cycles on hardware, over 8 function orders: 2% to
+  8% fewer on nested and flat trees and on a first layout of text; a text
+  relayout is unchanged within the noise
+  ([figures](spikes/2026-12-21-style-memo.md#cycles-on-hardware)). Results are
+  identical. `Style` grows from 160 to 176 bytes and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
 ### Floating-point contraction off in the library's build
@@ -88,6 +89,12 @@ None of them adds an [erratum](reference/errata.md).
   goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [library sets contraction off](decisions/draft-library-sets-fp-contract.md).
+
+## Tools
+
+`nacar/bench/` also measures
+[cycles on hardware](reference/benchmark.md#cycles-on-hardware) over several
+function orders. It is off by default.
 
 ## Other upstream files the fork edits
 
