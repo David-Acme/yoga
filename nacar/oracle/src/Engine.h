@@ -75,6 +75,15 @@ struct Report {
    * of them. */
   std::size_t roundingSteps = 0;
   std::string roundingDetail;
+  /** Layouts after which some node's overflow flag differed between the trees,
+   * or changed on the original of a clone session, and the first of them. The
+   * flags are not part of the fingerprint. */
+  std::size_t overflowSteps = 0;
+  std::string overflowDetail;
+  /** Layouts after which a container of the live tree reported no overflow
+   * while one of its items reported one, and the first of them. */
+  std::size_t silentSteps = 0;
+  std::string silentDetail;
   /** With RunOptions::depth: layouts after which a depth or z differs between
    * the trees, is not finite, or changed on the original of a clone session,
    * and the first of them. */

@@ -665,6 +665,21 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   text answers with a cached size [up to 0.0001 away](decisions/0022-cache-exact-sizes.md),
   and these two edges are not rounded.
 
+### The overflow flag of the layout a node holds
+
+- **Wrong:** every pass wrote the flag and the cache did not restore it, so a
+  relaid tree reported other flags than a new one. A container read its child's
+  flag right after flexing it, often from a measure, so it could say `false`
+  while an item said `true`. Grid lanes never took its items' flags.
+- **Changed:** only layout passes write the flag, and a container collects its
+  items' flags after their last layout ([reference](reference/had-overflow.md)).
+  `yoga/algorithm/CalculateLayout.cpp`, `FlexLine.cpp`, `FlexBasis.h`,
+  `grid/GridLayout.cpp`, `grid/GridLanesLayout.cpp`.
+- **Upstream:** not sent.
+- **Effect:** no box changes. New trees can report other flags, also with
+  `Classic`. No erratum bit.
+- **Decision:** [the flag of a layout](decisions/0034-overflow-from-layout-passes.md).
+
 ## Tools
 
 `nacar/bench/` also measures

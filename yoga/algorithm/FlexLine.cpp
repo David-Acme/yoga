@@ -374,6 +374,7 @@ void alignFlexLines(
                         crossAxis, autoMarginDirection, availableInnerWidth) +
                     offset,
                 flexStartEdge(crossAxis));
+            collectHadOverflow(node, child);
             continue;
           }
         }
@@ -466,6 +467,7 @@ void alignFlexLines(
           case Align::SpaceEvenly:
             break;
         }
+        collectHadOverflow(node, child);
       }
     }
 
