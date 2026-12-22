@@ -426,17 +426,19 @@ inline bool computeFlexBasisForChild(
 
   const bool keepsFlexBasis =
       node->hasErrata(Errata::FlexBasisKeptBetweenPasses);
-  // A container whose style sets `max-content` is measured without a main
-  // size, where its items' flex bases in points count, as under `WebFlexBasis`
-  // (css-flexbox-1 §9.9.3). Laid out at the `max-content` main size that came
-  // from that, the items take the same bases.
+  // A container measured without a main size counts the contribution of an item
+  // whose flex basis is a length (css-flexbox-1 §9.9.1), as under
+  // `WebFlexBasis`. A container whose style sets `max-content` is laid out at
+  // the size that came from that, so its items take the same bases there.
   const bool hasMaxContentMainSize = !keepsFlexBasis &&
       styleFlexBasis.isPoints() && !child->getConfig()->useWebFlexBasis() &&
       node->style().hasMaxContentSize() &&
       node->style().dimension(dimension(mainAxis)).isMaxContent();
   const bool webFlexBasis = hasLengthBasis &&
       (child->getConfig()->useWebFlexBasis() || hasMaxContentMainSize ||
-       (yoga::isUndefined(mainAxisSize) && node->style().hasMaxContentSize()));
+       (yoga::isUndefined(mainAxisSize) &&
+        (node->style().hasMaxContentSize() ||
+         (styleFlexBasis.isPoints() && !keepsFlexBasis))));
   const bool hasExactMainSize =
       (isMainAxisRow ? widthMode : heightMode) == SizingMode::StretchFit;
 
@@ -482,17 +484,21 @@ inline bool computeFlexBasisForChild(
     usesMaxContentContribution = styleFlexBasis.isPoints() &&
         (yoga::isUndefined(mainAxisSize) || hasMaxContentMainSize ||
          isFlexibleLengthInContentSizedRow);
-    // Without `WebFlexBasis`, a container that sets `max-content` leaves the
-    // content uncapped: Yoga gives an item with a length flex basis no
+    // Without `WebFlexBasis`, a column sized by its content is sized from its
+    // flex bases, as in browsers, so there a length basis is the contribution
+    // whatever the item's factors. A container that sets `max-content` leaves
+    // the content uncapped: Yoga gives an item with a length flex basis no
     // automatic minimum, which in CSS keeps at least the content's min-content
-    // size (css-flexbox-1 §4.5). A column floors it by the flex basis whatever
-    // the item's shrink factor, as its height comes from its items' flex bases.
-    const bool isMaxContentMeasurement = !child->getConfig()->useWebFlexBasis();
+    // size (css-flexbox-1 §4.5).
+    const bool isWeb = child->getConfig()->useWebFlexBasis();
+    const bool isMaxContentContainer =
+        !isWeb && node->style().hasMaxContentSize();
+    const bool isSizedFromBases = !isWeb && !isMainAxisRow;
     flexBasisCapsContent = usesMaxContentContribution &&
-        child->resolveFlexGrow() == 0 && !isMaxContentMeasurement;
+        !isMaxContentContainer &&
+        (isSizedFromBases || child->resolveFlexGrow() == 0);
     flexBasisFloorsContent = usesMaxContentContribution &&
-        (child->resolveFlexShrink() == 0 ||
-         (!isMainAxisRow && isMaxContentMeasurement));
+        (isSizedFromBases || child->resolveFlexShrink() == 0);
   }
 
   if (useResolvedFlexBasis) {

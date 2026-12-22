@@ -18,7 +18,9 @@ static YGSize measureAndCount(
   return YGSize{.width = 100, .height = 10};
 }
 
-TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
+// The item cannot shrink, so its contribution to the row's width is its flex
+// basis, with and without WebFlexBasis, as in Chrome.
+TEST(YogaTest, flex_basis_in_content_sized_row_counts_for_the_row) {
   YGConfigRef config = YGConfigNew();
 
   YGNodeRef root = YGNodeNewWithConfig(config);
@@ -34,7 +36,7 @@ TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
   YGNodeInsertChild(root_child0, root_child0_child0, 0);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root_child0));
+  ASSERT_FLOAT_EQ(300, YGNodeLayoutGetWidth(root_child0));
 
   YGConfigSetExperimentalFeatureEnabled(
       config, YGExperimentalFeatureWebFlexBasis, true);

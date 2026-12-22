@@ -375,3 +375,111 @@ TEST(YogaTest, errata_keep_a_flex_basis_between_layouts) {
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
+
+// Two items with contents of 100 and 20 in a box measured with no main size. A
+// row counts each item's contribution (css-flexbox-1 §9.9.1): its content,
+// capped by a length basis if it cannot grow and floored by it if it cannot
+// shrink. A column is sized from its flex bases. The values are Chrome's with
+// `min-width: 0` and `min-height: 0`.
+TEST(YogaTest, a_box_measured_with_no_main_size_counts_length_bases) {
+  struct Case {
+    bool column;
+    float grow;
+    float shrink;
+    float basis; // none: `flex: 1` on both items
+    float box;
+    float first;
+    float second;
+  };
+  const std::array<Case, 14> cases = {{
+      {false, 0, 0, 30, 50, 30, 20},
+      {false, 1, 0, 30, 120, 100, 20},
+      {false, 0, 1, 30, 50, 30, 20},
+      {false, 0, 0, 200, 220, 200, 20},
+      {false, 0, 1, 200, 120, 100, 20},
+      {false, 1, 0, 200, 220, 200, 20},
+      {false, 0, 0, YGUndefined, 120, 60, 60},
+      {true, 0, 0, 30, 50, 30, 20},
+      {true, 1, 0, 30, 50, 30, 20},
+      {true, 0, 1, 30, 50, 30, 20},
+      {true, 0, 0, 200, 220, 200, 20},
+      {true, 0, 1, 200, 220, 200, 20},
+      {true, 1, 0, 200, 220, 200, 20},
+      {true, 0, 0, YGUndefined, 120, 100, 20},
+  }};
+  for (const Case& test : cases) {
+    SCOPED_TRACE(
+        std::string(test.column ? "column" : "row") + " grow " +
+        std::to_string(test.grow) + " shrink " + std::to_string(test.shrink) +
+        " basis " + std::to_string(test.basis));
+    const auto direction =
+        test.column ? YGFlexDirectionColumn : YGFlexDirectionRow;
+    YGNodeRef root = YGNodeNew();
+    YGNodeStyleSetFlexDirection(root, direction);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+    YGNodeRef box = YGNodeNew();
+    YGNodeStyleSetFlexDirection(box, direction);
+    YGNodeInsertChild(root, box, 0);
+    std::array<YGNodeRef, 2> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+      items[i] = YGNodeNew();
+      YGNodeRef content = YGNodeNew();
+      const float size = i == 0 ? 100 : 20;
+      YGNodeStyleSetWidth(content, test.column ? 10 : size);
+      YGNodeStyleSetHeight(content, test.column ? size : 10);
+      YGNodeInsertChild(items[i], content, 0);
+      YGNodeInsertChild(box, items[i], i);
+      if (std::isnan(test.basis)) {
+        YGNodeStyleSetFlex(items[i], 1);
+      } else if (i == 0) {
+        YGNodeStyleSetFlexBasis(items[i], test.basis);
+        YGNodeStyleSetFlexGrow(items[i], test.grow);
+        YGNodeStyleSetFlexShrink(items[i], test.shrink);
+      }
+    }
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    const auto size =
+        test.column ? YGNodeLayoutGetHeight : YGNodeLayoutGetWidth;
+    EXPECT_FLOAT_EQ(test.box, size(box));
+    EXPECT_FLOAT_EQ(test.first, size(items[0]));
+    EXPECT_FLOAT_EQ(test.second, size(items[1]));
+    YGNodeFreeRecursive(root);
+  }
+}
+
+// A scroll view's content has no height and `flex: 1` children. Its height is
+// indefinite under a root with no height, so the children keep their contents,
+// and definite as an item of a scroll container with a definite height
+// (css-flexbox-1 §9.8), so they share it, as in Chrome with `min-height: 0`.
+TEST(YogaTest, flex_one_children_of_a_scroll_content_column) {
+  for (const bool sized : {false, true}) {
+    SCOPED_TRACE(sized ? "root height 300" : "root height auto");
+    YGNodeRef root = YGNodeNew();
+    YGNodeStyleSetWidth(root, 100);
+    if (sized) {
+      YGNodeStyleSetHeight(root, 300);
+    }
+    YGNodeRef scroll = YGNodeNew();
+    YGNodeStyleSetFlex(scroll, 1);
+    YGNodeStyleSetOverflow(scroll, YGOverflowScroll);
+    YGNodeInsertChild(root, scroll, 0);
+    YGNodeRef content = YGNodeNew();
+    YGNodeInsertChild(scroll, content, 0);
+    std::array<YGNodeRef, 2> items{};
+    for (size_t i = 0; i < items.size(); ++i) {
+      items[i] = YGNodeNew();
+      YGNodeStyleSetFlex(items[i], 1);
+      YGNodeRef leaf = YGNodeNew();
+      YGNodeStyleSetHeight(leaf, i == 0 ? 100 : 20);
+      YGNodeInsertChild(items[i], leaf, 0);
+      YGNodeInsertChild(content, items[i], i);
+    }
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(120, YGNodeLayoutGetHeight(content));
+    EXPECT_FLOAT_EQ(sized ? 60 : 100, YGNodeLayoutGetHeight(items[0]));
+    EXPECT_FLOAT_EQ(sized ? 60 : 20, YGNodeLayoutGetHeight(items[1]));
+    YGNodeFreeRecursive(root);
+  }
+}
