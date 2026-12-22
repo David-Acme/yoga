@@ -171,6 +171,25 @@ None of them adds an [erratum](reference/errata.md).
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### Margins, borders and paddings on a cached layout
+
+- **Wrong:** a layout answered from a cache kept the margins, borders and
+  paddings of whatever visit wrote them last, a measurement included. Percent
+  edges depended on the history of the tree. A measure callback of the
+  min-content probe, and a baseline callback after a cached measurement, could
+  read another call's edges.
+- **Changed:** a cache hit rewrites owner-dependent edges, a measurement puts
+  the previous ones back, and every callback reads the edges of its call
+  ([layout edges](reference/layout-edges.md)).
+- **Commits:** `e2574cb9`, `0333ffe0`, `c002fd00`, `6a5b566b`, `45e43297`,
+  `de513419`, `1f723a2d`, `a0c0190e`.
+- **Upstream:** none recorded.
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 14281 / 3513 to
+  12267 / 2952, grid 14887 / 3729 to 12441 / 3053. Positions and sizes of a
+  fresh tree do not change; some of its reported margins and paddings do. Up to
+  3.0% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
+- **Decision:** [0020](decisions/0020-edges-on-cached-layouts.md).
+
 ### An optional depth axis
 
 - **Missing:** layout had two axes, so 3D content took no part in it.
