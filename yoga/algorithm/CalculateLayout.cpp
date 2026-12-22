@@ -985,15 +985,17 @@ static bool aspectRatioTransferOverflows(
   if (!child->hasDefiniteLength(crossDimension, ownerCrossSize)) {
     return false;
   }
-  const float transferred = transferAspectRatio(
-      child,
+  const float crossSize =
       child
           ->getResolvedDimension(
               direction, crossDimension, ownerCrossSize, ownerWidth)
-          .unwrap(),
-      crossDimension,
-      direction,
-      ownerWidth);
+          .unwrap();
+  // A percentage of a huge owner can overflow: that is no size to keep
+  if (yoga::isinf(crossSize)) {
+    return false;
+  }
+  const float transferred = transferAspectRatio(
+      child, crossSize, crossDimension, direction, ownerWidth);
   return yoga::isinf(transferred) &&
       yoga::isUndefined(boundTransferredSize(
           child,
