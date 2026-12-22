@@ -18,7 +18,9 @@ static YGSize measureAndCount(
   return YGSize{.width = 100, .height = 10};
 }
 
-TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
+// The item cannot shrink, so its contribution to the row's width is its flex
+// basis, with and without WebFlexBasis, as in Chrome.
+TEST(YogaTest, flex_basis_in_content_sized_row_counts_for_the_row) {
   YGConfigRef config = YGConfigNew();
 
   YGNodeRef root = YGNodeNewWithConfig(config);
@@ -34,7 +36,7 @@ TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
   YGNodeInsertChild(root_child0, root_child0_child0, 0);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root_child0));
+  ASSERT_FLOAT_EQ(300, YGNodeLayoutGetWidth(root_child0));
 
   YGConfigSetExperimentalFeatureEnabled(
       config, YGExperimentalFeatureWebFlexBasis, true);
@@ -600,7 +602,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(item));
   ASSERT_NE(nullptr, context.clone);
 
-  // Two flexible children keep the clone's cached basis in use
+  // With two flexible children, the clone takes its basis from this request and
+  // not the one stored for a sole item. Chrome gives 50 to each.
   const auto cloneOwner = YGNodeNew();
   YGNodeStyleSetFlexDirection(cloneOwner, YGFlexDirectionRow);
   const auto peer = YGNodeNew();
@@ -609,7 +612,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   YGNodeInsertChild(cloneOwner, context.clone, 0);
   YGNodeInsertChild(cloneOwner, peer, 1);
   YGNodeCalculateLayout(cloneOwner, 100, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(peer));
 
   YGNodeFreeRecursive(cloneOwner);
   YGNodeFreeRecursive(root);

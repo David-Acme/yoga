@@ -52,6 +52,7 @@ struct Totals {
   std::uint64_t nonFiniteSteps = 0;
   std::uint64_t nonFiniteSeeds = 0;
   std::uint64_t dirtySteps = 0;
+  std::uint64_t roundingSteps = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t firstMismatchSeed = 0;
   std::uint64_t firstNonFiniteSeed = 0;
@@ -70,6 +71,7 @@ Totals sweep(bool grid, std::uint64_t seeds, std::uint64_t steps) {
     totals.mismatchSteps += report.mismatchSteps();
     totals.nonFiniteSteps += report.nonFiniteSteps();
     totals.dirtySteps += report.dirtySteps;
+    totals.roundingSteps += report.roundingSteps;
     if (report.mismatchSteps() != 0) {
       if (totals.mismatchSeeds == 0) {
         totals.firstMismatchSeed = seed;
@@ -193,6 +195,9 @@ void expectBaselinePass(bool grid, const char* path) {
       baselineText(baseline, "fingerprint"));
   EXPECT_EQ(totals.assertSeeds, 0U) << "seeds that threw";
   EXPECT_EQ(totals.dirtySteps, 0U) << "layout steps left a dirty node";
+  EXPECT_EQ(totals.roundingSteps, 0U)
+      << "layouts with a value a full rounding pass changes, or with a changed "
+         "box that hasNewLayout does not lead to";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
         grid,
@@ -219,6 +224,7 @@ struct ExtendedTotals {
   std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> seeds{};
   std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> firstSeed{};
   std::uint64_t assertSeeds = 0;
+  std::uint64_t roundingSteps = 0;
 };
 
 ExtendedTotals sweepExtended(std::uint64_t seeds, std::uint64_t steps) {
@@ -229,6 +235,7 @@ ExtendedTotals sweepExtended(std::uint64_t seeds, std::uint64_t steps) {
     if (report.asserted) {
       totals.assertSeeds += 1;
     }
+    totals.roundingSteps += report.roundingSteps;
     for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
          ++index) {
       const auto count = report.findingSteps(static_cast<FailureKind>(index));
@@ -281,6 +288,9 @@ void expectExtendedBaselinePass(const char* path) {
   const auto steps = baselineNumber(baseline, "steps");
   const auto totals = sweepExtended(baselineNumber(baseline, "seeds"), steps);
   EXPECT_EQ(totals.assertSeeds, 0U) << "extended seeds that threw";
+  EXPECT_EQ(totals.roundingSteps, 0U)
+      << "layouts with a value a full rounding pass changes, or with a changed "
+         "box that hasNewLayout does not lead to";
   for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
        ++index) {
     const auto kind = static_cast<FailureKind>(index);
@@ -391,6 +401,36 @@ void buildRetainedBasisShape(YGNodeRef root, YGNodeRef child) {
   YGNodeInsertChild(root, child, 0);
 }
 
+// Rounding skips what it says cannot have changed: after every layout each
+// public value must be the one a pass over the whole tree writes, and following
+// hasNewLayout from the root must reach every box that changed. The passes
+// above check it at the seeds' own scales, this one at each scale of the list,
+// flex and grid trees and clones alike.
+TEST(HistoryOracle, SkippedRoundingMatchesFullPass) {
+  constexpr std::size_t steps = nacar::oracle::DEFAULT_STEPS;
+  const auto seeds = envNumber("NACAR_ORACLE_ROUNDING_SEEDS", 300);
+  for (const float scale : {1.0F, 1.5F, 2.0F, 3.0F, 100.0F}) {
+    for (std::uint64_t seed = 1; seed <= seeds; ++seed) {
+      std::vector<Scenario> scenarios{
+          nacar::oracle::generate(seed, false, steps)};
+      if (nacar::oracle::HAS_GRID) {
+        scenarios.push_back(nacar::oracle::generate(seed, true, steps));
+      }
+      if (nacar::oracle::HAS_EXTENDED) {
+        scenarios.push_back(nacar::oracle::generateExtended(seed, steps));
+      }
+      for (const auto& scenario : scenarios) {
+        const auto report =
+            nacar::oracle::runScenario(scenario, {.scale = scale});
+        ASSERT_EQ(report.roundingSteps, 0U)
+            << "scale " << scale << " seed " << seed << " grid "
+            << scenario.grid << " extended " << scenario.extended << " "
+            << report.roundingDetail;
+      }
+    }
+  }
+}
+
 // Depth and z come from the styles and the inputs alone, so unlike the 2D
 // passes this one has no history-dependent mismatch to ratchet
 TEST(HistoryOracle, DepthPass) {
@@ -417,7 +457,7 @@ TEST(HistoryOracle, DepthPass) {
 #endif
 }
 
-TEST(HistoryOracle, DISABLED_RetainedPercentFlexBasisAfterRelayout) {
+TEST(HistoryOracle, RetainedPercentFlexBasisAfterRelayout) {
   YGConfigRef config = YGConfigNew();
   YGConfigSetPointScaleFactor(config, 1.0F);
 
@@ -479,16 +519,25 @@ TEST(HistoryOracle, ExtendedScenarioRoundTripsThroughText) {
 }
 
 TEST(HistoryOracle, ShrinkNeverAcceptsWhatTheBaselineRejects) {
-  const auto scenario =
-      nacar::oracle::generate(1, false, nacar::oracle::DEFAULT_STEPS);
-  const auto report = nacar::oracle::runScenario(scenario);
-  const auto* failure = report.firstMismatch();
+  // Which seeds fail changes with the engine. The extended pass always has
+  // some, because its configs draw errata that keep results that depend on the
+  // history
+  Scenario scenario;
+  nacar::oracle::Report report;
+  for (std::uint64_t seed = 1; seed <= 1000; ++seed) {
+    scenario =
+        nacar::oracle::generateExtended(seed, nacar::oracle::DEFAULT_STEPS);
+    report = nacar::oracle::runScenario(scenario);
+    if (report.firstFinding(FailureKind::Mismatch) != nullptr) {
+      break;
+    }
+  }
+  const auto* failure = report.firstFinding(FailureKind::Mismatch);
   ASSERT_NE(nullptr, failure);
   const auto minimal = nacar::oracle::shrink(
-      scenario,
-      FailureKind::Mismatch,
-      failure->mismatchKey,
-      [](const Scenario&) { return false; });
+      scenario, FailureKind::Mismatch, failure->key, [](const Scenario&) {
+        return false;
+      });
   EXPECT_EQ(failure->step + 1, minimal.steps.size());
   EXPECT_TRUE(minimal.dropped.empty());
 }

@@ -83,7 +83,10 @@ when all of this holds:
 - both carry the same number, and it is not 0. `YGNodeClone` numbers a clean
   node and its copy, and dirtying a node takes its number away, so a new node, a
   changed one and the copy of a dirty one have none. The number has 32 bits:
-  after 4,294,967,295 numbered nodes it repeats;
+  after 4,294,967,295 numbered nodes it repeats. Two threads may clone one node
+  at once: the number is stored with release order and read with acquire order,
+  so a thread that sees the other's number also sees the count behind it, and
+  both copies get the same one;
 - no layout of any tree has ended since the number was given. A layout can leave
   other results in a clean node: other constraints, or the pixel rounding of a
   subtree that only moved;
@@ -102,8 +105,8 @@ condition: [decision record](../decisions/0018-swap-child-and-the-cache.md).
   keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
 - The min-content sizes, tagged with the generation that computed them. The
   owner width they were computed against is compared within 0.0001.
-- The rounded layout of a subtree that was not laid out again, see
-  [rounding](rounding.md).
+- The public layout of a subtree that rounding skips. It is what a new pass
+  would write, see [rounding](rounding.md).
 
 ## Known limit
 

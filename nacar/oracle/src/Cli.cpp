@@ -51,6 +51,7 @@ struct Options {
   bool perSeed = false;
   bool extended = false;
   bool depth = false;
+  float scale = 0.0F;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
   bool hasReproSeed = false;
@@ -81,6 +82,8 @@ struct SeedSummary {
   std::uint32_t dirtySteps = 0;
   std::uint32_t depthSteps = 0;
   std::array<char, KEY_SIZE> depthMessage{};
+  std::uint32_t roundingSteps = 0;
+  std::array<char, KEY_SIZE> roundingMessage{};
   std::array<char, KEY_SIZE> mismatchKey{};
   std::array<char, KEY_SIZE> nonFiniteKey{};
   std::array<char, KEY_SIZE> assertMessage{};
@@ -105,7 +108,8 @@ nacar::oracle::RunOptions runOptions(const Options& options) {
       .checkModel = options.checkModel,
       .layoutEveryStep = !options.finalLayoutOnly,
       .magnitudes = options.magnitudes,
-      .depth = options.depth};
+      .depth = options.depth,
+      .scale = options.scale};
 }
 
 nacar::oracle::Scenario scenarioOf(std::uint64_t seed, const Options& options) {
@@ -129,6 +133,8 @@ SeedSummary summarize(
   summary.dirtySteps = static_cast<std::uint32_t>(report.dirtySteps);
   summary.depthSteps = static_cast<std::uint32_t>(report.depthSteps);
   copyText(summary.depthMessage, report.depthDetail);
+  summary.roundingSteps = static_cast<std::uint32_t>(report.roundingSteps);
+  copyText(summary.roundingMessage, report.roundingDetail);
   for (const auto& failure : report.failures) {
     summary.maxDelta = std::max(summary.maxDelta, failure.maxDelta);
     if (failure.mismatch && failure.visible) {
@@ -254,6 +260,8 @@ Options parse(int argc, char** argv) {
       options.first = std::stoull(value());
     } else if (arg == "--steps") {
       options.steps = std::stoull(value());
+    } else if (arg == "--scale") {
+      options.scale = std::stof(value());
     } else if (arg == "--grid") {
       options.grid = true;
     } else if (arg == "--depth") {
@@ -308,6 +316,10 @@ int printDetail(const Options& options, std::uint64_t seed) {
   if (report.depthSteps != 0) {
     std::cout << "depth_steps " << report.depthSteps << " first "
               << report.depthDetail << "\n";
+  }
+  if (report.roundingSteps != 0) {
+    std::cout << "rounding_steps " << report.roundingSteps << " first "
+              << report.roundingDetail << "\n";
   }
   for (const auto& failure : report.failures) {
     std::cout << "step " << failure.step << " " << failure.label;
@@ -473,6 +485,8 @@ int runExtendedPass(const Options& options) {
   std::uint64_t stepsRun = 0;
   std::uint64_t depthSteps = 0;
   std::uint64_t depthSeeds = 0;
+  std::uint64_t roundingSteps = 0;
+  std::uint64_t roundingSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -518,6 +532,13 @@ int runExtendedPass(const Options& options) {
           "seed " + std::to_string(seed) + " depth " +
           summary.depthMessage.data());
     }
+    if (summary.roundingSteps != 0) {
+      roundingSteps += summary.roundingSteps;
+      roundingSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " rounding " +
+          summary.roundingMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -553,6 +574,8 @@ int runExtendedPass(const Options& options) {
     std::cout << "depth_steps " << depthSteps << " seeds " << depthSeeds
               << "\n";
   }
+  std::cout << "rounding_steps " << roundingSteps << " seeds " << roundingSeeds
+            << "\n";
   std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"
@@ -654,6 +677,8 @@ int main(int argc, char** argv) {
   std::uint64_t nonFiniteSeeds = 0;
   std::uint64_t depthSteps = 0;
   std::uint64_t depthSeeds = 0;
+  std::uint64_t roundingSteps = 0;
+  std::uint64_t roundingSeeds = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t crashSeeds = 0;
   std::uint64_t modelSeeds = 0;
@@ -729,6 +754,13 @@ int main(int argc, char** argv) {
           "seed " + std::to_string(seed) + " depth " +
           summary.depthMessage.data());
     }
+    if (summary.roundingSteps != 0) {
+      roundingSteps += summary.roundingSteps;
+      roundingSeeds += 1;
+      notes.push_back(
+          "seed " + std::to_string(seed) + " rounding " +
+          summary.roundingMessage.data());
+    }
     if (summary.asserted != 0) {
       assertSeeds += 1;
       notes.push_back(
@@ -765,6 +797,8 @@ int main(int argc, char** argv) {
     std::cout << "depth_steps " << depthSteps << " seeds " << depthSeeds
               << "\n";
   }
+  std::cout << "rounding_steps " << roundingSteps << " seeds " << roundingSeeds
+            << "\n";
   std::cout << "assert_seeds " << assertSeeds << "\n"
             << "crash_seeds " << crashSeeds << "\n"
             << "model_mismatch_seeds " << modelSeeds << "\n"

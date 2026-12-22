@@ -8,6 +8,7 @@
 #include "nacar/oracle/src/Extended.h"
 
 #include "nacar/oracle/src/Depth.h"
+#include "nacar/oracle/src/EmbedderCopy.h"
 
 #include <yoga/Yoga.h>
 
@@ -66,11 +67,13 @@ struct TreeState {
  * reference of the grid rule. */
 class FreshTree {
  public:
-  explicit FreshTree(const Model& model, bool unrounded = false) {
+  /** `scale` above 0 replaces the scale of every config. */
+  FreshTree(const Model& model, float scale, bool unrounded = false) {
     leaves_.resize(MAX_NODES);
     for (const auto& config : model.configs()) {
       auto* ref = YGConfigNew();
-      YGConfigSetPointScaleFactor(ref, unrounded ? 0.0F : config.scale);
+      YGConfigSetPointScaleFactor(
+          ref, unrounded ? 0.0F : (scale > 0 ? scale : config.scale));
       YGConfigSetErrata(ref, static_cast<YGErrata>(config.errata));
       configs_.push_back(ref);
     }
@@ -153,8 +156,8 @@ std::vector<YGNodeConstRef> chainOf(
 
 class Run {
  public:
-  Run(const Scenario& scenario, bool depth)
-      : planner_{scenario}, depth_{depth} {}
+  Run(const Scenario& scenario, const RunOptions& options)
+      : planner_{scenario}, depth_{options.depth}, scale_{options.scale} {}
 
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
@@ -223,6 +226,35 @@ class Run {
     return nodes;
   }
 
+  float scaleOf(const Edit& edit) const {
+    return scale_ > 0 ? scale_ : edit.scale;
+  }
+
+  void checkRounding(YGNodeRef root, const char* which) {
+    if (!roundedAsByFullPass(root)) {
+      roundingFailure(which);
+    }
+  }
+
+  void roundingFailure(const std::string& which) {
+    report_.roundingSteps += 1;
+    if (report_.roundingDetail.empty()) {
+      report_.roundingDetail =
+          "step " + std::to_string(step_) + " " + label_ + " " + which;
+    }
+  }
+
+  /** The legacy pass leaves cached subtrees it moved without the flag, so the
+   * flags are read but not judged there. */
+  void checkFlags(const Model& model, const TreeState& tree) {
+    EmbedderCopy& embedder = inSession_ ? cloneCopy_ : originalCopy_;
+    const bool followed = embedder.follows(
+        model, [&](std::size_t index) { return tree.refs[index]; });
+    if (!followed && !legacyRounding(tree.refs[0])) {
+      roundingFailure(inSession_ ? "clone flags" : "tree flags");
+    }
+  }
+
   void depthFailure(const std::string& detail) {
     if (depthSeen_) {
       return;
@@ -240,12 +272,12 @@ class Run {
     switch (edit.kind) {
       case EditKind::ConfigNew:
         configs_[edit.config] = YGConfigNew();
-        YGConfigSetPointScaleFactor(configs_[edit.config], edit.scale);
+        YGConfigSetPointScaleFactor(configs_[edit.config], scaleOf(edit));
         YGConfigSetErrata(
             configs_[edit.config], static_cast<YGErrata>(edit.errata));
         return;
       case EditKind::ConfigScale:
-        YGConfigSetPointScaleFactor(configs_[edit.config], edit.scale);
+        YGConfigSetPointScaleFactor(configs_[edit.config], scaleOf(edit));
         return;
       case EditKind::ConfigErrata:
         YGConfigSetErrata(
@@ -351,6 +383,7 @@ class Run {
       }
     }
     clone_.leaves = original_.leaves;
+    cloneCopy_ = originalCopy_;
     inSession_ = true;
   }
 
@@ -381,7 +414,13 @@ class Run {
     }
     if (inSession_) {
       refresh(*model, tree);
+      checkRounding(tree.refs[0], "clone");
+      // Rounding the clone must not have written a node it shares
+      checkRounding(original_.refs[0], "original");
+    } else {
+      checkRounding(tree.refs[0], "tree");
     }
+    checkFlags(*model, tree);
     checkTree(*model, tree, edit, inSession_);
     if (inSession_) {
       checkOriginal();
@@ -411,14 +450,14 @@ class Run {
       const TreeState& tree,
       const Edit& layout,
       bool clone) {
-    FreshTree fresh{model};
+    FreshTree fresh{model, scale_};
     if (depth_) {
       for (const auto node : model.alive()) {
         copyDepthStyle(tree.refs[node], fresh.ref(node));
       }
     }
     fresh.layout(layout, depth_, entropy_);
-    FreshTree reference{model, true};
+    FreshTree reference{model, scale_, true};
     reference.layout(layout, false, 0);
     const auto nodes = model.subtree(0);
     for (const auto node : nodes) {
@@ -539,6 +578,7 @@ class Run {
 
   ExtPlanner planner_;
   bool depth_;
+  float scale_;
   bool depthSeen_ = false;
   std::uint64_t entropy_ = 0;
   std::vector<DepthValues> depthSnapshot_;
@@ -546,6 +586,8 @@ class Run {
   std::array<YGConfigRef, CONFIG_POOL> configs_{};
   TreeState original_;
   TreeState clone_;
+  EmbedderCopy originalCopy_;
+  EmbedderCopy cloneCopy_;
   bool inSession_ = false;
   std::vector<std::size_t> sessionNodes_;
   NodeSnapshot snapshot_;
@@ -927,7 +969,7 @@ class Printer {
 Report runExtendedScenario(
     const Scenario& scenario,
     const RunOptions& options) {
-  Run run{scenario, options.depth};
+  Run run{scenario, options};
   return run.execute(scenario);
 }
 

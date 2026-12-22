@@ -14,7 +14,17 @@ package files or `website/`.
 | `core`        | The upstream suite on 17 builds: Linux x64 and arm64 (GCC and Clang), macOS arm64 and x64, Windows x64 and arm64, Debug and Release, and one ASan and UBSan build. Each also runs `ctest -L determinism` |
 | `determinism` | All 17 builds printed the [recorded hashes](../../determinism/README.md#recorded-hashes)                                                                                                                 |
 | `oracle`      | `ctest -L oracle` in GCC and Clang Debug builds                                                                                                                                                          |
-| `bench`       | The 45 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                          |
+| `bench`       | The 67 scenarios give identical counts twice. On a pull request, they are also [compared with the base](benchmark.md#scenarios)                                                                          |
+
+The Windows builds use the Visual Studio generator, which compiles the files of a
+target one at a time unless MSBuild's Multi-ToolTask is on. The workflow turns it
+on with `CMAKE_VS_GLOBALS`. The generated tests are compiled
+[in groups](build.md#the-generated-tests) in every job.
+
+The macOS arm64 builds run on `macos-26`. On 2026-12-22 GitHub gave no machine to
+most arm64 jobs, on `macos-15` or `macos-26`, and ended them after 15 minutes in
+the queue. The run then counts as failed, and `determinism` compares the hashes
+of the builds that did run.
 
 No job passes a floating-point flag, so the builds test the library's
 [own](build.md#floating-point-contraction).

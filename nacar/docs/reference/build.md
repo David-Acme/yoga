@@ -49,6 +49,15 @@ compiles its own copy of them, and must pass the flag itself.
 
 `ctest -L determinism` fails if a library source loses either option.
 
+## The generated tests
+
+`tests/generated/` holds more than 200 small files, and almost all of the compile
+time of each one is `gtest.h`. `tests/CMakeLists.txt` compiles them in 24 groups
+with CMake's `UNITY_BUILD` in `GROUP` mode, which needs CMake 3.18. With an older
+version they are compiled one by one, as upstream does. A file's name decides its
+group, so a new test changes one group only. The tests written by hand stay
+separate, because their local helpers may share names.
+
 ## A build for the fork's checks
 
 ```sh

@@ -6,6 +6,7 @@
  */
 
 #include "nacar/oracle/src/Engine.h"
+#include "nacar/oracle/src/EmbedderCopy.h"
 
 #include <yoga/Yoga.h>
 
@@ -101,8 +102,8 @@ bool boxesDiffer(const Box& live, const Box& fresh) {
 
 class LiveTree {
  public:
-  explicit LiveTree(Model& model) : model_{model}, config_{YGConfigNew()} {
-    YGConfigSetPointScaleFactor(config_, model.scale());
+  LiveTree(Model& model, float scale) : model_{model}, config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, scale);
   }
 
   LiveTree(const LiveTree&) = delete;
@@ -166,8 +167,8 @@ class LiveTree {
 /** The same final state built from scratch, with no edit history. */
 class FreshTree {
  public:
-  explicit FreshTree(Model& model) : config_{YGConfigNew()} {
-    YGConfigSetPointScaleFactor(config_, model.scale());
+  FreshTree(Model& model, float scale) : config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, scale);
     for (const auto index : model.alive()) {
       auto& state = model.node(index);
       refs_[index] = YGNodeNewWithConfig(config_);
@@ -246,6 +247,10 @@ void checkModel(
   }
 }
 
+float scaleOf(const Model& model, const RunOptions& options) {
+  return options.scale > 0 ? options.scale : model.scale();
+}
+
 bool hasDirtyNode(YGNodeRef node) {
   if (YGNodeIsDirty(node)) {
     return true;
@@ -261,6 +266,7 @@ bool hasDirtyNode(YGNodeRef node) {
 void verify(
     Model& model,
     const LiveTree& live,
+    EmbedderCopy& embedder,
     const Edit& layout,
     std::size_t step,
     const std::string& label,
@@ -279,7 +285,16 @@ void verify(
   if (hasDirtyNode(live.ref(0))) {
     report.dirtySteps += 1;
   }
-  FreshTree fresh{model};
+  const bool flagged = embedder.follows(
+      model, [&](std::size_t index) { return live.ref(index); });
+  if (!flagged || !roundedAsByFullPass(live.ref(0))) {
+    report.roundingSteps += 1;
+    if (report.roundingDetail.empty()) {
+      report.roundingDetail = "step " + std::to_string(step) + " " + label +
+          (flagged ? "" : " flags");
+    }
+  }
+  FreshTree fresh{model, scaleOf(model, options)};
   if (options.depth) {
     for (const auto node : model.alive()) {
       copyDepthStyle(live.ref(node), fresh.ref(node));
@@ -452,7 +467,8 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
   Report report;
   report.fingerprint = FNV_OFFSET;
   Model model{scenario.scale, scenario.grid, scenario.dropped};
-  LiveTree live{model};
+  LiveTree live{model, scaleOf(model, options)};
+  EmbedderCopy embedder;
   std::vector<Edit> edits;
   std::size_t step = 0;
   try {
@@ -476,7 +492,16 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
       for (const auto& edit : edits) {
         if (edit.kind == EditKind::Layout) {
           if (laidOut) {
-            verify(model, live, edit, step, label, report, options, entropy);
+            verify(
+                model,
+                live,
+                embedder,
+                edit,
+                step,
+                label,
+                report,
+                options,
+                entropy);
           }
         } else {
           live.apply(edit);

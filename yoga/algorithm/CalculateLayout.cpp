@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cassert>
 #include <cfloat>
 #include <cmath>
@@ -52,8 +53,9 @@ constinit std::atomic<uint32_t> gCurrentGenerationCount(0);
 // that is not definite: the container is a column whose own height is
 // indefinite, and the item has no definite height, no definite flex basis
 // (css-flexbox-1 §9.8) and no aspect ratio to take a height from its width.
-// Yoga's `flex: <number>` is not a definite flex basis here: it stands for the
-// web's, whose basis is `0%`, which an indefinite container cannot resolve.
+// A percentage basis cannot resolve there and stands for the content, so the
+// `height` beside it sets no main size. `flex: <number>` is the web's `0%`.
+// The errata that keep a stored flex basis take the height in both cases.
 static bool isIndefiniteMainSizeOfColumnItem(
     const yoga::Node* const node,
     const float ownerHeight) {
@@ -65,11 +67,42 @@ static bool isIndefiniteMainSizeOfColumnItem(
     owner = owner->getOwner();
   }
   return owner != nullptr && isColumn(owner->style().flexDirection()) &&
-      node->getProcessedDimension(Dimension::Height)
-          .resolve(ownerHeight)
-          .isUndefined() &&
+      (node->getProcessedDimension(Dimension::Height)
+           .resolve(ownerHeight)
+           .isUndefined() ||
+       (!node->hasErrata(Errata::FlexBasisKeptBetweenPasses) &&
+        node->processFlexBasis().isPercent())) &&
       node->style().flexBasis().resolve(ownerHeight).isUndefined() &&
       node->style().aspectRatio().isUndefined();
+}
+
+// Whether percentages of the node's height are definite to its items' flex
+// bases: css-flexbox-1 §9.8 whatever the errata, so that a column item's height
+// is definite only where its owner's is. The owner's pass that runs this one
+// has recorded its own.
+static bool isHeightDefiniteForFlexBases(
+    const yoga::Node* const node,
+    const SizingMode heightSizingMode,
+    const float ownerHeight,
+    const uint32_t depth) {
+  if (node->hasErrata(Errata::FlexBasisKeptBetweenPasses)) {
+    return true;
+  }
+  if (heightSizingMode != SizingMode::StretchFit) {
+    return false;
+  }
+  const yoga::Node* owner = node->getOwner();
+  while (owner != nullptr && owner->style().display() == Display::Contents) {
+    owner = owner->getOwner();
+  }
+  // The root of a calculation has no pass of its owner, and an absolute box
+  // resolves against a containing block that is laid out
+  const bool isOwnerIndefinite = depth > 1 && owner != nullptr &&
+      owner->style().display() == Display::Flex &&
+      node->style().positionType() != PositionType::Absolute &&
+      !owner->getLayout().isHeightDefinite();
+  return !isIndefiniteMainSizeOfColumnItem(
+      node, isOwnerIndefinite ? YGUndefined : ownerHeight);
 }
 
 // constrainMaxSizeForMode where there is a maximum. Its own function, so that
@@ -893,13 +926,11 @@ static bool resolveCrossSizeBeforeAspectRatio(
     const SizingMode sizingModeCrossDim,
     float& childCrossSize,
     SizingMode& childCrossSizingMode) {
-  const auto& style = child->style();
   if (!isNodeFlexWrap && yoga::isDefined(availableInnerCrossDim) &&
       sizingModeCrossDim == SizingMode::StretchFit &&
       hasStretchableAspectRatioCrossSize(child, crossAxis, ownerCrossSize) &&
       resolveChildAlignment(node, child) == Align::Stretch &&
-      !style.flexStartMarginIsAuto(crossAxis, direction) &&
-      !style.flexEndMarginIsAuto(crossAxis, direction)) {
+      !hasAutoMarginOnAxis(node, child, crossAxis, direction)) {
     childCrossSize = availableInnerCrossDim;
     childCrossSizingMode = SizingMode::StretchFit;
     return true;
@@ -1178,9 +1209,7 @@ static float distributeFreeSpaceSecondPass(
         !std::isnan(availableInnerCrossDim) && !hasDefiniteCrossSize &&
         sizingModeCrossDim == SizingMode::StretchFit &&
         !(isNodeFlexWrap && mainAxisOverflows) && alignItem == Align::Stretch &&
-        !currentLineChild->style().flexStartMarginIsAuto(
-            crossAxis, direction) &&
-        !currentLineChild->style().flexEndMarginIsAuto(crossAxis, direction)) {
+        !hasAutoMarginOnAxis(node, currentLineChild, crossAxis, direction)) {
       childCrossSize = availableInnerCrossDim;
       childCrossSizingMode = SizingMode::StretchFit;
     } else if (!hasDefiniteCrossSize) {
@@ -1229,9 +1258,7 @@ static float distributeFreeSpaceSecondPass(
                           : canStretchIndefiniteCrossSize(
                                 node, currentLineChild, crossAxis)) &&
         alignItem == Align::Stretch &&
-        !currentLineChild->style().flexStartMarginIsAuto(
-            crossAxis, direction) &&
-        !currentLineChild->style().flexEndMarginIsAuto(crossAxis, direction);
+        !hasAutoMarginOnAxis(node, currentLineChild, crossAxis, direction);
 
     const float childWidth = isMainAxisRow ? childMainSize : childCrossSize;
     const float childHeight = !isMainAxisRow ? childMainSize : childCrossSize;
@@ -1766,10 +1793,15 @@ static void justifyMainAxis(
 
   float maxAscentForCurrentLine = 0;
   float maxDescentForCurrentLine = 0;
+  // Classic's legacy count can miss a margin that this loop sees, so a positive
+  // count also guards the division
+  const bool fillsAutoMargins = flexLine.numberOfAutoMargins > 0 &&
+      flexLine.layout.remainingFreeSpace > 0.0f;
   for (auto child : flexLine.itemsInFlow) {
     const LayoutResults& childLayout = child->getLayout();
-    if (child->style().flexStartMarginIsAuto(mainAxis, direction) &&
-        flexLine.layout.remainingFreeSpace > 0.0f) {
+    if (fillsAutoMargins &&
+        child->style().flexStartMarginIsAuto(
+            mainAxis, resolveAutoMarginDirection(node, child, direction))) {
       flexLine.layout.mainDim += flexLine.layout.remainingFreeSpace /
           static_cast<float>(flexLine.numberOfAutoMargins);
     }
@@ -1785,8 +1817,9 @@ static void justifyMainAxis(
       flexLine.layout.mainDim += betweenMainDim;
     }
 
-    if (child->style().flexEndMarginIsAuto(mainAxis, direction) &&
-        flexLine.layout.remainingFreeSpace > 0.0f) {
+    if (fillsAutoMargins &&
+        child->style().flexEndMarginIsAuto(
+            mainAxis, resolveAutoMarginDirection(node, child, direction))) {
       flexLine.layout.mainDim += flexLine.layout.remainingFreeSpace /
           static_cast<float>(flexLine.numberOfAutoMargins);
     }
@@ -2616,8 +2649,7 @@ std::optional<float> calculateLayoutImpl(
         // time, this time forcing the cross-axis size to be the computed
         // cross size for the current line.
         if (alignItem == Align::Stretch &&
-            !child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-            !child->style().flexEndMarginIsAuto(crossAxis, direction)) {
+            !hasAutoMarginOnAxis(node, child, crossAxis, direction)) {
           // If the child defines a definite size for its cross axis, there's
           // no need to stretch.
           const bool canStretch = hasStretchableCrossSize(
@@ -2717,14 +2749,12 @@ std::optional<float> calculateLayoutImpl(
           const float remainingCrossDim = containerCrossAxis -
               child->dimensionWithMargin(crossAxis, availableInnerWidth);
 
-          if (child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-              child->style().flexEndMarginIsAuto(crossAxis, direction)) {
-            leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim / 2);
-          } else if (child->style().flexEndMarginIsAuto(crossAxis, direction)) {
-            // No-Op
-          } else if (child->style().flexStartMarginIsAuto(
-                         crossAxis, direction)) {
-            leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim);
+          const FloatOptional autoMarginOffset = child->style().hasAutoMargin()
+              ? crossAxisAutoMarginOffset(
+                    node, child, crossAxis, direction, remainingCrossDim)
+              : FloatOptional{};
+          if (autoMarginOffset.isDefined()) {
+            leadingCrossDim += autoMarginOffset.unwrap();
           } else if (alignItem == Align::FlexStart) {
             // No-Op
           } else if (alignItem == Align::Center) {
@@ -2954,6 +2984,19 @@ std::optional<float> calculateLayoutImpl(
   return std::nullopt;
 }
 
+// An item changed by the definiteness of its own height is changed by that of
+// its column, which it follows from
+static void markColumnOfReader(const yoga::Node* const node) {
+  auto owner = node->getOwner();
+  while (owner != nullptr && owner->style().display() == Display::Contents) {
+    owner = owner->getOwner();
+  }
+  if (owner != nullptr && isColumn(owner->style().flexDirection()) &&
+      node->style().positionType() != PositionType::Absolute) {
+    owner->getLayout().setReadsHeightDefiniteness(true);
+  }
+}
+
 // Whether a cached result was computed against this owner size.
 // CacheReusesNearbySizes also accepts one less than 0.0001 away.
 static bool isSameOwnerSize(
@@ -2976,7 +3019,8 @@ static bool isSameOwnerSize(
 // A cached result holds only for the owner size it was computed against when
 // the node's style resolves a percentage against that size. If the node has
 // children, it also holds only while the node's height is as definite as it
-// was, which their percentage heights depend on.
+// was for their percentage heights and, where one of them can read it, for
+// their flex bases.
 static bool isCachedForOwnerSize(
     const yoga::Node* const node,
     const CachedMeasurement& cachedMeasurement,
@@ -2988,7 +3032,14 @@ static bool isCachedForOwnerSize(
       (!node->style().resolvesAgainstOwnerHeight() ||
        isSameOwnerSize(node, cachedMeasurement.ownerHeight, ownerHeight)) &&
       (node->getChildCount() == 0 ||
-       cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight);
+       (((cachedMeasurement.reuse &
+          CachedMeasurement::kDefiniteForPercentages) != 0) ==
+            hasDefiniteHeight &&
+        ((cachedMeasurement.reuse &
+          CachedMeasurement::kReadsFlexBasisDefiniteness) == 0 ||
+         ((cachedMeasurement.reuse &
+           CachedMeasurement::kDefiniteForFlexBases) != 0) ==
+             node->getLayout().isHeightDefinite())));
 }
 
 bool calculateLayoutInternal(
@@ -3018,6 +3069,13 @@ bool calculateLayoutInternal(
       (heightSizingMode == SizingMode::StretchFit &&
        !isIndefiniteMainSizeOfColumnItem(node, ownerHeight));
 
+  // Only the items of a node read it. It is recorded for every request, a
+  // cached one too: a min-content pass measures an item without its owner's
+  if (node->getChildCount() != 0) {
+    layout->setIsHeightDefinite(isHeightDefiniteForFlexBases(
+        node, heightSizingMode, ownerHeight, depth));
+  }
+
   CachedMeasurement* cachedResults = nullptr;
 
   // Determine whether the results are already cached. We maintain a separate
@@ -3040,6 +3098,7 @@ bool calculateLayoutInternal(
     layout->cachedLayout.heightSizingMode = SizingMode::MaxContent;
     layout->cachedLayout.computedWidth = -1;
     layout->cachedLayout.computedHeight = -1;
+    layout->setReadsHeightDefiniteness(false);
     layout->cachedLayout.ownerWidth = -1;
     layout->cachedLayout.ownerHeight = -1;
     // A min-content size memoized earlier in this layout already reflects the
@@ -3201,6 +3260,8 @@ bool calculateLayoutInternal(
     if (performLayout) {
       // Use the single layout cache entry.
       newCacheEntry = &layout->cachedLayout;
+      // Laying out a node writes its children, which rounding must see
+      layout->markRoundingStale();
     } else {
       // Allocate a new measurement cache entry.
       newCacheEntry =
@@ -3217,7 +3278,17 @@ bool calculateLayoutInternal(
         layout->measuredDimension(Dimension::Height);
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
-    newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
+    newCacheEntry->reuse = static_cast<uint8_t>(
+        (hasDefiniteHeight ? CachedMeasurement::kDefiniteForPercentages : 0) |
+        (layout->isHeightDefinite() ? CachedMeasurement::kDefiniteForFlexBases
+                                    : 0) |
+        (layout->readsHeightDefiniteness()
+             ? CachedMeasurement::kReadsFlexBasisDefiniteness
+             : 0));
+  }
+
+  if (layout->readsHeightDefiniteness()) {
+    markColumnOfReader(node);
   }
 
   if (performLayout) {
@@ -3433,6 +3504,17 @@ void calculateLayout(
       widthSizingMode = SizingMode::StretchFit;
     }
   }
+  const float publicWidth = node->getLayout().dimension(Dimension::Width);
+  const float publicHeight = node->getLayout().dimension(Dimension::Height);
+  // The unrounded size, as bits
+  const auto size = [node] {
+    return std::array{
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Width)),
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Height))};
+  };
+  const auto previousSize = size();
   const bool didLayout = calculateLayoutInternal(
       node,
       width,
@@ -3448,17 +3530,37 @@ void calculateLayout(
       0, // tree root
       generationCount);
 
-  if (didLayout) {
+  // A cached measurement can answer a leaf with a size other than that of its
+  // last layout. Below an owner, that one is laid out like a new one
+  const bool hasNewSize = node->getOwner() != nullptr && size() != previousSize;
+  if (didLayout || hasNewSize) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundLayoutResultsToPixelGrid(node, 0.0f, 0.0f);
-  } else if (node->getOwner() == nullptr) {
-    // Round only the root when it was answered from its cache: the cache hit
-    // reset its layout size to the measured, unrounded size, and its subtree,
-    // which was not laid out, keeps the rounded layout it has. A node with an
-    // owner that was answered from its cache keeps the position its owner's
-    // layout gave it.
+    roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
+    // A layout started below the root writes nodes that the root's next layout
+    // and rounding must visit
+    if (node->getOwner() != nullptr) {
+      markRoundingStaleUpwards(node->getOwner());
+      invalidateOwnerLayouts(node);
+    }
+  } else if (node->getOwner() != nullptr) {
+    // A node with an owner that was answered from its cache at the size it had
+    // keeps the position its owner's layout gave it, and the public size: the
+    // cache hit wrote the unrounded one, and only a root is rounded again
+    node->getLayout().setRoundedDimension(Dimension::Width, publicWidth);
+    node->getLayout().setRoundedDimension(Dimension::Height, publicHeight);
+  } else {
+    const float previousLeft =
+        node->getLayout().unroundedPosition(PhysicalEdge::Left);
+    const float previousTop =
+        node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    roundNodeToPixelGrid(node);
+    roundCachedRootToPixelGrid(
+        node,
+        previousLeft !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
+            previousTop !=
+                node->getLayout().unroundedPosition(PhysicalEdge::Top),
+        markerData.roundedNodes);
   }
 
   Event::publish<Event::LayoutPassEnd>(node, {&markerData});

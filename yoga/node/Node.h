@@ -25,6 +25,7 @@
 #include <yoga/enums/PhysicalEdge.h>
 #include <yoga/node/LayoutResults.h>
 #include <yoga/node/NodeRareData.h>
+#include <yoga/node/SharedMark.h>
 #include <yoga/style/Style.h>
 
 // Tag struct used to form the opaque YGNodeRef for the public C API
@@ -51,6 +52,15 @@ class YG_EXPORT Node : public ::YGNode {
   // Getters
   void* getContext() const {
     return context_;
+  }
+
+  // Whether another tree may hold this node or one of its children
+  bool isMarkedShared() const {
+    return sharedMark_.isSet();
+  }
+
+  void markShared() const {
+    sharedMark_.set();
   }
 
   bool alwaysFormsContainingBlock() const {
@@ -140,6 +150,16 @@ class YG_EXPORT Node : public ::YGNode {
 
   const LayoutResults& getLayout() const {
     return layout_;
+  }
+
+  // The position a layout pass reads from a node it may not have placed. The
+  // pixel grid pass rounds the public position, so this is the unrounded one,
+  // unless the config keeps the pass that rounded it. A position set earlier in
+  // the same pass is not rounded yet and can be read directly.
+  float layoutPosition(PhysicalEdge physicalEdge) const {
+    return hasErrata(Errata::PixelGridRoundingFeedsLayout)
+        ? layout_.position(physicalEdge)
+        : layout_.unroundedPosition(physicalEdge);
   }
 
   size_t getLineIndex() const {
@@ -261,9 +281,7 @@ class YG_EXPORT Node : public ::YGNode {
     hasNewLayout_ = hasNewLayout;
   }
 
-  void setNodeType(NodeType nodeType) {
-    nodeType_ = nodeType;
-  }
+  void setNodeType(NodeType nodeType);
 
   void setMeasureFunc(YGMeasureFunc measureFunc);
 
@@ -344,7 +362,9 @@ class YG_EXPORT Node : public ::YGNode {
   void setLayoutMargin(float margin, PhysicalEdge edge);
   void setLayoutBorder(float border, PhysicalEdge edge);
   void setLayoutPadding(float padding, PhysicalEdge edge);
-  void setLayoutPosition(float position, PhysicalEdge edge);
+  void setLayoutPosition(float position, PhysicalEdge edge) {
+    layout_.setPosition(edge, position);
+  }
   void setPosition(Direction direction, float ownerWidth, float ownerHeight);
 
   // Other methods
@@ -419,34 +439,37 @@ class YG_EXPORT Node : public ::YGNode {
 
  private:
   /**
-   * A value with relaxed atomic loads and stores. A node shared between trees
-   * can have its owner read by a layout pass on one thread while a clone of its
-   * previous owner, on another thread, writes it, and can be numbered by two
-   * clones at once. Copies read the value once, so Node keeps its defaulted copy
-   * operations.
+   * A value with atomic loads and stores, relaxed unless said otherwise. A node
+   * shared between trees can have its owner read by a layout pass on one thread
+   * while a clone of its previous owner, on another thread, writes it, and can
+   * be numbered by two clones at once. Copies read the value once, so Node keeps
+   * its defaulted copy operations.
    */
-  template <typename T>
-  class RelaxedAtomic {
+  template <
+      typename T,
+      std::memory_order LoadOrder = std::memory_order_relaxed,
+      std::memory_order StoreOrder = std::memory_order_relaxed>
+  class NodeAtomic {
    public:
-    RelaxedAtomic() = default;
-    RelaxedAtomic(const RelaxedAtomic& other) noexcept : value_(other.load()) {}
-    RelaxedAtomic& operator=(const RelaxedAtomic& other) noexcept {
+    NodeAtomic() = default;
+    NodeAtomic(const NodeAtomic& other) noexcept : value_(other.load()) {}
+    NodeAtomic& operator=(const NodeAtomic& other) noexcept {
       store(other.load());
       return *this;
     }
 
     T load() const noexcept {
-      return value_.load(std::memory_order_relaxed);
+      return value_.load(LoadOrder);
     }
 
     void store(T value) noexcept {
-      value_.store(value, std::memory_order_relaxed);
+      value_.store(value, StoreOrder);
     }
 
     // Leaves a value other than `expected` as it is
     void replace(T expected, T value) noexcept {
       value_.compare_exchange_strong(
-          expected, value, std::memory_order_relaxed);
+          expected, value, StoreOrder, std::memory_order_relaxed);
     }
 
    private:
@@ -466,9 +489,16 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  SharedMark sharedMark_;
   // Given by YGNodeClone and taken away by dirtying, so that equal ones other
-  // than 0 mean clean copies
-  mutable RelaxedAtomic<uint32_t> cloneStamp_;
+  // than 0 mean clean copies. A thread that reads a number given on another one
+  // also has to see the count it came from, or it takes the number for an old
+  // one and gives the node a second
+  mutable NodeAtomic<
+      uint32_t,
+      std::memory_order_acquire,
+      std::memory_order_release>
+      cloneStamp_;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;
@@ -476,7 +506,7 @@ class YG_EXPORT Node : public ::YGNode {
   LayoutResults layout_;
   size_t lineIndex_ = 0;
   size_t contentsChildrenCount_ = 0;
-  RelaxedAtomic<Node*> owner_;
+  NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;
 };

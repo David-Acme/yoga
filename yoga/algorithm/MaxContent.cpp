@@ -215,6 +215,10 @@ static void cloneLayoutChildrenIfNeeded(yoga::Node* const node) {
 }
 
 void clearPercentageFlexBases(yoga::Node* const node) {
+  // Only the erratum reuses a stored basis
+  if (!node->hasErrata(Errata::FlexBasisKeptBetweenPasses)) {
+    return;
+  }
   // Clone first so that the clear reaches no child another tree shares
   cloneLayoutChildrenIfNeeded(node);
   for (const auto child : node->getLayoutChildren()) {

@@ -5,7 +5,10 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Four of them add an [erratum](reference/errata.md): the
+Seven of them add an [erratum](reference/errata.md):
+[pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
+[flex basis](#the-flex-basis-comes-from-the-request),
+[auto margins](#auto-margins-in-the-items-direction), the
 [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
 the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 [`order` on grid items](#order-on-grid-items) and
@@ -194,6 +197,81 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   3.0% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
 - **Decision:** [0020](decisions/0020-edges-on-cached-layouts.md).
 
+### Pixel rounding from unrounded absolute edges
+
+- **Wrong:** positions were rounded relative to the parent and sizes from
+  absolute edges, so boxes that touched could separate or overlap. A subtree that
+  was not laid out again was rounded from its own rounded values, so a live tree
+  could differ from a new one. A node type change did not mark the node dirty.
+- **Changed:** one pass writes the public values from the unrounded layout
+  (`yoga/algorithm/PixelGrid.cpp`) and clones a shared node before it changes
+  it. See [rounding](reference/rounding.md). The erratum
+  `PixelGridRoundingFeedsLayout` restores the old results.
+- **Also edits:** `enums.py` and the generated enums,
+  `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`,
+  `website/docs/getting-started/configuring-yoga.mdx`,
+  `yoga/numeric/Comparison.h` (names the tolerance), and the generated rounding and static-position tests
+  in C++, Java and JavaScript.
+- **Flags:** rounding sets `hasNewLayout` on each node whose public values it
+  changes and on the way to it
+  ([reference](reference/layout-algorithm.md#the-new-layout-flag)). A cached
+  subtree that a move rounds differently changes without being laid out.
+- **Commits:** from `e1e4332c` on `rounding-final`.
+- **Upstream:** react/yoga#2067, react/yoga#2215, and the open
+  react/yoga#2068.
+- **Effect:** default output changes. History oracle, 10000 seeds, mismatch
+  steps and seeds against `a40d0dbd`, with the two entries below: flex 12180 /
+  2929 to 10910 / 2449, grid 12022 / 2984 to 10561 / 2391, non-finite unchanged.
+  Extended pass `mismatch` 4159 / 1266 to 3777 / 1094, `grid` 47980 / 5880 to
+  1322 / 387, `clone-mismatch` 538 / 343 to 500 / 313, `clone-grid` 6044 / 2776
+  to 163 / 102. No seed that passed now fails. Flex seed 2893, which fails on
+  both, first fails one step earlier because of a flex basis kept from an earlier
+  layout, which rounding used to hide. 405 of the 480 2D determinism trees
+  change, all through this rounding: with bit 16 forced on, the total is that of
+  `a40d0dbd`. The depth and `Classic` totals do not change. `Node` grows by 16
+  bytes. The instructions are in
+  [Round only the subtrees that changed](#round-only-the-subtrees-that-changed).
+- **Decision:** [0024](decisions/0024-pixel-rounding.md).
+
+### A layout started on a node with a parent
+
+- **Wrong:** `YGNodeCalculateLayout` on a node that has an owner, answered from
+  the cache, wrote the node's unrounded size over its public size, and only a
+  root was rounded again: two equal calls gave 33 and then 33.4. A measured
+  leaf answered from a cached measurement of another size got that size, not
+  rounded. And the root's cached layout kept what an inner layout had written,
+  so the next layout of the root differed from that of a new tree.
+- **Changed:** `calculateLayout` in `CalculateLayout.cpp` keeps the public size
+  where the node's size stays, lays it out and rounds it where the size differs,
+  and drops the owners' cached layouts after any layout that writes
+  ([reference](reference/layout-algorithm.md#a-layout-started-below-the-root)).
+  It has no erratum: the old results depended on what had been laid out before.
+- **Upstream:** `b38f9324` writes the same unrounded size and keeps the owners'
+  cached layouts.
+- **Effect:** an inner layout answered from the cache costs 382 instructions
+  against 364 on `a40d0dbd`, and the owners keep their layouts. After one that
+  writes, the next layout of the root lays out the path to the node again.
+- **Decision:** [0025](decisions/0025-round-only-changed-subtrees.md).
+
+### Round only the subtrees that changed
+
+- **Missing:** rounding visited every node on every layout.
+- **Changed:** each node keeps the part of a pixel it was last rounded at and a
+  stamp, and the pass skips a subtree that would come out the same
+  ([when it runs](reference/rounding.md#when-it-runs)). New files
+  `yoga/node/RoundingEpoch.h` and `SharedMark.h`. Also edited:
+  `AbsoluteLayout.cpp`, `CalculateLayout.cpp`, `grid/TrackSizing.cpp`,
+  `Config.cpp`, `Node.{h,cpp}`, `YGNode.cpp` and `LayoutResults.{h,cpp}`.
+- **Commits:** from `fb730ba2` on `rounding-final`.
+- **Upstream:** none.
+- **Effect:** same results. `LayoutData::roundedNodes` counts the nodes a pass
+  computed. Bench, 67 scenarios against `a40d0dbd`, which has none of the three
+  entries above, GCC: 64 take fewer instructions, down to -78 %
+  (`nested-10000-leaf-style`), and the three full text layouts take 0.05 % to
+  0.07 % more ([study](spikes/2026-12-22-round-only-what-changed.md), measured
+  against `45542072`).
+- **Decision:** [0025](decisions/0025-round-only-changed-subtrees.md).
+
 ### An optional depth axis
 
 - **Missing:** layout had two axes, so 3D content took no part in it.
@@ -242,7 +320,9 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/YGNode.{h,cpp}` and `yoga/node/Node.{h,cpp}`.
 - **Commits:** `f3d89b32`, `b8910907`, `151d42bf`, `4503fc5b`, `9dc626f0` and
   `d06bcc4f`, tests `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29` and
-  `0f66d64a`.
+  `0f66d64a`. `19a81c21` orders the clone number between threads: on arm64, copies
+  of one node made by two threads could get different numbers, and a swap then
+  lost the cache.
 - **Upstream:** the code at `b38f9324` does both; no issue or pull request
   recorded.
 - **Effect:** a layout with nothing to do takes 10 instructions more (GCC, 779 to
@@ -256,6 +336,84 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
+
+### The flex basis comes from the request
+
+- **Wrong:** a node stored the flex basis its container computed, and later
+  passes and layouts read it back, so a live tree differed from a fresh one
+  ([react/yoga#2019](https://github.com/react/yoga/issues/2019),
+  [react/yoga#2020](https://github.com/react/yoga/pull/2020)). A column sized to
+  fit its content resolved a percentage basis against an indefinite height, and
+  `flex: <number>` there stood for `0px`. Under `WebFlexBasis`, a basis stored
+  by a pass with no main size became the flex base size of a later pass.
+- **Changed:** the basis comes from the request
+  ([percentage flex bases](reference/percentage-flex-basis.md)). A percentage
+  that a column cannot resolve stands for the item's content, not for its
+  `height`. The old rules are the erratum `FlexBasisKeptBetweenPasses`, bit 24,
+  part of `Classic`.
+- **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
+  `313b2ffe`, `a8908222`, `45eb731d`, `bb111e30` and `5568b516`, tests
+  `51582ccb`, `1c8fe20f`, `31a9e91e` and `ec473636`.
+- **Upstream:** none has a fix for both issues.
+- **Effect:** oracle, 10000 seeds, mismatch steps and seeds. On top of the pixel
+  rounding above, flex goes from 10910 / 2449 to 161 / 105, grid from 10561 /
+  2391 to 189 / 100 and extended from 3777 / 1094 to 334 / 220. No flex or grid
+  seed that passed fails. Alone, on `a40d0dbd`: flex 12180 / 2929 to
+  1606 / 812, grid 12022 / 2984 to 1804 / 930, extended 4159 / 1266 to
+  643 / 407, clones 538 / 343 to 83 / 71, clone grid 6044 / 2776 to
+  5831 / 2663. There a few seeds that were clean fail, or fail earlier, because
+  of the old rounding
+  ([which and why](spikes/2026-12-22-flex-basis-across-layouts.md)). Of 8000
+  random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048
+  with the default errata, from 5627.
+  The determinism hash changes in 114 of the 480 flat trees. With the parts
+  reverted in this order, the content instead of the `height` in a column
+  explains 18, `flex: <number>` as `0%` none, the contribution with no main size
+  26, the definiteness of percentages 12, and no longer reading a stored basis
+  the other 58.
+  Every bench row costs 0.6% to 3.2% more instructions, with the same results,
+  measure calls and allocations: a full layout of nested nodes 2.7%, and
+  `no-change` 26 instructions. In CPU cycles, over 40 orders of the functions in
+  the library, full layouts of nested nodes cost 0.9% to 1.4% more and a root
+  resize 1.5%, with no difference beyond the noise for flat trees. The cost is
+  the definiteness that each request now finds and each result keeps
+  ([decision 0019](decisions/0019-a-fix-may-cost.md)).
+  Together with the pixel rounding and the auto margins below, 60 of the 67 rows
+  take fewer instructions than `ada19dd8` and 7 take more. The most is a list
+  with a cloned path to a changed leaf, 4.1% to 5.6%, because every row answered
+  from its cache is told its definiteness again. In cycles, over 30 orders, that
+  is 3.2% ± 0.8 for 200 nodes and 2.4% ± 0.8 for 2000, and a full layout of 10000
+  nested nodes costs 0.9% ± 0.9 more.
+- **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
+
+### Auto margins in the item's direction
+
+- **Wrong:** `Start` and `End` auto margins of an item were mapped with the
+  container's direction, which browsers do not do. The flex main axis also
+  counted them with the direction of the container's owner and placed them with
+  the container's own. Where the two differ, a line could divide free space by
+  zero: sizes became infinite or NaN, or the layout stopped on the assertion
+  that an indefinite available height goes with `MaxContent` sizing.
+- **Changed:** they follow the item's own direction
+  ([auto margins](reference/auto-margins.md)). Bit 21,
+  `FlexAutoMarginUsesContainerDirection`, keeps the old mapping; the division is
+  guarded with it too.
+- **Commits:** `4fcdaf86`, `5a5def92` and `c57dfe3d`.
+- **Upstream:** none recorded.
+- **Effect:** layout changes only for an item with an auto margin and `Start`
+  or `End`, whose direction differs from the container's or the container's from
+  its owner's. Determinism trees 248 and 330 change, and bit 21 gives the old
+  total back. Oracle, 10000 seeds: on top of the two changes above, no pass has
+  an infinite or NaN size any more, where flex had 21 / 8 steps and seeds, grid
+  14 / 4 and extended 14 / 5, and the mismatch counts stay the same. Alone, on
+  `a40d0dbd`, flex went from 12180 / 2929 to 12165 / 2930 and grid from 12022 /
+  2984 to 12010 / 2982: flex seeds 4597 and 9138 and grid seed 9327 newly failed
+  because of an older fault, and pass on top of the changes above.
+- **Cost:** 46 scenarios against `a40d0dbd`, none with more instructions. Clang:
+  flat trees 8% to 10% fewer, text trees 1% to 5% fewer, nested trees up to 0.4%
+  fewer. GCC: flat trees 9% to 12% fewer, text trees 2% to 6% fewer, nested
+  trees 0.2% to 1.6% fewer ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
+- **Decision:** [auto margin direction](decisions/0027-auto-margin-item-direction.md).
 
 ### Static position of a grid's absolute child
 
@@ -304,7 +462,6 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `Classic` includes it. The ordered view now counts `display: contents`
   children before copying them, so the copy is one allocation, in flex too.
 - **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
-- **Upstream:** none recorded.
 - **Effect:** a tree without `order` on grid items lays out as before, in 60,000
   random grids a new tree equals one whose children are sorted by hand, and with
   the erratum forced the grid output is the same as before. Oracle, 10000 seeds,
@@ -326,15 +483,12 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327`, `0dc24662` and `e0e24e06`,
   determinism `109674ab`, oracle `da71d0f1`.
 - **Upstream:** none recorded.
-- **Effect:** only trees with a minimum above a maximum change. 318 of the 480
-  determinism trees change, and with Classic forced none does. Oracle, 10000
-  seeds, against `a40d0dbd`: flex mismatch steps and seeds 12180 / 2929 to
-  12119 / 2905, grid 12022 / 2984 to 11921 / 2961, grid non-finite 15 / 5 to 10 /
-  4, extended mismatch 4159 / 1266 to 4146 / 1263. Some seeds that passed now
-  fail, on history faults that a definite size reaches: pixel rounding of a
-  cached subtree, and an owner size that the cache entry does not compare. 45 scenarios,
-  GCC, against `27af0062`: none is above the margin, and the deltas run from
-  -0.22% to 0.00% instructions. The library text grows by 1,237 bytes.
+- **Effect:** only trees with a minimum above a maximum change. Against
+  `f1255c32`, 317 of the 480 determinism trees change, and with Classic forced
+  none does. Oracle, 10000 seeds, mismatch steps and seeds: flex 161 / 105 to
+  152 / 98, grid 189 / 100 to 147 / 84, extended 334 / 220 to 329 / 219. Flex
+  seeds 2450, 4480 and 7960 and grid seed 8341 passed before and now fail: a
+  definite size reaches an owner size that the cache entry does not compare.
 - **Decision:** [draft](decisions/draft-minimum-wins-over-maximum.md).
 
 ## Tools
@@ -347,19 +501,20 @@ function orders. It is off by default.
 
 These can conflict on an upstream merge.
 
-| Files                                                               | Change                                                             | Commits                                                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`                                                 |
-| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                    | this change                                                                                    |
-| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                | `504fa966`                                                                                     |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                                                     |
-| Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                                                                     |
-| Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                                                                     |
-| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183`                                     |
-| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                                                     |
-| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                    | `7e4d421d`                                                                                     |
-| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                        | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
-| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)                                                    |
-| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                                                         |
-| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                                                     |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                                                         |
+| Files                                                               | Change                                                                               | Commits                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                                  | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`                                                 |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                                      | this change                                                                                    |
+| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                                  | `504fa966`                                                                                     |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts                   | `7f6534cb`                                                                                     |
+| Several files in `tests/`                                           | Tests free what they allocate                                                        | `a3d817ba`                                                                                     |
+| Several files in `tests/`                                           | Float literals in errata conditions                                                  | `e82b6b6b`                                                                                     |
+| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests                           | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183`                                     |
+| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                                   | `feb7806e`                                                                                     |
+| `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                    |
+| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
+| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
+| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                         |
+| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                     |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                         |

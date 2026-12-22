@@ -23,6 +23,7 @@ nacar_oracle_feature(YGNodeStyle.h YGNodeStyleSetOrder NACAR_ORACLE_HAS_ORDER)
 nacar_oracle_feature(YGNodeStyle.h YGNodeStyleSetGridArea NACAR_ORACLE_HAS_GRID)
 nacar_oracle_feature(YGEnums.h YGJustifyAuto NACAR_ORACLE_HAS_CSS_NORMAL)
 nacar_oracle_feature(YGNodeStyle.h "YGValue +YGNodeStyleGetGap" NACAR_ORACLE_HAS_GAP_VALUE)
+nacar_oracle_feature(algorithm/PixelGrid.h isRoundedAsByFullPass NACAR_ORACLE_HAS_ROUNDING_CHECK)
 if(EXISTS ${NACAR_ORACLE_SOURCE_ROOT}/yoga/YGNodeDepth.h)
   set(NACAR_ORACLE_HAS_DEPTH 1)
 else()
@@ -54,7 +55,8 @@ target_compile_definitions(nacar_oracle PUBLIC
   NACAR_ORACLE_HAS_CSS_NORMAL=${NACAR_ORACLE_HAS_CSS_NORMAL}
   NACAR_ORACLE_HAS_GAP_VALUE=${NACAR_ORACLE_HAS_GAP_VALUE}
   NACAR_ORACLE_HAS_EXTENDED=${NACAR_ORACLE_HAS_EXTENDED}
-  NACAR_ORACLE_HAS_DEPTH=${NACAR_ORACLE_HAS_DEPTH})
+  NACAR_ORACLE_HAS_DEPTH=${NACAR_ORACLE_HAS_DEPTH}
+  NACAR_ORACLE_HAS_ROUNDING_CHECK=${NACAR_ORACLE_HAS_ROUNDING_CHECK})
 
 add_executable(nacar_oracle_run src/Cli.cpp)
 target_link_libraries(nacar_oracle_run PRIVATE nacar_oracle)
@@ -65,7 +67,10 @@ endif()
 include(GoogleTest)
 enable_testing()
 
-add_executable(nacar_oracle_test test/HistoryTest.cpp)
+add_executable(nacar_oracle_test
+  test/FlexBasisHistoryTest.cpp
+  test/GridRuleTest.cpp
+  test/HistoryTest.cpp)
 target_link_libraries(nacar_oracle_test PRIVATE nacar_oracle GTest::gtest_main)
 target_compile_definitions(nacar_oracle_test PRIVATE
   "NACAR_ORACLE_FLEX_BASELINE=\"${CMAKE_CURRENT_SOURCE_DIR}/flex-baseline.txt\""

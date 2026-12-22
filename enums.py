@@ -124,8 +124,8 @@ ENUMS = {
         # shrink its items to fit (CSS Sizing 3 §2.1). A row that is an item of
         # a row then has its max-content width as its flex base size.
         ("FitContentRowKeepsMaxContentWidth", 1 << 5),
-        # Resolve a child's percentage height, min-height, max-height or
-        # column flex basis against the height available to its owner even
+        # Resolve a child's percentage height, min-height or max-height
+        # against the height available to its owner even
         # when the owner's height is indefinite, where CSS has the percentage
         # behave as `auto` (CSS 2.1 §10.5, §10.7). The owner's config decides. Set by
         # default on new configs to preserve the previous geometry. Clear this
@@ -167,16 +167,36 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Keep the pixel grid's history-dependent rounding. A cached subtree
+        # keeps the rounding of its old position, and a cached root that moves
+        # does not round its children again. Clear this bit so layout reads
+        # only unrounded values: a cached subtree is rounded from the unrounded
+        # layout, as a fresh layout is.
+        ("PixelGridRoundingFeedsLayout", 1 << 16),
         # A minimum above the maximum does not always win: a size bounded once
         # gets the maximum, and one bounded again the minimum, so the result
         # depends on the path layout takes. CSS applies the maximum first and
         # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
         ("MaxDimensionOverridesMinDimension", 1 << 17),
+        # Read the auto margins of flex and grid items with the container's
+        # direction, as legacy Yoga did (the flex main axis counts them with
+        # the direction the container inherits). CSS maps Start and End of an
+        # item with the item's own direction. Clear this bit for the CSS
+        # behavior; Classic keeps the legacy one.
+        ("FlexAutoMarginUsesContainerDirection", 1 << 21),
         # Reuse a cached result for a nearby size: compare available sizes after
         # rounding them to the pixel grid, and owner sizes within 0.0001. Clear
         # by default, where both must be the same. Set by Classic and All to
         # keep the legacy reuse.
         ("CacheReusesNearbySizes", 1 << 22),
+        # Keep the flex basis a pass stored for an item and read it in later
+        # passes and layouts, so that a layout depends on the ones before it.
+        # A percentage basis of a column then resolves against an indefinite
+        # height, and `flex: <number>` stands for a basis of 0px, where CSS has
+        # the item's content and 0% (css-flexbox-1 §7.1.1, §9.8). The config of
+        # the container decides. Clear this bit for a basis that comes from the
+        # request its container is laid out for.
+        ("FlexBasisKeptBetweenPasses", 1 << 24),
         # Keep Yoga's legacy position of an absolutely positioned child of a
         # grid container: it follows flex-direction and flex-wrap, which do not
         # apply to a grid (css-flexbox-1 §5.1, §5.2), so a reverse direction

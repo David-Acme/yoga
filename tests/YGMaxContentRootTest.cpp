@@ -490,9 +490,18 @@ static YGNodeRef columnWithStartAlignedChildren() {
   return root;
 }
 
+// Only the errata that keep a stored flex basis clear one
+static YGConfigRef keptBasisConfig() {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataClassic);
+  return config;
+}
+
 TEST(MaxContent, clearing_bases_leaves_a_shared_child_untouched) {
   YGNodeRef root = columnWithStartAlignedChildren();
   YGNodeRef box = YGNodeGetChild(root, 0);
+  YGConfigRef config = keptBasisConfig();
+  YGNodeSetConfig(box, config);
   YGNodeRef shared = percentBasisItem(box, 0);
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
   ASSERT_TRUE(hasFlexBasisResult(shared));
@@ -507,11 +516,14 @@ TEST(MaxContent, clearing_bases_leaves_a_shared_child_untouched) {
 
   YGNodeFreeRecursive(clone);
   YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 TEST(MaxContent, clearing_bases_clones_below_display_contents) {
   YGNodeRef root = columnWithStartAlignedChildren();
   YGNodeRef box = YGNodeGetChild(root, 0);
+  YGConfigRef config = keptBasisConfig();
+  YGNodeSetConfig(box, config);
   YGNodeRef contents = YGNodeNew();
   YGNodeStyleSetDisplay(contents, YGDisplayContents);
   YGNodeInsertChild(box, contents, 0);
@@ -533,6 +545,7 @@ TEST(MaxContent, clearing_bases_clones_below_display_contents) {
   // so it may outlive the tree
   YGNodeFreeRecursive(root);
   YGNodeFreeRecursive(contents);
+  YGConfigFree(config);
 }
 
 // Without the basis being resolved on every computation, the one stored while
