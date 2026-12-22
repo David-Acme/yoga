@@ -203,7 +203,11 @@ None of them adds an [erratum](reference/errata.md).
   `23365604`, `11ab5591` and `51cc2333`.
 - **Upstream:** the code at `b38f9324` does both; no issue or pull request
   recorded.
-- **Effect:** EFFECT
+- **Effect:** no benchmark row above +0.1% with either compiler. `cloneWithChildren` of
+  2,101 nodes and a layout of the clone take 3.5 and 4.0 million instructions
+  (GCC, Clang), against 1.1 and 1.2 before and 6.6 and 7.7 if the parent were
+  always marked. `Node` keeps its size. The flex and grid oracle results do not
+  change.
 - **Supersedes:** the consequence of
   [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
   node keeps its old owner.
