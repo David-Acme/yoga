@@ -509,3 +509,16 @@ TEST(YogaTest, swap_child_keeps_the_cache_for_clones_made_on_two_threads) {
   EXPECT_FALSE(YGNodeIsDirty(root));
   YGNodeFreeRecursive(root);
 }
+
+// A clone shares the child, which is then changed: only its owner hears of it
+TEST(YogaTest, swap_child_marks_dirty_for_a_dirty_shared_child_put_in_place) {
+  Tree tree;
+  YGNodeRef clone = YGNodeClone(tree.root);
+  YGNodeStyleSetHeight(tree.child, 70);
+  YGNodeSwapChild(clone, tree.child, 0);
+
+  EXPECT_TRUE(YGNodeIsDirty(clone));
+  // The child is the clone's now
+  YGNodeRemoveChild(tree.root, tree.child);
+  YGNodeFreeRecursive(clone);
+}
