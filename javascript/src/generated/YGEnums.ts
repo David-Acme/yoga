@@ -75,6 +75,7 @@ export enum Errata {
   PixelGridRoundingFeedsLayout = 65536,
   CacheReusesNearbySizes = 4194304,
   GridAbsoluteLegacyStaticPosition = 134217728,
+  GridIgnoresOrder = 536870912,
   All = 2147483647,
   Classic = 2147483646,
 }
@@ -233,6 +234,7 @@ const constants = {
   ERRATA_PIXEL_GRID_ROUNDING_FEEDS_LAYOUT: Errata.PixelGridRoundingFeedsLayout,
   ERRATA_CACHE_REUSES_NEARBY_SIZES: Errata.CacheReusesNearbySizes,
   ERRATA_GRID_ABSOLUTE_LEGACY_STATIC_POSITION: Errata.GridAbsoluteLegacyStaticPosition,
+  ERRATA_GRID_IGNORES_ORDER: Errata.GridIgnoresOrder,
   ERRATA_ALL: Errata.All,
   ERRATA_CLASSIC: Errata.Classic,
   EXPERIMENTAL_FEATURE_WEB_FLEX_BASIS: ExperimentalFeature.WebFlexBasis,

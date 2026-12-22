@@ -41,6 +41,8 @@ upstream `b38f9324`.
   tree would, rounded, and the next layout of the root lays it out again. Before,
   a second call could give it an unrounded or outdated size, and the root kept
   what the call had written.
+- Grid and grid lanes place their items by `order`, as browsers do. The
+  `GridIgnoresOrder` erratum keeps document order.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.

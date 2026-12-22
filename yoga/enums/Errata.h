@@ -33,6 +33,7 @@ enum class Errata : uint32_t {
   PixelGridRoundingFeedsLayout = YGErrataPixelGridRoundingFeedsLayout,
   CacheReusesNearbySizes = YGErrataCacheReusesNearbySizes,
   GridAbsoluteLegacyStaticPosition = YGErrataGridAbsoluteLegacyStaticPosition,
+  GridIgnoresOrder = YGErrataGridIgnoresOrder,
   All = YGErrataAll,
   Classic = YGErrataClassic,
 };

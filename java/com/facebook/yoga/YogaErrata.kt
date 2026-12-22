@@ -27,6 +27,7 @@ public enum class YogaErrata(public val intValue: Int) {
   PIXEL_GRID_ROUNDING_FEEDS_LAYOUT(65536),
   CACHE_REUSES_NEARBY_SIZES(4194304),
   GRID_ABSOLUTE_LEGACY_STATIC_POSITION(134217728),
+  GRID_IGNORES_ORDER(536870912),
   ALL(2147483647),
   CLASSIC(2147483646);
 
@@ -53,6 +54,7 @@ public enum class YogaErrata(public val intValue: Int) {
           65536 -> PIXEL_GRID_ROUNDING_FEEDS_LAYOUT
           4194304 -> CACHE_REUSES_NEARBY_SIZES
           134217728 -> GRID_ABSOLUTE_LEGACY_STATIC_POSITION
+          536870912 -> GRID_IGNORES_ORDER
           2147483647 -> ALL
           2147483646 -> CLASSIC
           else -> throw IllegalArgumentException("Unknown enum value: $value")

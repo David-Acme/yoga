@@ -21,8 +21,8 @@ namespace facebook::yoga {
 
 /**
  * A node's layout children in order-modified document order: by ascending
- * `order`, then in document order (css-display-4 §3). This is the order a flex
- * container places its items in.
+ * `order`, then in document order (css-display-4 §3). This is the order flex,
+ * grid and grid lanes containers place their items in.
  *
  * It is a view of the node's own child vector, and so costs one pass over it,
  * unless `display: contents` children have to be flattened into the list or
@@ -34,12 +34,14 @@ class OrderedChildren {
  public:
   using Iterator = std::span<yoga::Node* const>::iterator;
 
-  explicit OrderedChildren(const yoga::Node* node)
+  // Without applyOrder the children stay in document order
+  explicit OrderedChildren(const yoga::Node* node, bool applyOrder = true)
       : children_(node->getChildren()) {
     if (node->hasContentsChildren()) [[unlikely]] {
       flatten(node);
     }
-    if (!std::ranges::is_sorted(children_, {}, orderOf)) [[unlikely]] {
+    if (applyOrder && !std::ranges::is_sorted(children_, {}, orderOf))
+        [[unlikely]] {
       sortByOrder();
     }
   }
@@ -69,9 +71,29 @@ class OrderedChildren {
   [[gnu::noinline]]
 #endif
   void flatten(const yoga::Node* node) {
-    const auto layoutChildren = node->getLayoutChildren();
-    copy_.emplace(layoutChildren.begin(), layoutChildren.end());
+    copy_.emplace(collectLayoutChildren(node, nullptr));
+    collectLayoutChildren(node, copy_->data());
     children_ = *copy_;
+  }
+
+  // Counts the layout children, and writes them when `out` is not null. Counted
+  // first, the copy is one allocation however the contents nodes nest.
+  static std::size_t collectLayoutChildren(
+      const yoga::Node* node,
+      yoga::Node** out) {
+    std::size_t count = 0;
+    for (yoga::Node* child : node->getChildren()) {
+      if (child->style().display() == Display::Contents) {
+        count += collectLayoutChildren(
+            child, out == nullptr ? nullptr : out + count);
+      } else {
+        if (out != nullptr) {
+          out[count] = child;
+        }
+        count++;
+      }
+    }
+    return count;
   }
 
 #if __has_cpp_attribute(gnu::noinline)
