@@ -252,3 +252,36 @@ TEST(YogaTest, grid_min_content_width_of_one_row_and_of_more) {
 
   YGConfigFree(config);
 }
+
+// Grid lanes share baselines as a grid does: flex-direction, column by default,
+// does not turn align-self: baseline into flex-start
+TEST(YogaTest, baseline_alignment_in_grid_lanes_ignores_flex_direction) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  for (const YGDisplay display : {YGDisplayGrid, YGDisplayGridLanes}) {
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(row, YGAlignBaseline);
+    YGNodeStyleSetWidth(row, 100);
+    YGNodeRef box = insertBox(row, 10, 20);
+    YGNodeRef grid = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(grid, display);
+    YGNodeStyleSetGridTemplateColumnsCount(grid, 2);
+    for (size_t i = 0; i < 2; i++) {
+      YGNodeStyleSetGridTemplateColumn(grid, i, YGGridTrackTypePoints, 20);
+    }
+    YGNodeInsertChild(row, grid, 1);
+    insertBox(grid, 10, 10);
+    YGNodeStyleSetAlignSelf(insertBox(grid, 10, 30), YGAlignBaseline);
+
+    YGNodeCalculateLayout(row, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    // The second item's baseline, 30, is the container's
+    EXPECT_EQ(10.0f, YGNodeLayoutGetTop(box)) << display;
+    EXPECT_EQ(0.0f, YGNodeLayoutGetTop(grid)) << display;
+
+    YGNodeFreeRecursive(row);
+  }
+  YGConfigFree(config);
+}
