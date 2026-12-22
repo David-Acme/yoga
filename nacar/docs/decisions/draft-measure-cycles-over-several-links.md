@@ -28,6 +28,9 @@ the noise. A published figure taken from one link was wrong the same way
 - A comparison takes about a minute.
 - The rows share their programs, so they move together. Several rows with one
   sign are not extra evidence.
+- With 28 rows, a row of unchanged code crosses two standard errors now and
+  then, so `--self-check` can fail by chance. In the controls of 2026-12-21 the
+  rows that did were branch or L1D misses, never cycles.
 - A change under about 1% does not show with 8 orders. Confirm a small change
   with more links: the interval shrinks with their square root.
 - A control with the same library on both sides, run with a prototype on an

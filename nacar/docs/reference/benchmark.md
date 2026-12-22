@@ -63,7 +63,7 @@ python3 nacar/bench/run_scenarios.py cycles \
 - It links that program against each side's library in `--links` function
   orders (default 8) with lld's `--shuffle-sections`. `--linker` defaults to
   `ld.lld`. Without lld it stops: it never measures one link only.
-- It runs base and head in turn, `--rounds` times (default 2), on one CPU
+- It runs base and head in turn, `--rounds` times (default 4), on one CPU
   (`--cpu`, by default the last one allowed). Every run is a new copy of the
   program at one path, so neither side has a path or pages of memory of its own.
 - For each scenario and counter it prints the mean of each side over the orders,
@@ -81,6 +81,10 @@ python3 nacar/bench/run_scenarios.py cycles \
   the same sign are not seven pieces of evidence.
 - With the default 8 orders, two standard errors of cycles are usually 1% or
   more, so a change under about 1% does not show.
+- A row of unchanged code can cross two standard errors by chance, above all the
+  miss counts, which vary little between orders. With 28 rows, `--self-check`
+  then fails on one of them. Run it again: chance does not pick the same row
+  with the same sign each time.
 - The interval shrinks with the square root of `--links`: 32 orders halve it
   and take four times as long. `--rounds` lowers only the run-to-run noise, not
   the effect of the function order.

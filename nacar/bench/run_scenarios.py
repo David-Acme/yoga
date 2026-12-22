@@ -570,7 +570,7 @@ def main() -> int:
     )
     cycles.add_argument("--linker", default="ld.lld")
     cycles.add_argument("--links", type=int, default=8)
-    cycles.add_argument("--rounds", type=int, default=2)
+    cycles.add_argument("--rounds", type=int, default=4)
     cycles.add_argument("--cpu", type=int)
     cycles.add_argument("--scenario", action="append")
     cycles.set_defaults(run=cycles_mode)
