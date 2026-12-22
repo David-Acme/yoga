@@ -79,7 +79,7 @@ upstream `b38f9324`.
   or clean clones of it made since the last layout. Before, it always marked the
   parent dirty. A child it drops is now dirty, as after `YGNodeRemoveChild`.
 - In the Java binding, `swapChildAt` clears the owner of the child it replaces,
-  and `removeChildAt` no longer clears an owner that is another node. Not built.
+  and `removeChildAt` no longer clears an owner that is another node.
 - Taking a shared node with `YGNodeSwapChild`, `YGNodeSetChildren` or
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth

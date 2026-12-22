@@ -715,13 +715,14 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   one at its index
   ([when the cache holds](reference/measurement-cache.md#the-list-set-by-ygnodesetchildren)).
   The Java binding checks the owner. `yoga/YGNode.{h,cpp}` and
-  `java/com/facebook/yoga/YogaNodeJNIBase.kt`, which was not built.
+  `java/com/facebook/yoga/YogaNodeJNIBase.kt`, which CI compiles and no test
+  runs.
 - **Upstream:** the code at `b38f9324` does both in C++; no issue or pull request
   recorded.
 - **Effect:** cloning a tree of 2,101 nodes child by child with this call and
   laying out the clone takes 1.32 million instructions (GCC -O3), against 8.26
   million before. No erratum: fresh layouts do not change.
-- **Decision:** [the child list and the cache](decisions/draft-set-children.md).
+- **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
 ## Tools
 
