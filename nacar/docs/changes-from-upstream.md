@@ -352,15 +352,16 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   part of `Classic`.
 - **Commits:** `ced2f8c5`, `8c6fe79d`, `47a3dba2`, `9151a477`, `bdf62661`,
   `313b2ffe`, `a8908222`, `45eb731d`, `bb111e30` and `5568b516`, tests
-  `51582ccb` and `1c8fe20f`.
+  `51582ccb`, `1c8fe20f`, `31a9e91e` and `ec473636`.
 - **Upstream:** none has a fix for both issues.
 - **Effect:** oracle, 10000 seeds, mismatch steps and seeds. On top of the pixel
   rounding above, flex goes from 10910 / 2449 to 161 / 105, grid from 10561 /
   2391 to 189 / 100 and extended from 3777 / 1094 to 334 / 220. No flex or grid
-  seed that passed fails. Alone, on `a40d0dbd`: flex 12180 / 2929 to 1606 / 812, grid
-  12022 / 2984 to 1804 / 930, extended 4159 / 1266 to 643 / 407, clones 538 / 343
-  to 83 / 71, clone grid 6044 / 2776 to 5831 / 2663. There a few seeds that were
-  clean fail, or fail earlier, because of the old rounding
+  seed that passed fails. Alone, on `a40d0dbd`: flex 12180 / 2929 to
+  1606 / 812, grid 12022 / 2984 to 1804 / 930, extended 4159 / 1266 to
+  643 / 407, clones 538 / 343 to 83 / 71, clone grid 6044 / 2776 to
+  5831 / 2663. There a few seeds that were clean fail, or fail earlier, because
+  of the old rounding
   ([which and why](spikes/2026-12-22-flex-basis-across-layouts.md)). Of 8000
   random flex trees compared with Chrome 159, 7267 match, from 5892, and 7048
   with the default errata, from 5627.
@@ -371,10 +372,12 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   the other 58.
   Every bench row costs 0.6% to 3.2% more instructions, with the same results,
   measure calls and allocations: a full layout of nested nodes 2.7%, and
-  `no-change` 26 instructions. In CPU cycles, over 30 orders of the functions in
-  the library, a full layout of 10000 nested nodes costs 2.4% ± 0.7 more, and one
-  of 10000 texts 1.2% ± 0.9. The cost is the definiteness that each request now
-  finds and each result keeps
+  `no-change` 26 instructions. In CPU cycles, over 40 orders of the functions in
+  the library, full layouts of nested nodes cost 0.9% to 1.4% more and a root
+  resize 1.5%, with no difference beyond the noise for flat trees. On top of the
+  pixel rounding, over 30 orders, a full layout of 10000 nested nodes costs
+  2.4% ± 0.7 more, and one of 10000 texts 1.2% ± 0.9. The cost is the
+  definiteness that each request now finds and each result keeps
   ([decision 0019](decisions/0019-a-fix-may-cost.md)).
 - **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
 
