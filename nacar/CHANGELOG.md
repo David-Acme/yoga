@@ -18,11 +18,16 @@ upstream `b38f9324`.
 
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- Pixel rounding works from unrounded absolute edges, so boxes that touch stay
+  touching. A rounding pass can call the clone callback. The erratum
+  `PixelGridRoundingFeedsLayout` restores the old results.
 
 ### Fixed
 
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
+- A cached or cloned subtree is rounded like a new tree, and a node type change
+  is applied by the next layout.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
 

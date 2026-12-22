@@ -5,7 +5,7 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only pixel rounding adds an [erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -74,6 +74,34 @@ None of them adds an [erratum](reference/errata.md).
   within the noise. Results are identical. `Style` grows from 160 to 176 bytes
   and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
+
+### Pixel rounding from unrounded absolute edges
+
+- **Wrong:** positions were rounded relative to the parent and sizes from
+  absolute edges, so boxes that touched could separate or overlap. A subtree that
+  was not laid out again was rounded from its own rounded values, so a live tree
+  could differ from a new one. A node type change did not mark the node dirty.
+- **Changed:** one pass writes the public values from the unrounded layout
+  (`yoga/algorithm/PixelGrid.cpp`), clones a shared node before it changes it,
+  and measurement caches compare unrounded sizes. See
+  [rounding](reference/rounding.md). The erratum `PixelGridRoundingFeedsLayout`
+  restores the old results.
+- **Also edits:** `enums.py` and the generated enums,
+  `gentest/src/buildLayoutTree.ts`, `tests/CacheTest.cpp`,
+  `tests/NodeSizeTest.cpp`, and the generated rounding and static-position tests
+  in C++, Java and JavaScript.
+- **Commits:** `e1e4332c` to `99bbebcd` on `rounding-final`.
+- **Upstream:** react/yoga#2067, react/yoga#2215, and the open
+  react/yoga#2068.
+- **Effect:** default output changes. History oracle, 10000 seeds, against
+  `1959db36`: flex mismatch steps and seeds 14281 / 3513 to 13047 / 3117, grid
+  14887 / 3729 to 13487 / 3247, non-finite unchanged. No seed that passed now
+  fails; flex seed 2893, which fails on both, first fails one step earlier
+  because of a flex basis kept from an earlier layout, which rounding used to
+  hide. Bench, 45 scenarios against `5c672834`, GCC: none slower by more than
+  0.1 %, `flat-2000-full` -4.0 %, `nested-2000-leaf-style` -31.8 %. `Node` grows
+  by 16 bytes.
+- **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
 ## Other upstream files the fork edits
 

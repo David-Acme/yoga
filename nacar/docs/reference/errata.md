@@ -26,6 +26,7 @@ All come from upstream. "Default" means a new configuration has the bit on
 | 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                             |
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                        |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                   |
+| 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                      |
 
 The exact wording of each bit is the comment in `enums.py`.
 
