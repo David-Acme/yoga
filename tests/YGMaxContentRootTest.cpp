@@ -438,3 +438,23 @@ TEST(MaxContent, a_clone_lays_out_its_own_copy_of_a_shared_child) {
   YGNodeFreeRecursive(second);
   YGNodeFreeRecursive(root);
 }
+
+// The flex basis is written last, so no size write comes after it
+TEST(MaxContent, a_flex_basis_set_after_the_width_takes_effect) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 500);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetWidth(item, 10);
+  YGNodeStyleSetFlexBasisMaxContent(item);
+  YGNodeInsertChild(root, item, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetWidth(content, 50);
+  YGNodeStyleSetHeight(content, 30);
+  YGNodeInsertChild(item, content, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetWidth(item), 50);
+
+  YGNodeFreeRecursive(root);
+}
