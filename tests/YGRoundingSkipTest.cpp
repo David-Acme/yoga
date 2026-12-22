@@ -474,15 +474,18 @@ TEST(YogaTest, rounding_measures_children_from_the_public_edge_of_a_text_node) {
   YGNodeSetNodeType(text, YGNodeTypeText);
   YGNodeStyleSetWidth(text, 50);
   YGNodeStyleSetMargin(text, YGEdgeLeft, 101);
+  YGNodeStyleSetMargin(text, YGEdgeTop, 101);
   YGNodeRef inside = addChild(text, config, 10);
   YGNodeStyleSetWidth(inside, 10);
   YGNodeStyleSetMargin(inside, YGEdgeLeft, 0.5F);
+  YGNodeStyleSetMargin(inside, YGEdgeTop, 0.5F);
   layout(root, 300);
   // The child starts at pixel 152, the text node's public edge is at the float
   // nearest to pixel 151
   EXPECT_EQ(
       YGNodeLayoutGetLeft(inside),
       static_cast<float>(152 / 1.5 - static_cast<float>(151 / 1.5)));
+  EXPECT_EQ(YGNodeLayoutGetTop(inside), YGNodeLayoutGetLeft(inside));
   YGNodeFreeRecursive(root);
 }
 
