@@ -2967,16 +2967,13 @@ static void markColumnOfReader(const yoga::Node* const node) {
 // the node's style resolves a percentage against that size. If the node has
 // children, it also holds only while the node's height is as definite as it
 // was for their percentage heights and, where one of them can read it, for
-// their flex bases. Only then is that found, so that a tree without percentage
-// flex bases does not pay for it.
+// their flex bases.
 static bool isCachedForOwnerSize(
     const yoga::Node* const node,
     const CachedMeasurement& cachedMeasurement,
     const float ownerWidth,
     const float ownerHeight,
-    const bool hasDefiniteHeight,
-    const SizingMode heightSizingMode,
-    const uint32_t depth) {
+    const bool hasDefiniteHeight) {
   return (!node->style().resolvesAgainstOwnerWidth() ||
           yoga::inexactEquals(cachedMeasurement.ownerWidth, ownerWidth)) &&
       (!node->style().resolvesAgainstOwnerHeight() ||
@@ -2985,8 +2982,7 @@ static bool isCachedForOwnerSize(
        (cachedMeasurement.hasDefiniteHeight == hasDefiniteHeight &&
         (!node->getLayout().readsHeightDefiniteness() ||
          cachedMeasurement.isHeightDefinite ==
-             isHeightDefiniteForFlexBases(
-                 node, heightSizingMode, ownerHeight, depth))));
+             node->getLayout().isHeightDefinite())));
 }
 
 bool calculateLayoutInternal(
@@ -3015,6 +3011,13 @@ bool calculateLayoutInternal(
       node->hasErrata(Errata::PercentHeightAgainstIndefiniteOwner) ||
       (heightSizingMode == SizingMode::StretchFit &&
        !isIndefiniteMainSizeOfColumnItem(node, ownerHeight));
+
+  // Only the items of a node read it. It is recorded for every request, a
+  // cached one too: a min-content pass measures an item without its owner's
+  if (node->getChildCount() != 0) {
+    layout->setIsHeightDefinite(isHeightDefiniteForFlexBases(
+        node, heightSizingMode, ownerHeight, depth));
+  }
 
   CachedMeasurement* cachedResults = nullptr;
 
@@ -3074,9 +3077,7 @@ bool calculateLayoutInternal(
             layout->cachedLayout,
             ownerWidth,
             ownerHeight,
-            hasDefiniteHeight,
-            heightSizingMode,
-            depth)) {
+            hasDefiniteHeight)) {
       cachedResults = &layout->cachedLayout;
     } else {
       // Try to use the measurement cache.
@@ -3100,9 +3101,7 @@ bool calculateLayoutInternal(
                 layout->cachedMeasurements[i],
                 ownerWidth,
                 ownerHeight,
-                hasDefiniteHeight,
-                heightSizingMode,
-                depth)) {
+                hasDefiniteHeight)) {
           cachedResults = &layout->cachedMeasurements[i];
           break;
         }
@@ -3120,9 +3119,7 @@ bool calculateLayoutInternal(
             layout->cachedLayout,
             ownerWidth,
             ownerHeight,
-            hasDefiniteHeight,
-            heightSizingMode,
-            depth)) {
+            hasDefiniteHeight)) {
       cachedResults = &layout->cachedLayout;
     }
   } else {
@@ -3137,9 +3134,7 @@ bool calculateLayoutInternal(
               measurement,
               ownerWidth,
               ownerHeight,
-              hasDefiniteHeight,
-              heightSizingMode,
-              depth)) {
+              hasDefiniteHeight)) {
         cachedResults = &measurement;
         break;
       }
@@ -3158,12 +3153,6 @@ bool calculateLayoutInternal(
     (performLayout ? layoutMarkerData.cachedLayouts
                    : layoutMarkerData.cachedMeasures) += 1;
   } else {
-    // Only the items of a node read it
-    if (node->getChildCount() != 0) {
-      layout->setIsHeightDefinite(isHeightDefiniteForFlexBases(
-          node, heightSizingMode, ownerHeight, depth));
-    }
-
     // Cache the result of the exact pass under the constraints that requested
     // it
     float passWidth = availableWidth;
