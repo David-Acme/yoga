@@ -18,28 +18,28 @@ Bits 0 to 12 come from upstream. The fork adds bits 16
 ([decision](../decisions/0023-order-on-grid-items.md)). "Default" means a new
 configuration has the bit on (`yoga/config/Config.h`).
 
-| Bit | Name                                           | Default | With the bit on                                                                                                                             |
-| --- | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0   | `StretchFlexBasis`                             | no      | The main-axis flex basis stretches without `flexGrow`                                                                                       |
-| 1   | `AbsolutePositionWithoutInsetsExcludesPadding` | no      | An absolute child without insets starts at the parent's padding edge, not its content edge                                                  |
-| 2   | `AbsolutePercentAgainstInnerSize`              | no      | An absolute child resolves percentages against the inner size                                                                               |
-| 3   | `MinSizeUndefinedInsteadOfAuto`                | yes     | No automatic minimum size                                                                                                                   |
-| 4   | `FlexFirstPassUsesRunningTotals`               | yes     | The first flex pass uses totals that shrink as items freeze                                                                                 |
-| 5   | `FitContentRowKeepsMaxContentWidth`            | yes     | A content-sized row keeps its max-content width and overflows                                                                               |
-| 6   | `PercentHeightAgainstIndefiniteOwner`          | yes     | A percentage height resolves against an indefinite owner height                                                                             |
-| 7   | `FlexItemPercentMinMaxAgainstContainerOwner`   | yes     | An item's percentage min and max resolve against the container's owner                                                                      |
-| 8   | `FlexFromClampedFlexBasis`                     | yes     | Items flex from the basis clamped by min and max                                                                                            |
-| 9   | `ContentSizedPercentWidthUnresolved`           | yes     | Percentages in a content-sized box stay unresolved                                                                                          |
-| 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                                                              |
-| 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                                                         |
-| 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                                                                    |
-| 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                                                                       |
-| 17  | `MaxDimensionOverridesMinDimension`            | no      | A [maximum below the minimum](layout-algorithm.md#size-limits) can still limit the size                                                     |
-| 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                                                        |
-| 22  | `CacheReusesNearbySizes`                       | no      | A node with a measure function reuses a result for available sizes that round to the same pixel, and for owner sizes less than 0.0001 apart |
-| 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                  |
-| 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                            |
-| 29  | `GridIgnoresOrder`                             | no      | Grid and grid lanes place their items in document order, not by `order`                                                                     |
+| Bit | Name                                           | Default | With the bit on                                                                                                                              |
+| --- | ---------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | `StretchFlexBasis`                             | no      | The main-axis flex basis stretches without `flexGrow`                                                                                        |
+| 1   | `AbsolutePositionWithoutInsetsExcludesPadding` | no      | An absolute child without insets starts at the parent's padding edge, not its content edge                                                   |
+| 2   | `AbsolutePercentAgainstInnerSize`              | no      | An absolute child resolves percentages against the inner size                                                                                |
+| 3   | `MinSizeUndefinedInsteadOfAuto`                | yes     | No automatic minimum size                                                                                                                    |
+| 4   | `FlexFirstPassUsesRunningTotals`               | yes     | The first flex pass uses totals that shrink as items freeze                                                                                  |
+| 5   | `FitContentRowKeepsMaxContentWidth`            | yes     | A content-sized row keeps its max-content width and overflows                                                                                |
+| 6   | `PercentHeightAgainstIndefiniteOwner`          | yes     | A percentage height resolves against an indefinite owner height                                                                              |
+| 7   | `FlexItemPercentMinMaxAgainstContainerOwner`   | yes     | An item's percentage min and max resolve against the container's owner                                                                       |
+| 8   | `FlexFromClampedFlexBasis`                     | yes     | Items flex from the basis clamped by min and max                                                                                             |
+| 9   | `ContentSizedPercentWidthUnresolved`           | yes     | Percentages in a content-sized box stay unresolved                                                                                           |
+| 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                                                               |
+| 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                                                          |
+| 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                                                                     |
+| 16  | `PixelGridRoundingFeedsLayout`                 | no      | The earlier pixel rounding, see [rounding](rounding.md#old-behaviour)                                                                        |
+| 17  | `MaxDimensionOverridesMinDimension`            | no      | A [maximum below the minimum](layout-algorithm.md#size-limits) can still limit the size                                                      |
+| 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                                                         |
+| 22  | `CacheReusesNearbySizes`                       | no      | A cached result is reused for [nearby sizes, and past item limits and moved measurements](measurement-cache.md#under-cachereusesnearbysizes) |
+| 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                   |
+| 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                             |
+| 29  | `GridIgnoresOrder`                             | no      | Grid and grid lanes place their items in document order, not by `order`                                                                      |
 
 The exact wording of each bit is the comment in `enums.py`.
 

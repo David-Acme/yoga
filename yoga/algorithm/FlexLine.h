@@ -107,6 +107,11 @@ struct FlexLine {
   FlexLineRunningLayout layout{};
 };
 
+// Records on the visit of `container` which sizes of its owner the minimum and
+// maximum main sizes of its items read. calculateFlexLine() does it for the
+// items of its line
+void recordItemOwnerReads(yoga::Node* container, FlexDirection mainAxis);
+
 // How many of the item's main-axis margins are auto, read in the direction
 // that places them
 size_t countAutoMargins(

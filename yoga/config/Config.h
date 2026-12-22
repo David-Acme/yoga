@@ -54,6 +54,11 @@ constexpr CachedMeasurementTest cachedMeasurementTestFor(const Errata errata) {
       : canUseCachedMeasurementComparing<false>;
 }
 
+constexpr float cacheToleranceFor(const Errata errata) {
+  return (errata & Errata::CacheReusesNearbySizes) != Errata::None ? 0.0001f
+                                                                   : 0.0f;
+}
+
 // Whether moving a node from an old to new config should dirty previously
 // calculated layout results.
 bool configUpdateInvalidatesLayout(
@@ -93,6 +98,11 @@ class YG_EXPORT Config : public ::YGConfig {
 
   CachedMeasurementTest getCachedMeasurementTest() const {
     return cachedMeasurementTest_;
+  }
+  // How far apart two sizes of a cache key may be and still match: 0, or
+  // 0.0001 under CacheReusesNearbySizes
+  float getCacheTolerance() const {
+    return cacheTolerance_;
   }
 
   void setPointScaleFactor(float pointScaleFactor);
@@ -150,6 +160,7 @@ class YG_EXPORT Config : public ::YGConfig {
       Errata::FlexAspectRatioOverridesCrossSize |
       Errata::FlexFactorSumBelowOneIgnored;
   float pointScaleFactor_ = 1.0f;
+  float cacheTolerance_ = cacheToleranceFor(errata_);
   CachedMeasurementTest cachedMeasurementTest_ =
       cachedMeasurementTestFor(errata_);
   void* context_ = nullptr;

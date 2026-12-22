@@ -84,6 +84,12 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- A flex item's percentage minimum or maximum follows a resize of the owner it
+  reads ([cache](docs/reference/measurement-cache.md)).
+- Text whose width a minimum or maximum moved no longer keeps the height of
+  another width.
+- A container no longer reuses a layout made for a size within 0.0001 of the one
+  asked for.
 - `Start` and `End` auto margins now follow the item's own `direction`, as in
   browsers, also when mixed with `Left` or `Right`. `YGErrataClassic` keeps the
   old result.

@@ -42,6 +42,7 @@ void Config::setErrata(Errata errata) {
   if (errata_ != errata) {
     errata_ = errata;
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
+    cacheTolerance_ = cacheToleranceFor(errata_);
     version_++;
   }
 }
@@ -50,6 +51,7 @@ void Config::addErrata(Errata errata) {
   if (!hasErrata(errata)) {
     errata_ |= errata;
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
+    cacheTolerance_ = cacheToleranceFor(errata_);
     version_++;
   }
 }
@@ -58,6 +60,7 @@ void Config::removeErrata(Errata errata) {
   if (hasErrata(errata)) {
     errata_ &= (~errata);
     cachedMeasurementTest_ = cachedMeasurementTestFor(errata_);
+    cacheTolerance_ = cacheToleranceFor(errata_);
     version_++;
   }
 }

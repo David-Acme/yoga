@@ -551,6 +551,49 @@ TEST(YogaTest, edge_stamp_measure_pass_keeps_the_laid_out_margin) {
   YGConfigFree(config);
 }
 
+// A hit writes the edges again when the entry says that the style had owner
+// dependent ones when it was stored. A style that gains them later has to drop
+// the entries stored without them
+TEST(YogaTest, edge_stamp_gained_margin_is_written_again_on_a_hit) {
+  for (const bool copiesStyle : {false, true}) {
+    const auto config = newConfig();
+    std::deque<Leaf> leaves;
+    const auto donor = newLeaf(config, leaves, 80.0F, 20.0F);
+    YGNodeStyleSetMarginPercent(donor, YGEdgeAll, 10.0F);
+
+    const auto root = newRoot(config, 100.0F);
+    YGNodeStyleSetHeight(root, 50.0F);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    const auto container = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexShrink(container, 1.0F);
+    const auto child = newLeaf(config, leaves, 80.0F, 20.0F);
+    YGNodeInsertChild(container, child, 0);
+    YGNodeInsertChild(root, container, 0);
+    const auto sibling = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(sibling, 40.0F);
+    YGNodeInsertChild(root, sibling, 1);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    if (copiesStyle) {
+      YGNodeCopyStyle(child, donor);
+    } else {
+      YGNodeStyleSetMarginPercent(child, YGEdgeAll, 10.0F);
+    }
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_EQ(YGNodeLayoutGetMargin(child, YGEdgeLeft), 6.0F);
+
+    // A measure pass of the container at another width writes other edges
+    YGNodeStyleSetWidth(root, 120.0F);
+    YGNodeStyleSetWidth(sibling, 60.0F);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    EXPECT_EQ(YGNodeLayoutGetMargin(child, YGEdgeLeft), 6.0F);
+
+    YGNodeFree(donor);
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
+
 TEST(YogaTest, edge_stamp_baseline_callback_reads_padding_in_measure_pass) {
   const auto root = YGNodeNew();
   YGNodeStyleSetWidth(root, 200.0F);

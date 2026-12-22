@@ -1,6 +1,8 @@
 # 0022. Reuse a leaf result only for the sizes it was computed for
 
 Status: Accepted, 2026-12-22 (auditor).
+[A later record](0031-containers-exact-sizes.md) replaces its consequence about
+nodes without a measure function.
 
 ## Context
 

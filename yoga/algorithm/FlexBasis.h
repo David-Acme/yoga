@@ -408,7 +408,8 @@ inline bool computeFlexBasisForChild(
     const uint32_t depth,
     const uint32_t generationCount,
     const Style::SizeLength styleFlexBasis,
-    const bool takesRowContributions) {
+    const bool takesRowContributions,
+    const bool keepsFlexBasis) {
   const auto mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
   const bool isMainAxisRow = isRow(mainAxis);
@@ -427,8 +428,6 @@ inline bool computeFlexBasisForChild(
             styleFlexBasis, direction, mainAxis, mainAxisOwnerSize, ownerWidth)
       : FloatOptional{};
 
-  const bool keepsFlexBasis =
-      node->hasErrata(Errata::FlexBasisKeptBetweenPasses);
   // A container measured without a main size counts the contribution of an item
   // whose flex basis is a length (css-flexbox-1 §9.9.1), as under
   // `WebFlexBasis`. A container whose style sets `max-content` is laid out at
@@ -904,6 +903,8 @@ template <bool useRowContributions>
   // passes would not agree. Look for such an item only once an item could
   // contribute.
   std::optional<bool> hasConflictingItem;
+  const bool keepsFlexBasis =
+      node->hasErrata(Errata::FlexBasisKeptBetweenPasses);
   for (auto child : children) {
     assert(child->processedDimensionsMatchStyle());
     if (child->style().display() == Display::None) {
@@ -948,6 +949,7 @@ template <bool useRowContributions>
       const auto flexBasis = child->processFlexBasis();
       if (flexBasis.isPercent() && !isRow(mainAxis)) {
         node->getLayout().setReadsHeightDefiniteness(true);
+        isHeightDefiniteForFlexBases(node);
       }
       bool takesRowContributions = false;
       if constexpr (useRowContributions) {
@@ -974,7 +976,8 @@ template <bool useRowContributions>
               depth,
               generationCount,
               flexBasis,
-              takesRowContributions);
+              takesRowContributions,
+              keepsFlexBasis);
       result.hasRowContribution |= tookContribution;
     }
 

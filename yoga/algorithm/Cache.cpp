@@ -174,4 +174,16 @@ bool canUseCachedMeasurement(
       config);
 }
 
+bool isSameRequest(
+    const CachedMeasurement& cachedMeasurement,
+    const float availableWidth,
+    const float availableHeight,
+    const SizingMode widthMode,
+    const SizingMode heightMode) {
+  return cachedMeasurement.widthSizingMode == widthMode &&
+      cachedMeasurement.heightSizingMode == heightMode &&
+      isSameSize(cachedMeasurement.availableWidth, availableWidth) &&
+      isSameSize(cachedMeasurement.availableHeight, availableHeight);
+}
+
 } // namespace facebook::yoga

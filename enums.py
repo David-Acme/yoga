@@ -184,10 +184,12 @@ ENUMS = {
         # item with the item's own direction. Clear this bit for the CSS
         # behavior; Classic keeps the legacy one.
         ("FlexAutoMarginUsesContainerDirection", 1 << 21),
-        # Reuse a cached result for a nearby size: compare available sizes after
-        # rounding them to the pixel grid, and owner sizes within 0.0001. Clear
-        # by default, where both must be the same. Set by Classic and All to
-        # keep the legacy reuse.
+        # Reuse more cached results: match a measured node's available sizes
+        # after rounding them to the pixel grid, and other available sizes and
+        # owner sizes within 0.0001. A container ignores what the limits of its
+        # items read, and a measurement that a limit moved answers other
+        # requests. Clear by default, where sizes must be the same. Set by
+        # Classic and All to keep the legacy reuse.
         ("CacheReusesNearbySizes", 1 << 22),
         # Keep the flex basis a pass stored for an item and read it in later
         # passes and layouts, so that a layout depends on the ones before it.

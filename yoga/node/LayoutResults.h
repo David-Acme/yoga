@@ -92,32 +92,62 @@ struct LayoutResults {
     direction_ = direction;
   }
 
-  // Whether percentages of the node's height are definite to its items' flex
-  // bases, as its current pass found
-  bool isHeightDefinite() const {
-    return isHeightDefinite_;
-  }
-
-  void setIsHeightDefinite(bool definite) {
-    isHeightDefinite_ = definite;
-  }
-
-  // Whether the node's layout can depend on that, set by the passes that
-  // computed it since its style or items last changed
-  bool readsHeightDefiniteness() const {
-    return readsHeightDefiniteness_;
-  }
-
-  void setReadsHeightDefiniteness(bool reads) {
-    readsHeightDefiniteness_ = reads;
-  }
-
   bool hadOverflow() const {
     return hadOverflow_;
   }
 
   void setHadOverflow(bool hadOverflow) {
     hadOverflow_ = hadOverflow;
+  }
+
+  // The CachedMeasurement::reuse that the next entry stores, less
+  // kDefiniteForPercentages, which the store adds
+  uint8_t reuse() const {
+    return reuse_;
+  }
+
+  // Forgets what the last visit found, and starts with what this one knows
+  // before it lays anything out
+  void beginVisit(uint8_t found) {
+    reuse_ = static_cast<uint8_t>((reuse_ & kKeptBetweenVisits) | found);
+  }
+
+  void addVisitReuse(uint8_t found) {
+    reuse_ |= found;
+  }
+
+  // Whether percentages of the node's height are definite to its items' flex
+  // bases. Where that takes work to tell, a request only records how to find
+  // it, and isHeightDefiniteForFlexBases() does on the first read
+  enum class PendingHeight : uint8_t { None, ByItself, ByOwner };
+
+  PendingHeight pendingHeight() const {
+    return pendingHeight_;
+  }
+
+  void deferIsHeightDefinite(PendingHeight how) {
+    pendingHeight_ = how;
+    // What an entry holds while nothing has read it
+    reuse_ |= CachedMeasurement::kDefiniteForFlexBases;
+  }
+
+  bool isHeightDefinite() const {
+    return (reuse_ & CachedMeasurement::kDefiniteForFlexBases) != 0;
+  }
+
+  void setIsHeightDefinite(bool definite) {
+    setReuseBit(CachedMeasurement::kDefiniteForFlexBases, definite);
+    pendingHeight_ = PendingHeight::None;
+  }
+
+  // Whether the node's layout can depend on that, set by the passes that
+  // computed it since its style or items last changed
+  bool readsHeightDefiniteness() const {
+    return (reuse_ & CachedMeasurement::kReadsFlexBasisDefiniteness) != 0;
+  }
+
+  void setReadsHeightDefiniteness(bool reads) {
+    setReuseBit(CachedMeasurement::kReadsFlexBasisDefiniteness, reads);
   }
 
   bool computedAutoMinMainSizeResolved() const {
@@ -282,15 +312,23 @@ struct LayoutResults {
   YG_EXPORT bool operator==(LayoutResults layout) const;
 
  private:
+  static constexpr uint8_t kKeptBetweenVisits =
+      CachedMeasurement::kDefiniteForFlexBases |
+      CachedMeasurement::kReadsFlexBasisDefiniteness;
+
+  void setReuseBit(uint8_t bit, bool set) {
+    reuse_ = static_cast<uint8_t>(set ? reuse_ | bit : reuse_ & ~bit);
+  }
+
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
   bool hadOverflow_ : 1 = false;
-  bool isHeightDefinite_ : 1 = true;
-  bool readsHeightDefiniteness_ : 1 = false;
   bool computedAutoMinMainSizeResolved_ : 1 = false;
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;
   bool minContentHeightResolvesAgainstOwnerWidth_ : 1 = false;
   FlexFreeze flexFreeze_ : 2 = FlexFreeze::None;
   DepthSource depthSource_ : 3 = DepthSource::None;
+  uint8_t reuse_ = CachedMeasurement::kDefiniteForFlexBases;
+  PendingHeight pendingHeight_ = PendingHeight::None;
 
   std::array<float, 2> dimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};

@@ -140,6 +140,44 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** react/yoga#2200.
 - **Effect:** no determinism tree changes. Flex layout runs fewer instructions.
 
+### Item limits and the owner size in the cache
+
+- **Wrong:** with bit 7, a flex container kept item limits resolved against an
+  owner that was resized since ([cache](reference/measurement-cache.md)).
+- **Changed:** its entry records the owner sizes its items read and holds under
+  another one only if none did. Bit 22 restores the old reuse
+  ([decision](decisions/0029-item-limits-in-the-cache-key.md)).
+- **Commits:** merge of percent-bounds-cache, squashed.
+- **Upstream:** none.
+- **Effect:** with the next entry and
+  [exact sizes](#exact-available-sizes-of-a-container), against `f1255c32`.
+  Oracle, 10000 seeds, mismatch steps and seeds: flex 161 / 105 to 11 / 7, grid
+  189 / 100 to 15 / 10, extended 334 / 220 to 298 / 200, clones 47 / 42 to
+  42 / 37, clone grid 5 / 4 to 4 / 3, and no flex or grid seed that passed fails.
+  With [a minimum above the maximum](#a-minimum-above-the-maximum) in the same
+  library: flex 11 / 7, grid 11 / 9, extended 292 / 198, clones 42 / 36, clone
+  grid 3 / 2.
+  39 of the 480 flat determinism trees change, each to what a layout that reuses
+  nothing gives, and none with `Classic` forced. Tree 217 changes for this entry,
+  and 212 for this one and the next. Of the 67 bench rows, 60 take fewer
+  instructions, a list with a cloned path to a changed leaf 9% to 12% fewer. The
+  flat full and root resize rows take 0.14% to 0.31% more, and the row that
+  resizes a root by 1/32768 now lays it out again
+  ([cost](spikes/2026-12-22-cache-check-cost.md)).
+
+### Measurements moved by a limit
+
+- **Wrong:** a measured node whose minimum or maximum moved its size answered
+  requests for that size, so text kept the height of another width.
+- **Changed:** such an entry answers its own request only. Bit 22 restores the
+  old reuse ([decision](decisions/0030-moved-sizes-answer-one-request.md)).
+- **Commits:** merge of percent-bounds-cache, squashed.
+- **Upstream:** none.
+- **Effect:** with the figures of the entry above, determinism trees 4, 15, 17,
+  20, 23, 24, 27, 45, 46, 58, 63, 76, 81, 82, 93, 96, 105, 118, 147, 163, 192,
+  199, 200, 206, 214, 216, 225, 227, 228, 247, 338, 358, 361, 426 and 450 change
+  for this one.
+
 ### Index checks
 
 - **Wrong:** an out-of-range child or grid track index wrote past storage.
@@ -487,9 +525,24 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `f1255c32`, 317 of the 480 determinism trees change, and with Classic forced
   none does. Oracle, 10000 seeds, mismatch steps and seeds: flex 161 / 105 to
   152 / 98, grid 189 / 100 to 147 / 84, extended 334 / 220 to 329 / 219. Flex
-  seeds 2450, 4480 and 7960 and grid seed 8341 passed before and now fail: a
-  definite size reaches an owner size that the cache entry does not compare.
+  seeds 2450, 4480 and 7960 and grid seed 8341 failed with this change alone: a
+  definite size reached an owner size that the cache entry did not compare.
+  [Item limits](#item-limits-and-the-owner-size-in-the-cache) in the entry fixed
+  them.
 - **Decision:** [0028](decisions/0028-minimum-wins-over-maximum.md).
+
+### Exact available sizes of a container
+
+- **Wrong:** a node without a measure function reused a result for an available
+  size less than 0.0001 away, so a live tree differed from a fresh one.
+- **Changed:** the sizes must be the same. Bit 22 keeps 0.0001
+  ([decision](decisions/0031-containers-exact-sizes.md)).
+- **Commits:** merge of percent-bounds-cache, squashed.
+- **Upstream:** not sent.
+- **Effect:** determinism trees 320 and 434 change, and none with `Classic`
+  forced. The oracle counts are with
+  [item limits](#item-limits-and-the-owner-size-in-the-cache). `Config` grows
+  from 56 to 64 bytes.
 
 ## Tools
 

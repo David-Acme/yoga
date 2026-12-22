@@ -166,7 +166,8 @@ bool tryComputeMaxContentFlexBasis(
       depth,
       generationCount,
       StyleSizeLength::ofAuto(),
-      false);
+      false,
+      node->hasErrata(Errata::FlexBasisKeptBetweenPasses));
   // The item is laid out next at its flexed main size
   clearPercentageFlexBases(child);
   child->setProcessedDimension(Dimension::Width, childWidth);

@@ -144,7 +144,38 @@ void percentMinHeight(YGNodeRef node) {
   YGNodeStyleSetMinHeightPercent(node, 50.0F);
 }
 
+// The width of a child that fills a container with no measure function, after
+// the container was asked for 89 and then for the float below it
+float childWidthOfContainerAskedForTheFloatBelow89(YGErrata errata) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetPointScaleFactor(config, 0.0F);
+  YGConfigSetErrata(config, errata);
+  const YGNodeRef root = YGNodeNewWithConfig(config);
+  const YGNodeRef child = YGNodeNewWithConfig(config);
+  YGNodeInsertChild(root, child, 0);
+  YGNodeCalculateLayout(root, 89.0F, 100.0F, YGDirectionLTR);
+  YGNodeCalculateLayout(
+      root, std::nextafter(89.0F, 0.0F), 100.0F, YGDirectionLTR);
+  const float width = YGNodeLayoutGetWidth(child);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+  return width;
+}
+
 } // namespace
+
+TEST(YGCacheReusesNearbySizesErrataTest, NearbyContainerSizeIsLaidOutAgain) {
+  EXPECT_EQ(
+      childWidthOfContainerAskedForTheFloatBelow89(YGErrataNone),
+      std::nextafter(89.0F, 0.0F));
+}
+
+TEST(YGCacheReusesNearbySizesErrataTest, TheErratumReusesNearbyContainerSize) {
+  EXPECT_EQ(
+      childWidthOfContainerAskedForTheFloatBelow89(
+          YGErrataCacheReusesNearbySizes),
+      89.0F);
+}
 
 TEST(YGCacheReusesNearbySizesErrataTest, SubPixelAvailableSizeIsMeasuredAgain) {
   const YGConfigRef config = YGConfigNew();

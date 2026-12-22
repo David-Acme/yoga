@@ -172,6 +172,7 @@ class YG_EXPORT Style {
     hasAutoMargin_ = std::any_of(
         margin_.begin(), margin_.end(), [](auto h) { return h.isAuto(); });
     updateOwnerDependentEdges();
+    updateOwnerReads();
   }
 
   bool hasAutoMargin() const {
@@ -196,6 +197,7 @@ class YG_EXPORT Style {
     hasPadding_ = std::any_of(
         padding_.begin(), padding_.end(), [](auto h) { return h.isDefined(); });
     updateOwnerDependentEdges();
+    updateOwnerReads();
   }
 
   Style::Length border(Edge edge) const {
@@ -223,6 +225,7 @@ class YG_EXPORT Style {
   void setDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(dimensions_[yoga::to_underlying(axis)], value);
     updateProcessedDimension(axis);
+    updateOwnerReads();
   }
   Style::SizeLength processedDimension(Dimension axis) const {
     return processedDimensions_[yoga::to_underlying(axis)];
@@ -249,6 +252,7 @@ class YG_EXPORT Style {
   void setMinDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(minDimensions_[yoga::to_underlying(axis)], value);
     updateProcessedDimension(axis);
+    updateOwnerReads();
   }
 
   /**
@@ -407,6 +411,7 @@ class YG_EXPORT Style {
   void setMaxDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(maxDimensions_[yoga::to_underlying(axis)], value);
     updateProcessedDimension(axis);
+    updateOwnerReads();
   }
 
   // Whether the flex basis, a width or height, or both the minimum and the
@@ -447,21 +452,30 @@ class YG_EXPORT Style {
   // Percentage margins and paddings resolve against the owner's width on both
   // axes, and a percentage size or size bound against the owner's size on its
   // own axis.
+  //
+  // What of the sizes of its owner a box with this style, or the container of
+  // an item with it, can read: the bits of ownerReads(). Each height bit is the
+  // one after its width bit, and the box's own two are at the positions of
+  // CachedMeasurement::reuse
+  static constexpr uint8_t kBoundWidthPercent = 1 << 0;
+  static constexpr uint8_t kBoundHeightPercent = 1 << 1;
+  // A margin, padding, width, minimum or maximum width in percent
+  static constexpr uint8_t kReadsOwnerWidth = 1 << 2;
+  static constexpr uint8_t kReadsOwnerHeight = 1 << 3;
+  static constexpr uint8_t kSizeWidthPercent = 1 << 4;
+  static constexpr uint8_t kSizeHeightPercent = 1 << 5;
+  // Percentage padding that a content-box minimum or maximum adds
+  static constexpr uint8_t kPaddingInBoundWidth = 1 << 6;
+  static constexpr uint8_t kPaddingInBoundHeight = 1 << 7;
+
+  uint8_t ownerReads() const {
+    return ownerReads_;
+  }
+
   bool resolvesAgainstOwnerWidth() const {
-    return (hasMargin_ && anyIsPercent(margin_)) ||
-        (hasPadding_ && anyIsPercent(padding_)) ||
-        dimensions_[yoga::to_underlying(Dimension::Width)].isPercent() ||
-        minDimensions_[yoga::to_underlying(Dimension::Width)].isPercent() ||
-        maxDimensions_[yoga::to_underlying(Dimension::Width)].isPercent();
+    return (ownerReads_ & kReadsOwnerWidth) != 0;
   }
 
-  bool resolvesAgainstOwnerHeight() const {
-    return dimensions_[yoga::to_underlying(Dimension::Height)].isPercent() ||
-        minDimensions_[yoga::to_underlying(Dimension::Height)].isPercent() ||
-        maxDimensions_[yoga::to_underlying(Dimension::Height)].isPercent();
-  }
-
-  // Kept out of resolvesAgainstOwnerWidth(), which every cache lookup runs.
   bool hasPercentMargin() const {
     return hasMargin_ && anyIsPercent(margin_);
   }
@@ -510,6 +524,7 @@ class YG_EXPORT Style {
   }
   void setBoxSizing(BoxSizing value) {
     boxSizing_ = value;
+    updateOwnerReads();
   }
 
   bool hasPaddingOrBorder() const {
@@ -1154,6 +1169,36 @@ class YG_EXPORT Style {
     return pool_.resolveLength(handle, referenceLength);
   }
 
+  void updateOwnerReads() {
+    const bool hasPercentPadding = hasPadding_ && anyIsPercent(padding_);
+    const bool isContentBox = boxSizing_ == BoxSizing::ContentBox;
+    uint8_t reads = 0;
+    if ((hasMargin_ && anyIsPercent(margin_)) || hasPercentPadding) {
+      reads = kReadsOwnerWidth;
+    }
+    for (const Dimension axis : {Dimension::Width, Dimension::Height}) {
+      const auto index = yoga::to_underlying(axis);
+      const bool isBoundPercent = minDimensions_[index].isPercent() ||
+          maxDimensions_[index].isPercent();
+      const bool isSizePercent = dimensions_[index].isPercent();
+      uint8_t ofAxis = 0;
+      if (isBoundPercent) {
+        ofAxis |= kBoundWidthPercent;
+      }
+      if (isSizePercent) {
+        ofAxis |= kSizeWidthPercent;
+      }
+      if (isBoundPercent || isSizePercent) {
+        ofAxis |= kReadsOwnerWidth;
+      }
+      if (isContentBox && hasPercentPadding && hasMinOrMaxDimension(axis)) {
+        ofAxis |= kPaddingInBoundWidth;
+      }
+      reads |= static_cast<uint8_t>(ofAxis << index);
+    }
+    ownerReads_ = reads;
+  }
+
   void updateHasMaxContentSize() {
     const auto isMaxContent = [this](StyleValueHandle handle) {
       return pool_.getSize(handle).isMaxContent();
@@ -1214,6 +1259,9 @@ class YG_EXPORT Style {
   std::array<Style::SizeLength, 2> processedDimensions_{
       {StyleSizeLength::ofAuto(), StyleSizeLength::ofAuto()}};
   StyleValueHandle aspectRatio_{};
+  // Kept by every setter of what it is derived from. It sits in the padding
+  // before order_
+  uint8_t ownerReads_{0};
   int32_t order_{0};
 
   // Grid properties, allocated only when one of them is set

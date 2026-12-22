@@ -22,6 +22,10 @@ void calculateLayout(
     float ownerHeight,
     Direction ownerDirection);
 
+// Whether percentages of the height of `node`, which has items, are definite to
+// their flex bases, as its current request finds
+bool isHeightDefiniteForFlexBases(yoga::Node* node);
+
 bool calculateLayoutInternal(
     yoga::Node* node,
     float availableWidth,

@@ -476,3 +476,76 @@ TEST(YogaTest, unresolved_percent_basis_of_a_column_is_not_the_height) {
     YGConfigFree(config);
   }
 }
+
+// A calculation started on a node with an owner has no pass of that owner: the
+// height given to it is definite, whatever an earlier layout found for the
+// owner
+TEST(YogaTest, percent_flex_basis_of_a_calculation_started_on_a_subtree) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef column = YGNodeNew();
+  YGNodeInsertChild(root, column, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(item, 50);
+  YGNodeInsertChild(column, item, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeInsertChild(item, content, 0);
+
+  YGNodeCalculateLayout(root, 100, YGUndefined, YGDirectionLTR);
+  ASSERT_EQ(10.0f, YGNodeLayoutGetHeight(item));
+  YGNodeCalculateLayout(column, 100, 200, YGDirectionLTR);
+  EXPECT_EQ(100.0f, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+}
+
+// An item marks its column as read without asking for its definiteness. The
+// column's cached result still holds the value of its own request, so a later
+// request that differs in it is not answered from that result
+TEST(YogaTest, cached_result_of_a_column_holds_its_definiteness) {
+  const auto build = [] {
+    std::array<YGNodeRef, 7> node{};
+    for (auto& n : node) {
+      n = YGNodeNew();
+    }
+    const auto [root, grid, column, box, wrap, half, row] = node;
+    YGNodeStyleSetFlexGrow(root, 1);
+    YGNodeStyleSetMinHeight(root, 30);
+    YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+    YGNodeStyleSetAlignItems(grid, YGAlignBaseline);
+    YGNodeStyleSetWidth(grid, 40);
+    YGNodeStyleSetFlexBasisPercent(column, 50);
+    YGNodeStyleSetFlexDirection(wrap, YGFlexDirectionRow);
+    YGNodeStyleSetFlexWrap(wrap, YGWrapWrap);
+    YGNodeStyleSetWidth(wrap, 40);
+    YGNodeStyleSetHeight(wrap, 80);
+    YGNodeStyleSetFlexWrap(half, YGWrapWrap);
+    YGNodeStyleSetHeightPercent(half, 50);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetFlexBasisPercent(row, 50);
+    YGNodeStyleSetHeight(row, 80);
+    YGNodeInsertChild(root, grid, 0);
+    YGNodeInsertChild(grid, column, 0);
+    YGNodeInsertChild(column, box, 0);
+    YGNodeInsertChild(box, wrap, 0);
+    YGNodeInsertChild(box, half, 1);
+    YGNodeInsertChild(column, row, 1);
+    return node;
+  };
+
+  const auto live = build();
+  YGNodeCalculateLayout(live[0], YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(live[0], 100, 200, YGDirectionLTR);
+  const auto fresh = build();
+  YGNodeCalculateLayout(fresh[0], 100, 200, YGDirectionLTR);
+
+  for (size_t i = 0; i < live.size(); i++) {
+    EXPECT_EQ(YGNodeLayoutGetHeight(fresh[i]), YGNodeLayoutGetHeight(live[i]))
+        << "node " << i;
+    EXPECT_EQ(YGNodeLayoutGetTop(fresh[i]), YGNodeLayoutGetTop(live[i]))
+        << "node " << i;
+  }
+
+  YGNodeFreeRecursive(live[0]);
+  YGNodeFreeRecursive(fresh[0]);
+}

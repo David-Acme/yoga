@@ -22,6 +22,63 @@
 
 namespace facebook::yoga {
 
+// The bits of Style::ownerReads() that an item's limits can read through
+static constexpr uint8_t kItemBits = Style::kBoundWidthPercent |
+    Style::kBoundHeightPercent | Style::kSizeWidthPercent |
+    Style::kSizeHeightPercent | Style::kPaddingInBoundWidth |
+    Style::kPaddingInBoundHeight;
+
+// Style::ownerReads() of a flex item, less its percentage sizes where nothing
+// reads them: only the automatic minimum does
+static uint8_t itemOwnerReads(const yoga::Node* const child) {
+  uint8_t reads = child->style().ownerReads();
+  constexpr uint8_t percentSizes =
+      Style::kSizeWidthPercent | Style::kSizeHeightPercent;
+  if ((reads & percentSizes) != 0 &&
+      child->hasErrata(Errata::MinSizeUndefinedInsteadOfAuto)) {
+    reads = static_cast<uint8_t>(reads & ~percentSizes);
+  }
+  return reads;
+}
+
+// Records on the visit of `container` which sizes of its owner the minimum and
+// maximum main sizes of its items read, from the OR of itemOwnerReads()
+static void addItemOwnerReads(
+    yoga::Node* const container,
+    const FlexDirection mainAxis,
+    const uint8_t itemReads) {
+  const int axis = isRow(mainAxis) ? 0 : 1;
+  uint8_t reuse = 0;
+  if ((itemReads &
+       ((Style::kBoundWidthPercent | Style::kSizeWidthPercent) << axis)) != 0) {
+    reuse = static_cast<uint8_t>(CachedMeasurement::kReadsOwnerWidth << axis);
+  }
+  // Padding resolves against the owner's width on both axes
+  if ((itemReads & (Style::kPaddingInBoundWidth << axis)) != 0) {
+    reuse |= CachedMeasurement::kReadsOwnerWidth;
+  }
+  // Without bit 7 the items resolve against the container's own size
+  if (reuse != 0 &&
+      container->hasErrata(
+          Errata::FlexItemPercentMinMaxAgainstContainerOwner) &&
+      !container->hasErrata(Errata::CacheReusesNearbySizes)) {
+    container->getLayout().addVisitReuse(reuse);
+  }
+}
+
+void recordItemOwnerReads(
+    yoga::Node* const container,
+    const FlexDirection mainAxis) {
+  uint8_t itemReads = 0;
+  for (const yoga::Node* const child : container->getLayoutChildren()) {
+    if (child->style().display() != Display::None &&
+        child->style().positionType() != PositionType::Absolute) {
+      itemReads |= itemOwnerReads(child);
+    }
+  }
+  addItemOwnerReads(container, mainAxis, itemReads);
+}
+
 FlexLine calculateFlexLine(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -43,6 +100,7 @@ FlexLine calculateFlexLine(
   yoga::Node* firstElementInLine = nullptr;
 
   float sizeConsumedIncludingMinConstraint = 0;
+  uint8_t itemReads = 0;
   const Direction direction = node->resolveDirection(ownerDirection);
   const FlexDirection mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
@@ -68,6 +126,7 @@ FlexLine calculateFlexLine(
     }
 
     child->setLineIndex(lineCount);
+    itemReads |= child->style().ownerReads();
     const float childMarginMainAxis =
         child->style().computeMarginForAxis(mainAxis, availableInnerWidth);
     const float childLeadingGapMainAxis =
@@ -122,6 +181,19 @@ FlexLine calculateFlexLine(
 
     assert(itemCount < items.capacity());
     itemsInFlow[itemCount++] = child;
+  }
+
+  // Few lines have an item with such a percentage: look at each one only then,
+  // at those of the line and at the one that did not fit, which broke it
+  if ((itemReads & kItemBits) != 0) [[unlikely]] {
+    uint8_t reads = 0;
+    for (size_t i = 0; i < itemCount; i++) {
+      reads |= itemOwnerReads(itemsInFlow[i]);
+    }
+    if (iterator != childrenEnd) {
+      reads |= itemOwnerReads(*iterator);
+    }
+    addItemOwnerReads(node, mainAxis, reads);
   }
 
   // The total flex factor needs to be floored to 1.
