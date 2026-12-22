@@ -26,6 +26,11 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
+  used freed memory once that parent was gone. Its results are reset, as after
+  `YGNodeRemoveChild`.
+- A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
+  could answer from its cache and leave the child without a size.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a

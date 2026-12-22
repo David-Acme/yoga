@@ -1,0 +1,84 @@
+# A swap keeps the parent's cache only for a clean copy of the replaced child
+
+Status: Proposed, 2026-12-21.
+
+## Context
+
+`YGNodeSwapChild` put a child in place of another and did nothing else, as
+[upstream does](https://github.com/react/yoga/blob/b38f93241eed496eeceeec049f4f9da6c4b86a86/yoga/YGNode.cpp):
+
+- The replaced child kept pointing at its owner. Once the owner was freed, a
+  style change on the child, or freeing it, used freed memory.
+- The parent stayed clean, so its next layout could answer from the cache. A new
+  child of another size was not laid out and read NaN, and two swaps that
+  reordered children moved nothing.
+
+The first has one answer: take the replaced child out as `YGNodeRemoveChild`
+does, and leave a child that another node owns. The second needs a choice,
+because of who calls the swap:
+
+- React Native does not call it. It sets the owner, calls the C++
+  [`Node::replaceChild`](https://github.com/facebook/react-native/blob/6699960b46e3160e54a15f8967942559760e2f85/packages/react-native/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp#L266-L312)
+  and [decides what is dirty itself](https://github.com/facebook/react-native/blob/6699960b46e3160e54a15f8967942559760e2f85/packages/react-native/ReactCommon/react/renderer/components/view/YogaLayoutableShadowNode.cpp#L362-L422).
+- The Java binding calls it from `swapChildAt` and from
+  [`cloneWithChildren`](../../../java/com/facebook/yoga/YogaNodeJNIBase.kt),
+  which puts a clone of each child into a clone of its parent, and relies on the
+  clone keeping its cache.
+
+## Options considered
+
+Instructions for `cloneWithChildren` of a laid out tree, then for the layout of
+the clone, with the flags of the benchmark, x86-64:
+
+TABLE
+
+- **A stamp that a layout gives a node when it cleans it (chosen).** A clone
+  takes the stamp of its original, so two clean nodes with one stamp are copies
+  of one laid out state. The check does not grow with the subtree.
+- **Never mark the parent, as upstream.** Lost: wrong results.
+- **Always mark it when the child changes.** Lost: a cloned tree lays out every
+  node with children again. Reopen if no caller clones whole trees.
+- **Compare the two subtrees: style, callbacks and results.** Lost: each level
+  compares everything below it, so a clone costs the square of the depth, more
+  than the layout it saves. Reopen if the stamp has to go.
+- **A 32-bit stamp.** Lost: it wraps within days in a busy process. 56 bits fit
+  in the same padding.
+- **A stamp given when a node is dirtied.** Lost: a clone of a dirty node would
+  share it, and both can change with no new one. `YGNodeClone` would have to
+  renew it, and a C++ copy would not. Reopen if the atomic add shows in a
+  benchmark.
+
+## Decision
+
+`YGNodeSwapChild` marks the parent dirty unless the new child lays out as the
+replaced one. The
+[reference](../reference/measurement-cache.md#a-child-replaced-by-ygnodeswapchild)
+lists the conditions.
+
+## Consequences
+
+- A replaced child that only the parent owned has no owner, is dirty and has its
+  results reset. Before, they stayed readable.
+- The swap now calls the parent's dirtied function when it marks it.
+- A layout or a change of either node since the clone makes the swap mark the
+  parent, also where the results would have been the same. That costs a layout,
+  never a result.
+- `Node` keeps its size. Each node that a layout cleans takes one atomic add on a
+  counter that all threads share.
+- Below the new child, a context or function set on a laid out node without
+  `YGNodeMarkDirty` goes unseen, as it does in place.
+- The Java object of a replaced child still returns its old owner. The binding
+  is not changed.
+- This supersedes one consequence of
+  [decision 0015](0015-depth-after-the-2d-layout.md): after `YGNodeSwapChild` the
+  replaced node no longer has its old owner.
+
+## Confirmation
+
+`tests/YGNodeSwapChildTest.cpp`, run under AddressSanitizer: each condition of
+the reference, ownership, lifetime and reordering.
+
+## Sources
+
+- The upstream code and the React Native file linked above.
+- `java/com/facebook/yoga/YogaNodeJNIBase.kt`.

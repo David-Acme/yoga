@@ -126,6 +126,25 @@ None of them adds an [erratum](reference/errata.md).
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
 
+### Children replaced by `YGNodeSwapChild`
+
+- **Wrong:** the replaced child kept pointing at its owner, and used freed memory
+  once the owner was gone. The owner stayed clean, so its next layout could
+  answer from the cache and leave a new child without a size.
+- **Changed:** a replaced child that only this node owns is taken out as by
+  `YGNodeRemoveChild`. The node is marked dirty unless the new child is a clean
+  copy of the replaced one
+  ([when the cache holds](reference/measurement-cache.md#a-child-replaced-by-ygnodeswapchild)).
+  `yoga/YGNode.{h,cpp}` and `yoga/node/Node.{h,cpp}`.
+- **Commits:** `f3d89b32`, test `05763c69`.
+- **Upstream:** the code at `b38f9324` does both; no issue or pull request
+  recorded.
+- **Effect:** EFFECT
+- **Supersedes:** the consequence of
+  [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
+  node keeps its old owner.
+- **Decision:** [swap and the cache](decisions/draft-swap-child.md).
+
 ## Tools
 
 `nacar/bench/` also measures
@@ -145,5 +164,6 @@ These can conflict on an upstream merge.
 | Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                     |
 | Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                     |
 | `tests/`                                                            | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
+| new `tests/YGNodeSwapChildTest.cpp`                         | Children replaced by a swap                                        | `05763c69`                                     |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)    |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |
