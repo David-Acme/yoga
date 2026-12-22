@@ -81,9 +81,7 @@ static bool isHeightDefiniteForFlexBases(
     const SizingMode heightSizingMode,
     const float ownerHeight,
     const uint32_t depth) {
-  // Nothing reads it without items, and the erratum keeps the old rules
-  if (node->getChildCount() == 0 ||
-      node->hasErrata(Errata::FlexBasisKeptBetweenPasses)) {
+  if (node->hasErrata(Errata::FlexBasisKeptBetweenPasses)) {
     return true;
   }
   if (heightSizingMode != SizingMode::StretchFit) {
@@ -3160,9 +3158,11 @@ bool calculateLayoutInternal(
     (performLayout ? layoutMarkerData.cachedLayouts
                    : layoutMarkerData.cachedMeasures) += 1;
   } else {
-    const bool isHeightDefinite = isHeightDefiniteForFlexBases(
-        node, heightSizingMode, ownerHeight, depth);
-    layout->setIsHeightDefinite(isHeightDefinite);
+    // Only the items of a node read it
+    if (node->getChildCount() != 0) {
+      layout->setIsHeightDefinite(isHeightDefiniteForFlexBases(
+          node, heightSizingMode, ownerHeight, depth));
+    }
 
     // Cache the result of the exact pass under the constraints that requested
     // it
@@ -3235,7 +3235,7 @@ bool calculateLayoutInternal(
     newCacheEntry->ownerWidth = ownerWidth;
     newCacheEntry->ownerHeight = ownerHeight;
     newCacheEntry->hasDefiniteHeight = hasDefiniteHeight;
-    newCacheEntry->isHeightDefinite = isHeightDefinite;
+    newCacheEntry->isHeightDefinite = layout->isHeightDefinite();
   }
 
   if (layout->readsHeightDefiniteness()) {
