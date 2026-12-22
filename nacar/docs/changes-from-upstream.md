@@ -269,7 +269,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   `Node::setStyle`, and a node with an older number counts again before it lays
   out. `yoga/node/Node.{h,cpp}`,
   `yoga/YGNodeStyle.cpp` and `yoga/algorithm/CalculateLayout.cpp`.
-- **Commits:** `588ad26f`, tests `19502775`, `dbf463cd` and `c2340692`.
+- **Commits:** `588ad26f` and `11172439`, tests `19502775`, `dbf463cd`,
+  `c2340692`, `73df616a` and `7d567fd3`.
 - **Upstream:** `314274da` does the same; no issue or pull request recorded.
 - **Effect:** a walk of a node reads one global number. `Node` keeps its size.
 - **Decision:** [shared children](decisions/draft-shared-children-in-clones.md).
