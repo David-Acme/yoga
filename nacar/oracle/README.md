@@ -188,24 +188,24 @@ the class; the failure prints the first seed of that class with a shrunk
 reproduction. The fingerprint is recorded but not gated, since any fix changes
 it.
 
-Base `1959db36` (integrate with the grid rule above), 10000 seeds, 30 steps,
-`--no-isolate`. These are the `extended-baseline.txt` values:
+The `extended-baseline.txt` values, 10000 seeds, 30 steps, `--no-isolate`,
+measured with the fix for cached layout edges on integrate `27af0062`:
 
 | Class                   | Steps | Seeds |
 | ----------------------- | ----- | ----- |
-| `mismatch`              | 7256  | 2150  |
+| `mismatch`              | 4184  | 1280  |
 | `nonfinite`             | 14    | 5     |
 | `dirty`                 | 0     | 0     |
-| `grid`                  | 48916 | 6008  |
-| `clone-mismatch`        | 909   | 579   |
+| `grid`                  | 47982 | 5881  |
+| `clone-mismatch`        | 553   | 347   |
 | `clone-nonfinite`       | 3     | 2     |
 | `clone-dirty`           | 0     | 0     |
-| `clone-grid`            | 6181  | 2849  |
+| `clone-grid`            | 6045  | 2776  |
 | `clone-original-layout` | 0     | 0     |
 | `clone-original-dirty`  | 0     | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `b5cfc598d6b6ec4d`.
+Fingerprint `e08451493d367dcd`.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit
@@ -213,8 +213,8 @@ Fingerprint `b5cfc598d6b6ec4d`.
 - `grid` was 35626 steps in 4392 seeds before the rule above. The rise to 48916
   comes from the rule change, not from a change in Yoga's output: the new check
   compares each node with its own scale and with the unrounded reference, and it
-  also checks scale-0 and Text nodes. The baseline is raised to these counts. It
-  falls only when rounding-final merges.
+  also checks scale-0 and Text nodes. Fixes merged since have lowered the count
+  to the value in the table.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a

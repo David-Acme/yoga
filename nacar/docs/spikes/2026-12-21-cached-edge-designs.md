@@ -43,20 +43,21 @@ bitfields.
 
 ## The design in use
 
-Against `5c672834`, GCC, 46 rows: 41 fail the margin. Flat trees cost 0.5% to
-0.7% more instructions, nested trees up to 0.5% more, text trees from 0.6% fewer
-to 0.4% more. A relayout with no change costs 9 instructions more (848 to 857),
-which is above 0.1% for any design that tests a bit on a cache hit. Layout
-hashes, allocations and measure calls are equal on every row.
+Against `27af0062`, GCC, 46 rows: all 46 fail the margin. Flat trees cost 3.0%
+more instructions on full layouts and root resizes and 1.0% on leaf changes,
+nested trees 0.3% to 2.0% and text trees 0.2% to 1.0%. A relayout with no change
+costs 8 instructions more (783 to 791 flat, 838 to 846 nested and text), which
+is above 0.1% for any design that tests a bit on a cache hit. Layout hashes,
+allocations, bytes and measure calls are equal on every row.
 
 One flex seed, 1234, goes from passing to failing, by 0.000003 on a bottom
 margin. A layout made for a width of 89 is reused for 88.99999, inside the
 cache's tolerance. The margin now matches that layout. Before, a measurement
 overwrote it with the fresh value, which had not placed the box.
 
-Much of the difference is inlining. On `1959db36`, a forced inline of one
-`Style` helper moved `flat-200-full` from +1.5% to -1.4% and `nested-200-full`
-from -0.5% to +0.8%.
+Most of the cost on flat trees is inlining: with the fix, GCC stops inlining
+`measureNodeWithoutChildren`. A trial that forced it inline cost 1.4% on
+`flat-200-full` in place of 3.0%. The hint is not in the code.
 
 ## Verdict
 
