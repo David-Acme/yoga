@@ -38,6 +38,9 @@ struct FlexLineRunningLayout {
   // Set with remainingFreeSpace, before the free space is distributed.
   FlexFactorInUse flexFactorInUse{FlexFactorInUse::None};
 
+  // Whether an item of the line got a processed cross size for `max-content`
+  bool hasMaxContentCrossSize{false};
+
   // The size of the mainDim for the row after considering size, padding, margin
   // and border of flex items. This is used to calculate maxLineDim after going
   // through all the rows to decide on the main axis size of owner.
@@ -143,5 +146,15 @@ void alignFlexLines(
     LayoutData& layoutMarkerData,
     uint32_t depth,
     uint32_t generationCount);
+
+// Sets the node's overflow flag for a line with negative free space, unless
+// float rounding explains the deficit and the items' sizes, summed in double,
+// fit the line
+void setFlexLineOverflow(
+    yoga::Node* node,
+    const FlexLine& line,
+    FlexDirection mainAxis,
+    float innerMainSize,
+    float innerWidth);
 
 } // namespace facebook::yoga

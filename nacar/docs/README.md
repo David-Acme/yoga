@@ -20,21 +20,26 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 
 ## What is true today: reference
 
-| Question                              | Read                                                |
-| ------------------------------------- | --------------------------------------------------- |
-| How does a layout run?                | [Layout algorithm](reference/layout-algorithm.md)   |
-| When is a result reused?              | [Measurement cache](reference/measurement-cache.md) |
-| How are sizes rounded?                | [Pixel rounding](reference/rounding.md)             |
-| Which style values are precomputed?   | [Style](reference/style.md)                         |
-| What does a node store?               | [Node storage](reference/node-storage.md)           |
-| How does depth lay out?               | [Depth](reference/depth.md)                         |
-| Which errata bits exist?              | [Errata registry](reference/errata.md)              |
-| How do I build, and with which flags? | [Build](reference/build.md)                         |
-| What does CI check?                   | [Continuous integration](reference/ci.md)           |
-| How do I run the oracle?              | [Oracle](../oracle/README.md)                       |
-| How do I run the determinism check?   | [Determinism](../determinism/README.md)             |
-| How do I run the benchmark?           | [Benchmark and footprint](reference/benchmark.md)   |
-| How do I compare with a browser?      | [Browser parity](../browser-parity/README.md)       |
+| Question                              | Read                                                        |
+| ------------------------------------- | ----------------------------------------------------------- |
+| How does a layout run?                | [Layout algorithm](reference/layout-algorithm.md)           |
+| When is a result reused?              | [Measurement cache](reference/measurement-cache.md)         |
+| How are sizes rounded?                | [Pixel rounding](reference/rounding.md)                     |
+| Which style values are precomputed?   | [Style](reference/style.md)                                 |
+| What does a node store?               | [Node storage](reference/node-storage.md)                   |
+| How does depth lay out?               | [Depth](reference/depth.md)                                 |
+| Which errata bits exist?              | [Errata registry](reference/errata.md)                      |
+| How does `max-content` size a box?    | [`max-content` sizes](reference/max-content.md)             |
+| When is a flex basis resolved again?  | [Percentage flex bases](reference/percentage-flex-basis.md) |
+| How do grid lanes items align?        | [Grid lanes](reference/grid-lanes.md)                       |
+| When is overflow reported?            | [Flex line overflow](reference/had-overflow.md)             |
+| What happens to a bad index?          | [Index checks](reference/index-checks.md)                   |
+| How do I build, and with which flags? | [Build](reference/build.md)                                 |
+| What does CI check?                   | [Continuous integration](reference/ci.md)                   |
+| How do I run the oracle?              | [Oracle](../oracle/README.md)                               |
+| How do I run the determinism check?   | [Determinism](../determinism/README.md)                     |
+| How do I run the benchmark?           | [Benchmark and footprint](reference/benchmark.md)           |
+| How do I compare with a browser?      | [Browser parity](../browser-parity/README.md)               |
 
 ## How to: guides
 

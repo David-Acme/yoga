@@ -15,6 +15,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [Depth axis](2026-12-21-depth-axis.md)                 | What should a 2D layout engine offer for 3D content?          |
 | 2026-12-21 | [Style memo](2026-12-21-style-memo.md)                 | Where should values derived from the style be kept?           |
 | 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)             | Why is a node visited so often, and what do other engines do? |
+| 2026-12-21 | [`max-content` hot path](max-content-hot-path.md)      | Can layouts without the new features keep their cost?         |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in

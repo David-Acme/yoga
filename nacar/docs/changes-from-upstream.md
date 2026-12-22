@@ -60,6 +60,69 @@ None of them adds an [erratum](reference/errata.md).
 - **Effect:** no layout change. A constant expression with the complement now
   compiles with Clang.
 
+### `max-content` sizes
+
+- **Wrong:** `width`, `height` and `flex-basis` accepted `max-content`, and
+  layout ignored it.
+- **Changed:** they are honoured ([reference](reference/max-content.md)). The
+  path for other items was then made cheaper.
+- **Commits:** `9ed32cea`, `2fd9b858`, `d9b6a2e4`.
+- **Here:** a `min-*` or `max-*` set to `max-content` on its own changes
+  nothing. A resolved size is held in `Style` for one pass
+  ([decision](decisions/draft-max-content-processed-override.md)).
+- **Upstream:** react/yoga#2228, which supersedes #2012.
+- **Effect:** no determinism tree changes. A tree that uses `max-content` can
+  change under Classic: see the
+  [decision](decisions/draft-classic-exceptions.md).
+
+### Percentage flex bases follow the container
+
+- **Wrong:** without the `ContentSizedPercentWidthUnresolved` erratum, a stored
+  flex basis stayed when the size it was resolved against changed.
+- **Changed:** it is resolved again
+  ([reference](reference/percentage-flex-basis.md)).
+- **Commits:** `0d4ac46e`.
+- **Upstream:** react/yoga#2188.
+- **Effect:** 15 determinism trees change, all without the erratum.
+
+### Grid lanes alignment
+
+- **Wrong:** `center` and `end` did not move an item into the free space after it
+  in the stacking axis.
+- **Changed:** they do ([reference](reference/grid-lanes.md)).
+- **Commits:** `d0ce6a27`.
+- **Upstream:** react/yoga#2136.
+- **Effect:** 15 determinism trees change, 16 with Classic forced. All use the
+  `GridLanes` feature.
+
+### Rounding of cached text nodes
+
+- **Wrong:** at a large scale factor, a measured text node grew by a pixel on a
+  relayout.
+- **Changed:** a size that is the float nearest to a whole pixel is whole
+  ([reference](reference/rounding.md)). Other nodes skip the check.
+- **Commits:** `75bf308f`.
+- **Upstream:** react/yoga#2054.
+- **Effect:** no determinism tree changes. All 45 scenarios run fewer
+  instructions.
+
+### Overflow from float rounding
+
+- **Wrong:** a flex line whose items fit could report overflow.
+- **Changed:** a small deficit is summed again in double
+  ([reference](reference/had-overflow.md)).
+- **Commits:** `a58ea1ae`.
+- **Upstream:** react/yoga#2200.
+- **Effect:** no determinism tree changes. Flex layout runs fewer instructions.
+
+### Index checks
+
+- **Wrong:** an out-of-range child or grid track index wrote past storage.
+- **Changed:** it is a fatal error ([reference](reference/index-checks.md)).
+- **Commits:** `ec12b4de`, `6baa50a2`.
+- **Upstream:** react/yoga#1971, #1973.
+- **Effect:** no layout change.
+
 ### Width and height resolved when the style changes
 
 - **Slow:** layout worked out the processed width and height of every node, from

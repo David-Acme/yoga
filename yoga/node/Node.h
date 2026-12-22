@@ -200,6 +200,16 @@ class YG_EXPORT Node : public ::YGNode {
     return style_.processedDimension(dimension);
   }
 
+  // Replaces a processed dimension, as layout does with a `max-content` size
+  // it has resolved for the rest of its owner's layout pass, which resets it.
+  void setProcessedDimension(Dimension dimension, Style::SizeLength value) {
+    style_.overrideProcessedDimension(dimension, value);
+  }
+
+  void resetProcessedDimensions() {
+    style_.resetProcessedDimensions();
+  }
+
   FloatOptional getResolvedDimension(
       Direction direction,
       Dimension dimension,

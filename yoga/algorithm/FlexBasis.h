@@ -365,6 +365,25 @@ inline bool canStretchAspectRatioItemForBasis(
       !child->style().flexEndMarginIsAuto(crossAxis, direction);
 }
 
+// Computes the flex base size of `child` if it has a `max-content` flex basis,
+// width or height, and returns whether it did. A percentage width reads as auto
+// where `percentWidthIsIndefinite`, as on the ordinary path.
+bool tryComputeMaxContentFlexBasis(
+    const yoga::Node* node,
+    yoga::Node* child,
+    float width,
+    SizingMode widthMode,
+    float height,
+    float ownerWidth,
+    float ownerHeight,
+    SizingMode heightMode,
+    Direction direction,
+    LayoutData& layoutMarkerData,
+    uint32_t depth,
+    uint32_t generationCount,
+    Style::SizeLength styleFlexBasis,
+    bool percentWidthIsIndefinite);
+
 // Returns whether the flex base size it sets is the item's contribution to the
 // width of a row sized by its content and differs from the item's flex basis,
 // which the item flexes from once the row has that width.
@@ -405,8 +424,12 @@ inline bool computeFlexBasisForChild(
             styleFlexBasis, direction, mainAxis, mainAxisOwnerSize, ownerWidth)
       : FloatOptional{};
 
-  const bool webFlexBasis =
-      hasLengthBasis && child->getConfig()->useWebFlexBasis();
+  // A container whose style sets `max-content` is measured without a main
+  // size, where its items' flex bases in points count, as under `WebFlexBasis`
+  // (css-flexbox-1 §9.9.3)
+  const bool webFlexBasis = hasLengthBasis &&
+      (child->getConfig()->useWebFlexBasis() ||
+       (yoga::isUndefined(mainAxisSize) && node->style().hasMaxContentSize()));
   const bool hasExactMainSize =
       (isMainAxisRow ? widthMode : heightMode) == SizingMode::StretchFit;
 
@@ -447,10 +470,17 @@ inline bool computeFlexBasisForChild(
     // the item's flex base size.
     usesMaxContentContribution = styleFlexBasis.isPoints() &&
         (yoga::isUndefined(mainAxisSize) || isFlexibleLengthInContentSizedRow);
-    flexBasisCapsContent =
-        usesMaxContentContribution && child->resolveFlexGrow() == 0;
-    flexBasisFloorsContent =
-        usesMaxContentContribution && child->resolveFlexShrink() == 0;
+    // Without `WebFlexBasis`, a container that sets `max-content` leaves the
+    // content uncapped: Yoga gives an item with a length flex basis no
+    // automatic minimum, which in CSS keeps at least the content's min-content
+    // size (css-flexbox-1 §4.5). A column floors it by the flex basis whatever
+    // the item's shrink factor, as its height comes from its items' flex bases.
+    const bool isMaxContentMeasurement = !child->getConfig()->useWebFlexBasis();
+    flexBasisCapsContent = usesMaxContentContribution &&
+        child->resolveFlexGrow() == 0 && !isMaxContentMeasurement;
+    flexBasisFloorsContent = usesMaxContentContribution &&
+        (child->resolveFlexShrink() == 0 ||
+         (!isMainAxisRow && isMaxContentMeasurement));
   }
 
   if (useResolvedFlexBasis) {
@@ -458,8 +488,17 @@ inline bool computeFlexBasisForChild(
     // content, if the container was first measured with no main size. Replace
     // it once the container has an exact main size, where the items flex from
     // their flex bases. A container sized by its content within an available
-    // size keeps it, as the item's contribution to that size.
+    // size keeps it, as the item's contribution to that size. Without the
+    // erratum, a container resolves a percentage basis, and the length basis
+    // of an item with percentage padding, every time instead: they resolve
+    // against its main size and width, which may differ from when they were
+    // stored, in a later layout or when a root is laid out at the width its
+    // measurement found. For these items this replaces the rules above.
+    const bool resolvesAgainstContainer =
+        (styleFlexBasis.isPercent() || child->style().hasPercentPadding()) &&
+        !node->hasErrata(Errata::ContentSizedPercentWidthUnresolved);
     if (child->getLayout().computedFlexBasis.isUndefined() ||
+        resolvesAgainstContainer ||
         (webFlexBasis &&
          (hasExactMainSize ||
           child->getLayout().computedFlexBasisGeneration != generationCount))) {
@@ -476,6 +515,24 @@ inline bool computeFlexBasisForChild(
             resolvedFlexBasis,
             FloatOptional(paddingAndBorderForAxis(
                 child, mainAxis, direction, ownerWidth))));
+  } else if (
+      child->style().hasMaxContentSize() &&
+      tryComputeMaxContentFlexBasis(
+          node,
+          child,
+          width,
+          widthMode,
+          height,
+          ownerWidth,
+          ownerHeight,
+          heightMode,
+          direction,
+          layoutMarkerData,
+          depth,
+          generationCount,
+          styleFlexBasis,
+          isFlexibleLengthInContentSizedRow)) [[unlikely]] {
+    // The flex base size comes from a `max-content` size
   } else {
     // A percentage width would resolve against the width the contribution is
     // for, so the contribution comes from the item's content instead

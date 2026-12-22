@@ -29,6 +29,7 @@
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/MinContent.h>
 #include <yoga/algorithm/PixelGrid.h>
 #include <yoga/algorithm/SizingMode.h>
@@ -837,6 +838,56 @@ static bool resolveCrossSizeBeforeAspectRatio(
   return true;
 }
 
+// Resolves the `max-content` cross size of a flex item in the line loop, kept
+// out of line so that the loop's common path stays small.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+static void resolveMaxContentCrossSizeOfItem(
+    yoga::Node* const child,
+    const FlexDirection crossAxis,
+    const float childMainSize,
+    const Direction direction,
+    const float availableInnerWidth,
+    const float ownerHeightForChildren,
+    LayoutData& layoutMarkerData,
+    const uint32_t depth,
+    const uint32_t generationCount,
+    float& childCrossSize,
+    SizingMode& childCrossSizingMode) {
+  const SizedAxis crossSize = resolveMaxContentCrossSize(
+      child,
+      crossAxis,
+      childMainSize,
+      direction,
+      availableInnerWidth,
+      ownerHeightForChildren,
+      layoutMarkerData,
+      depth,
+      generationCount);
+  childCrossSize = crossSize.size;
+  childCrossSizingMode = crossSize.sizingMode;
+}
+
+// Recomputes the processed sizes that the line loop replaced, which hold for
+// one pass only. Out of line, as resolveMaxContentCrossSizeOfItem is.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+static void resetMaxContentCrossSizes(yoga::Node* const node) {
+  for (auto child : node->getLayoutChildren()) {
+    if (child->style().hasMaxContentSize()) {
+      child->resetProcessedDimensions();
+    }
+  }
+}
+
 // It distributes the free space to the flexible items and ensures that the size
 // of the flex items abide the min and max constraints. At the end of this
 // function the child nodes would have proper size. Prior using this function
@@ -985,12 +1036,31 @@ static float distributeFreeSpaceSecondPass(
 
     const auto& childStyle = currentLineChild->style();
     const Align alignItem = resolveChildAlignment(node, currentLineChild);
-    const bool hasDefiniteCrossSize = currentLineChild->hasDefiniteLength(
+    bool hasDefiniteCrossSize = currentLineChild->hasDefiniteLength(
         dimension(crossAxis), availableInnerCrossDim);
     const FloatOptional aspectRatio = childStyle.aspectRatio();
     const bool respectCrossSize = aspectRatio.isDefined() &&
         !currentLineChild->hasErrata(Errata::FlexAspectRatioOverridesCrossSize);
-    if (aspectRatio.isDefined()) {
+    if (!hasDefiniteCrossSize && childStyle.hasMaxContentSize() &&
+        currentLineChild->getProcessedDimension(dimension(crossAxis))
+            .isMaxContent()) [[unlikely]] {
+      // A `max-content` cross size is the item's content size, which is not
+      // stretched (css-sizing-3 §3.2) and is definite once resolved here
+      resolveMaxContentCrossSizeOfItem(
+          currentLineChild,
+          crossAxis,
+          childMainSize,
+          direction,
+          availableInnerWidth,
+          ownerHeightForChildren,
+          layoutMarkerData,
+          depth,
+          generationCount,
+          childCrossSize,
+          childCrossSizingMode);
+      flexLine.layout.hasMaxContentCrossSize = true;
+      hasDefiniteCrossSize = true;
+    } else if (aspectRatio.isDefined()) {
       if (!respectCrossSize ||
           !resolveCrossSizeBeforeAspectRatio(
               node,
@@ -1115,9 +1185,9 @@ static float distributeFreeSpaceSecondPass(
         layoutMarkerData,
         depth,
         generationCount);
-    node->setLayoutHadOverflow(
-        node->getLayout().hadOverflow() ||
-        currentLineChild->getLayout().hadOverflow());
+    if (currentLineChild->getLayout().hadOverflow()) {
+      node->setLayoutHadOverflow(true);
+    }
   }
   return deltaFreeSpace;
 }
@@ -2051,8 +2121,13 @@ std::optional<float> calculateLayoutImpl(
   }
 
   const auto childCount = node->getLayoutChildCount();
-  // A grid container without children still has the size of its tracks
-  if (childCount == 0 && node->style().display() != Display::Grid) {
+  // A grid or grid lanes container without children still has the size of its
+  // tracks
+  if (const Display display = node->style().display(); childCount == 0 &&
+      ((display != Display::Grid && display != Display::GridLanes) ||
+       (display == Display::GridLanes &&
+        !node->getConfig()->isExperimentalFeatureEnabled(
+            ExperimentalFeature::GridLanes)))) {
     measureNodeWithoutChildren(
         node,
         direction,
@@ -2293,6 +2368,7 @@ std::optional<float> calculateLayoutImpl(
 
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
+  bool hasMaxContentCrossSizes = false;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
   FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
@@ -2423,9 +2499,15 @@ std::optional<float> calculateLayoutImpl(
           generationCount);
     }
 
-    node->setLayoutHadOverflow(
-        node->getLayout().hadOverflow() ||
-        (flexLine.layout.remainingFreeSpace < 0));
+    // Float rounding can leave negative free space where the items fit, so
+    // check it against the items' sizes
+    if (flexLine.layout.remainingFreeSpace < 0 &&
+        !node->getLayout().hadOverflow()) {
+      setFlexLineOverflow(
+          node, flexLine, mainAxis, availableInnerMainDim, availableInnerWidth);
+    }
+
+    hasMaxContentCrossSizes |= flexLine.layout.hasMaxContentCrossSize;
 
     // STEP 6: MAIN-AXIS JUSTIFICATION & CROSS-AXIS SIZE DETERMINATION
 
@@ -2610,8 +2692,8 @@ std::optional<float> calculateLayoutImpl(
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim / 2);
           } else if (child->style().flexEndMarginIsAuto(crossAxis, direction)) {
             // No-Op
-          } else if (child->style().flexStartMarginIsAuto(
-                         crossAxis, direction)) {
+          } else if (
+              child->style().flexStartMarginIsAuto(crossAxis, direction)) {
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim);
           } else if (alignItem == Align::FlexStart) {
             // No-Op
@@ -2835,6 +2917,9 @@ std::optional<float> calculateLayoutImpl(
           availableInnerWidth,
           availableInnerHeight);
     }
+  }
+  if (hasMaxContentCrossSizes) [[unlikely]] {
+    resetMaxContentCrossSizes(node);
   }
   return std::nullopt;
 }
@@ -3157,10 +3242,11 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Width, ownerWidth, ownerWidth)
-                 .isDefined()) {
+  } else if (
+      style
+          .resolvedMaxDimension(
+              direction, Dimension::Width, ownerWidth, ownerWidth)
+          .isDefined()) {
     width = style
                 .resolvedMaxDimension(
                     direction, Dimension::Width, ownerWidth, ownerWidth)
@@ -3184,10 +3270,11 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Height, ownerHeight, ownerWidth)
-                 .isDefined()) {
+  } else if (
+      style
+          .resolvedMaxDimension(
+              direction, Dimension::Height, ownerHeight, ownerWidth)
+          .isDefined()) {
     height = style
                  .resolvedMaxDimension(
                      direction, Dimension::Height, ownerHeight, ownerWidth)
@@ -3203,6 +3290,24 @@ void calculateLayout(
           ExperimentalFeature::FixFlexBasisFitContent)
       ? currentGenerationCount
       : gCurrentGenerationCount.load(std::memory_order_relaxed);
+  if (node->style().hasMaxContentSize() &&
+      (node->getProcessedDimension(Dimension::Width).isMaxContent() ||
+       node->getProcessedDimension(Dimension::Height).isMaxContent()))
+      [[unlikely]] {
+    const auto [rootWidth, rootHeight] = resolveMaxContentRootSize(
+        node,
+        ownerDirection,
+        ownerWidth,
+        ownerHeight,
+        {width, widthSizingMode},
+        {height, heightSizingMode},
+        markerData,
+        generationCount);
+    width = rootWidth.size;
+    widthSizingMode = rootWidth.sizingMode;
+    height = rootHeight.size;
+    heightSizingMode = rootHeight.sizingMode;
+  }
   // A root with no width to fill takes its width from its content, to which
   // the children's percentages contribute as `auto`. The percentages then
   // resolve against that width (css-sizing-3 §5.2.1). So measure the root at
