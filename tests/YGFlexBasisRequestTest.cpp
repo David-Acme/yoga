@@ -958,3 +958,40 @@ TEST(YogaTest, percent_flex_basis_in_a_grid_item_of_a_grid_without_height) {
 
   YGNodeFreeRecursive(grid);
 }
+
+// A grid item is not an item of a column (css-flexbox-1 §9.8 is about flex
+// items), whatever the grid's flex-direction, which a grid does not read. Its
+// height is its own, or its stretched size, beside any flex basis
+TEST(YogaTest, percent_flex_basis_in_a_grid_item_with_its_own_height) {
+  for (const auto direction : {YGFlexDirectionColumn, YGFlexDirectionRow}) {
+    const auto build = [direction] {
+      std::array<YGNodeRef, 4> node{
+          YGNodeNew(), YGNodeNew(), YGNodeNew(), YGNodeNew()};
+      const auto [root, grid, item, half] = node;
+      YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+      YGNodeStyleSetFlexDirection(grid, direction);
+      YGNodeStyleSetWidth(grid, 40);
+      YGNodeStyleSetAlignItems(grid, YGAlignBaseline);
+      YGNodeStyleSetHeight(item, 80);
+      YGNodeStyleSetFlexBasisPercent(item, 50);
+      YGNodeStyleSetFlexBasisPercent(half, 50);
+      YGNodeInsertChild(root, grid, 0);
+      YGNodeInsertChild(grid, item, 0);
+      YGNodeInsertChild(item, half, 0);
+      return node;
+    };
+
+    const auto live = build();
+    YGNodeCalculateLayout(live[0], YGUndefined, 100, YGDirectionLTR);
+    YGNodeCalculateLayout(live[0], 100, 200, YGDirectionLTR);
+    YGNodeCalculateLayout(live[0], YGUndefined, 100, YGDirectionLTR);
+    const auto fresh = build();
+    YGNodeCalculateLayout(fresh[0], YGUndefined, 100, YGDirectionLTR);
+
+    EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(fresh[3])) << direction;
+    EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(live[3])) << direction;
+
+    YGNodeFreeRecursive(live[0]);
+    YGNodeFreeRecursive(fresh[0]);
+  }
+}
