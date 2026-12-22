@@ -224,10 +224,8 @@ struct Tree {
   YGNodeRef leaf;
 };
 
-static Tree makeTree(
-    Limits limits,
-    YGFlexDirection direction,
-    YGPositionType position) {
+static Tree
+makeTree(Limits limits, YGFlexDirection direction, YGPositionType position) {
   Tree tree{YGNodeNew(), YGNodeNew(), YGNodeNew(), YGNodeNew()};
   YGNodeStyleSetWidth(tree.root, 600);
   YGNodeStyleSetAlignItems(tree.root, YGAlignFlexStart);
@@ -264,8 +262,8 @@ TEST(YogaTest, min_above_max_relayout_matches_a_fresh_tree) {
       for (const auto position :
            {YGPositionTypeRelative, YGPositionTypeAbsolute}) {
         const Tree live = makeTree(limits, direction, position);
-        for (const float width : {300.0f, 100.0f, 500.0f, 200.0f, 201.0f,
-                                  80.0f, 300.0f}) {
+        for (const float width :
+             {300.0f, 100.0f, 500.0f, 200.0f, 201.0f, 80.0f, 300.0f}) {
           const Tree fresh = makeTree(limits, direction, position);
           for (const Tree& tree : {live, fresh}) {
             YGNodeStyleSetWidth(tree.container, width);
@@ -330,13 +328,13 @@ TEST(YogaTest, min_above_max_content_is_measured_in_the_minimum_for_lengths) {
   EXPECT_FLOAT_EQ(
       30, narrowHeight(lengths, YGErrataMaxDimensionOverridesMinDimension));
   EXPECT_FLOAT_EQ(30, narrowHeight([](YGNodeRef node) {
-    YGNodeStyleSetMinWidth(node, 150);
-    YGNodeStyleSetMaxWidthPercent(node, 50);
-  }));
+                    YGNodeStyleSetMinWidth(node, 150);
+                    YGNodeStyleSetMaxWidthPercent(node, 50);
+                  }));
   EXPECT_FLOAT_EQ(30, narrowHeight([](YGNodeRef node) {
-    YGNodeStyleSetMinWidthPercent(node, 200);
-    YGNodeStyleSetMaxWidth(node, 100);
-  }));
+                    YGNodeStyleSetMinWidthPercent(node, 200);
+                    YGNodeStyleSetMaxWidth(node, 100);
+                  }));
 }
 
 TEST(YogaTest, min_above_max_negative_maximum_is_no_conflict) {

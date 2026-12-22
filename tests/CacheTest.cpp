@@ -276,8 +276,11 @@ TEST_F(CacheTest, pixelGridRoundingMakesSubPixelSpecsEquivalent) {
   EXPECT_FALSE(reuses());
   config_->addErrata(Errata::CacheReusesNearbySizes);
   EXPECT_TRUE(reuses());
+  // The tolerance the owner sizes of a cached result are compared with
+  EXPECT_EQ(0.0001f, config_->getCacheTolerance());
   config_->removeErrata(Errata::CacheReusesNearbySizes);
   EXPECT_FALSE(reuses());
+  EXPECT_EQ(0.0f, config_->getCacheTolerance());
 }
 
 } // namespace facebook::yoga
