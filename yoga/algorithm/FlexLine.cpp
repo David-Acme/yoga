@@ -15,6 +15,7 @@
 #include <yoga/algorithm/Baseline.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
@@ -79,6 +80,8 @@ void recordItemOwnerReads(
   addItemOwnerReads(container, mainAxis, itemReads);
 }
 
+// Flattened: runs for every flex line
+YOGA_FLATTEN
 FlexLine calculateFlexLine(
     yoga::Node* const node,
     const Direction ownerDirection,

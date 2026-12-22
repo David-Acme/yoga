@@ -140,6 +140,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
+  Clang, and no longer changes speed when code is added to an unrelated path.
+  The library's code is about 10 % larger with GCC and 3 % with Clang.
 - Setting the point scale factor of a configuration that no layout has read, as
   React Native does for each node it clones, no longer makes every tree round
   all its nodes again.

@@ -27,6 +27,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
@@ -353,6 +354,8 @@ static void measureNodeWithMeasureFunc(
 
 // For nodes with no children, use the available values if they were provided,
 // or the minimum size as indicated by the padding and border sizes.
+// Flattened: runs for every empty leaf
+YOGA_FLATTEN
 static void measureNodeWithoutChildren(
     yoga::Node* const node,
     const Direction direction,
@@ -404,6 +407,8 @@ inline bool isFixedSize(float dim, SizingMode sizingMode) {
        dim <= 0.0);
 }
 
+// Flattened: runs for every node measured at a fixed size
+YOGA_FLATTEN
 static bool measureNodeWithFixedSize(
     yoga::Node* const node,
     const Direction direction,
@@ -606,6 +611,8 @@ float calculateAvailableInnerDimension(
 // container is walked again for a new `ownerWidth` only when a percentage
 // padding or margin in it or below it resolves against it or, for its height,
 // when a measured leaf below it is measured at it.
+// Out of line: a flattened caller does not take in the min-content walk
+YOGA_NOINLINE
 static MinContentSize computeMinContentMainSize(
     yoga::Node* const node,
     const FlexDirection requestedAxis,
@@ -668,6 +675,8 @@ static float wrappingRowContentWidth(
 // their margins and the gaps between them. Yoga's general min-content width
 // does not apply the cap and the floor. Undefined where the row states its
 // own min-content width.
+// Out of line: a flattened caller does not take in the min-content walk
+YOGA_NOINLINE
 static float computeMinContentInnerWidthOfFlexedRow(
     yoga::Node* const node,
     const FlexDirection mainAxis,
@@ -733,6 +742,8 @@ static float computeMinContentInnerWidthOfFlexedRow(
 // transferred (aspect-ratio × cross-size) suggestion replacing the
 // specified-size leg when the item has an aspect ratio but no specified
 // main size. See https://www.w3.org/TR/css-flexbox-1/#min-size-auto.
+// Out of line: a flattened caller does not take in the min-content walk
+YOGA_NOINLINE
 static FloatOptional computeAutoMinMainSize(
     yoga::Node* const child,
     const FlexDirection mainAxis,
@@ -1028,6 +1039,8 @@ static void resetMaxContentCrossSizes(yoga::Node* const node) {
 // of the flex items abide the min and max constraints. At the end of this
 // function the child nodes would have proper size. Prior using this function
 // please ensure that distributeFreeSpaceFirstPass is called.
+// Flattened: runs for every item of a flexed line
+YOGA_FLATTEN
 static float distributeFreeSpaceSecondPass(
     FlexLine& flexLine,
     yoga::Node* const node,
@@ -1324,6 +1337,8 @@ static float distributeFreeSpaceSecondPass(
 // It distributes the free space to the flexible items and freezes the items
 // whose min and max constraints trigger at those bounds. It returns how far the
 // frozen items grew or shrank, which is no longer free for the second pass.
+// Flattened: runs for every item of a flexed line
+YOGA_FLATTEN
 static float distributeFreeSpaceFirstPass(
     yoga::Node* const node,
     FlexLine& flexLine,
@@ -1704,6 +1719,8 @@ static void resolveFlexibleLength(
   flexLine.layout.remainingFreeSpace = originalFreeSpace - distributedFreeSpace;
 }
 
+// Flattened: runs for every flex line
+YOGA_FLATTEN
 static void justifyMainAxis(
     yoga::Node* const node,
     FlexLine& flexLine,
@@ -1906,7 +1923,8 @@ static void justifyMainAxis(
 // Update the space a line can fill. Return whether the line sizes itself from
 // its content when distributing free space.
 template <bool useRowContributions>
-static bool sizeFlexLine(
+// Flattened: runs for every flex line
+YOGA_FLATTEN static bool sizeFlexLine(
     yoga::Node* node,
     Direction direction,
     FlexDirection mainAxis,
@@ -1990,6 +2008,8 @@ static bool sizeFlexLine(
   return true;
 }
 
+// Out of line: a flattened caller does not take in the content sizing
+YOGA_NOINLINE
 static float contentSizedRowWidth(
     yoga::Node* node,
     Direction direction,
@@ -3084,6 +3104,8 @@ static bool isCachedForOwnerSize(
 //  Input parameters are the same as calculateLayoutImpl (see above)
 //  Return parameter is true if layout was performed, false if skipped
 //
+// Out of line: a flattened caller would take in the whole engine
+YOGA_NOINLINE
 bool calculateLayoutInternal(
     yoga::Node* const node,
     const float availableWidth,
