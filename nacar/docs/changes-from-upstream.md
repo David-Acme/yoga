@@ -482,6 +482,68 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   than on `38c85089`, with the same allocations.
 - **Study:** [grid item definiteness](spikes/2026-12-22-grid-item-definiteness.md).
 
+### A grid container reads no `flex-direction`
+
+- **Wrong:** the min-content walk added up or compared a grid's items by its
+  `flex-direction` and `flex-wrap`, and a grid in a row was measured without the
+  row's width only with `flex-direction: row`. Neither property applies to a
+  grid container.
+- **Changed:** the walk takes a grid's items to make one row where the grid
+  states one row and no more, and one column otherwise. A grid in a row is
+  measured without the row's width, as a flex row is. `yoga/algorithm/MinContent.h`,
+  `FlexBasis.h` and `GridContainer.h`.
+- **Commits:** `e2e12d9a` and `0933f926`, tests `3613e5f0` and `bb8f9666`.
+- **Effect:** the measurement changes only without the errata `StretchFlexBasis`
+  and `FitContentRowKeepsMaxContentWidth`. The walk runs without
+  `MinSizeUndefinedInsteadOfAuto` or `FitContentRowKeepsMaxContentWidth`, and
+  also in a wrapping row sized to fit its content with
+  `ExperimentalFeature::WebFlexBasis`, under every errata setting. That is the
+  one case where `Classic` output changes: there a grid with `row` made the row
+  as wide as all its items. No erratum keeps it, since `Classic` keeps the
+  geometry of stable behaviour and the feature is experimental
+  ([decision 0016](decisions/0016-classic-exceptions.md)). No determinism tree
+  changes, with `Classic` forced or not.
+- **Left:** a grid with several columns and rows answers with its widest item.
+  Chrome 159 gives the width of the columns: 50 for two `auto` or `1fr` columns
+  with items 30 and 20 wide, 80 for two 40px columns, and 60 for grid lanes with
+  two rows and four items 30 wide, where the engine gives 30.
+- **Cost:** on top of [decision 0038](decisions/0038-inline-shape.md), 72 of 103
+  bench rows take fewer instructions and 12 rise by 0.11% to 0.27%: `list` full
+  layouts and `nested`. No row rises against the commit before both changes.
+  The rise is about three instructions for each item in
+  `distributeFreeSpaceSecondPass`, in trees that do no work of the fix: GCC
+  orders the tests of an item's alignment differently
+  ([decision 0019](decisions/0019-a-fix-may-cost.md)). Forms measured, and what
+  each gave:
+
+  | Form                                                                  | Result                                |
+  | --------------------------------------------------------------------- | ------------------------------------- |
+  | The baseline test of `resolveChildAlignment` marked unlikely          | The same 12 rows                      |
+  | The same test out of line                                             | 8 rows, up to +0.31%                  |
+  | The row's `flex-direction` asked before the grid                      | The same 12 rows                      |
+  | Before 0038: the walk rule as a ternary, or out of line               | No better than the form kept          |
+  | Before 0038: `gnu::always_inline` on `resolvedMinDimension`           | +1.3% `list` full layouts             |
+  | Before 0038: `gnu::flatten` on `sizeFlexLine` alone                   | +1.7% `flat` full layouts, 25 rows up |
+  | Before 0038: no clamp in `sizeFlexLine` where the box states no limit | +2.0% `flat` full layouts, 23 rows up |
+
+### Grid lanes without their feature are a flex container
+
+- **Wrong:** grid lanes without `ExperimentalFeature::GridLanes` are laid out as
+  a flex container, but four places compared the display with `flex`. A
+  percentage basis in an item resolved against a height that a flex column
+  leaves indefinite, and `align-self: baseline` in a column put the item at the
+  far edge.
+- **Changed:** three of them ask `isFlexContainer`
+  (`yoga/algorithm/GridContainer.h`): `Align.h`, `CalculateLayout.cpp` and
+  `isHeightFitContentIndependent` in `FlexBasis.h`. The fourth,
+  `isColumnStretchEdge`, still compares: no layout differs there, and asking cost
+  0.14% to 0.2% instructions in deep flex trees. `Align.h` reads the display
+  only for an item aligned by its baseline, so flex trees pay nothing.
+- **Commits:** `fd1cc690` and `24e0d0a0`, tests `c30befdc` and `756c132a`.
+- **Effect:** only trees with `grid-lanes` and the feature off change, to what
+  `display: flex` gives. No erratum: the feature is experimental
+  ([decision 0016](decisions/0016-classic-exceptions.md)).
+
 ### Auto margins in the item's direction
 
 - **Wrong:** `Start` and `End` auto margins of an item were mapped with the

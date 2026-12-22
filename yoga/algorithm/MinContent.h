@@ -14,6 +14,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/FlexBasis.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/LayoutEdges.h>
 
 namespace facebook::yoga {
@@ -210,9 +211,14 @@ inline MinContentSize measureOrWalkMinContentMainSize(
   // counts. A wrapping row can put each child on a line of its own, so its
   // largest child counts along it too (css-flexbox-1 §9.9.1). A wrapping
   // column still adds up: Chrome finds a min-content height by layout at an
-  // indefinite height, where nothing wraps.
-  const bool childrenAddUp = isRow(node->style().flexDirection()) == wantRow &&
-      (node->style().flexWrap() == Wrap::NoWrap || !wantRow);
+  // indefinite height, where nothing wraps. A grid container reads neither
+  // property: its items are taken to make one row or one column, which leaves
+  // out the other tracks of a grid with several of both.
+  const bool isGrid = isGridContainer(node);
+  const bool childrenAddUp =
+      (isGrid ? isOneRowGrid(node) : isRow(node->style().flexDirection())) ==
+          wantRow &&
+      (isGrid || node->style().flexWrap() == Wrap::NoWrap || !wantRow);
 
   // A height measured at a leaf's width needs the width of each box above the
   // leaf. A column's children are walked against its content width, which a

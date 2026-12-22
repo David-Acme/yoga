@@ -89,7 +89,7 @@ static bool isOwnerHeightDefinite(const yoga::Node* const node) {
   while (owner != nullptr && owner->style().display() == Display::Contents) {
     owner = owner->getOwner();
   }
-  return owner == nullptr || owner->style().display() != Display::Flex ||
+  return owner == nullptr || !isFlexContainer(owner) ||
       node->style().positionType() == PositionType::Absolute ||
       isHeightDefiniteForFlexBases(owner);
 }
