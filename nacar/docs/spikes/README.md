@@ -4,22 +4,23 @@ Dated records. Their figures are those of their date and are never updated. Each
 starts with what still holds and what has been overtaken. Current facts are in
 [reference](../reference).
 
-| Date       | Study                                                        | Question                                                                   |
-| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| 2026-12-17 | [Upstream triage](2026-12-17-upstream-triage.md)             | Which open upstream issues and pull requests matter?                       |
-| 2026-12-17 | [Oracle findings](2026-12-17-oracle-findings.md)             | How history-dependent are the fork's base and v3.2.2?                      |
-| 2026-12-17 | [Oracle root causes](2026-12-17-oracle-root-causes.md)       | What causes the history dependence?                                        |
-| 2026-12-17 | [Memory baseline](2026-12-17-memory-baseline.md)             | What does a tree cost in bytes and allocations?                            |
-| 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)                  | Where do the instructions go?                                              |
-| 2026-12-21 | [Experiments](experiments.md)                                | What was tried and rejected, and when to try again?                        |
-| 2026-12-21 | [Depth axis](2026-12-21-depth-axis.md)                       | What should a 2D layout engine offer for 3D content?                       |
-| 2026-12-21 | [Style memo](2026-12-21-style-memo.md)                       | Where should values derived from the style be kept?                        |
-| 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)                   | Why is a node visited so often, and what do other engines do?              |
-| 2026-12-21 | [`max-content` hot path](2026-12-21-max-content-hot-path.md) | Can layouts without the new features keep their cost?                      |
-| 2026-12-21 | [Debug STL allocations](2026-12-21-debug-stl-allocations.md) | Why does a layout allocate under MSVC Debug, and how is it walked without? |
-| 2026-12-21 | [Cached edges](2026-12-21-cached-edge-designs.md)            | Which write rule keeps margins and paddings independent of history?        |
-| 2026-12-21 | [Subtree after padding](2026-12-21-subtree-after-padding.md) | Which histories still differ after the edge fix?                           |
-| 2026-12-22 | [Clean children](2026-12-22-clean-children.md)               | Can a container lay out only the children that changed?                    |
+| Date       | Study                                                          | Question                                                                   |
+| ---------- | -------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 2026-12-17 | [Upstream triage](2026-12-17-upstream-triage.md)               | Which open upstream issues and pull requests matter?                       |
+| 2026-12-17 | [Oracle findings](2026-12-17-oracle-findings.md)               | How history-dependent are the fork's base and v3.2.2?                      |
+| 2026-12-17 | [Oracle root causes](2026-12-17-oracle-root-causes.md)         | What causes the history dependence?                                        |
+| 2026-12-17 | [Memory baseline](2026-12-17-memory-baseline.md)               | What does a tree cost in bytes and allocations?                            |
+| 2026-12-17 | [Performance plan](2026-12-17-perf-plan.md)                    | Where do the instructions go?                                              |
+| 2026-12-21 | [Experiments](experiments.md)                                  | What was tried and rejected, and when to try again?                        |
+| 2026-12-21 | [Depth axis](2026-12-21-depth-axis.md)                         | What should a 2D layout engine offer for 3D content?                       |
+| 2026-12-21 | [Style memo](2026-12-21-style-memo.md)                         | Where should values derived from the style be kept?                        |
+| 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)                     | Why is a node visited so often, and what do other engines do?              |
+| 2026-12-21 | [`max-content` hot path](2026-12-21-max-content-hot-path.md)   | Can layouts without the new features keep their cost?                      |
+| 2026-12-21 | [Debug STL allocations](2026-12-21-debug-stl-allocations.md)   | Why does a layout allocate under MSVC Debug, and how is it walked without? |
+| 2026-12-21 | [Cached edges](2026-12-21-cached-edge-designs.md)              | Which write rule keeps margins and paddings independent of history?        |
+| 2026-12-21 | [Subtree after padding](2026-12-21-subtree-after-padding.md)   | Which histories still differ after the edge fix?                           |
+| 2026-12-22 | [Clean children](2026-12-22-clean-children.md)                 | Can a container lay out only the children that changed?                    |
+| 2026-12-22 | [A stored flex basis](2026-12-22-flex-basis-across-layouts.md) | Can a basis kept from an earlier layout be repaired on use?                |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in
