@@ -249,6 +249,8 @@ adds an [erratum](reference/errata.md).
 - **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
   tree 323 changes, through
   [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
+  Oracle, 10000 seeds: grid mismatch steps and seeds 14887 / 3729 to 14542 /
+  3698, and no seed that passed now fails. Flex and extended do not change.
 
 ## Tools
 

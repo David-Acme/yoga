@@ -106,11 +106,12 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
-The flex and grid baselines record the counts at `1959db36`, after the
-draw-order fix in `nacar/oracle/src/Properties.cpp` (commit `a3039e06`) and the
-dirty-flag fix under `display: none` (commit `5d9aa7db`). Flex is 14281
-mismatch steps in 3513 seeds, fingerprint `4c0e58ca4ec2560b`; grid is 14887 in
-3729, fingerprint `17ded34ad966fa7a`. Under GCC and Clang, in Debug and Release,
+The flex baseline records the counts at `1959db36`, after the draw-order fix in
+`nacar/oracle/src/Properties.cpp` (commit `a3039e06`) and the dirty-flag fix
+under `display: none` (commit `5d9aa7db`): 14281 mismatch steps in 3513 seeds,
+fingerprint `4c0e58ca4ec2560b`. The grid baseline records them after the fix of
+[a grid's absolute child](../docs/changes-from-upstream.md#static-position-of-a-grids-absolute-child):
+14542 in 3698, fingerprint `7b2f38b70e106bed`. Under GCC and Clang, in Debug and Release,
 the fingerprints are the same. The mismatch counts are not zero: both passes
 still have history-dependent mismatches, and the baselines hold them until a
 fix lowers them.
