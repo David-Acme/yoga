@@ -86,7 +86,9 @@ lists the conditions.
 ## Confirmation
 
 `tests/YGNodeSwapChildTest.cpp`, run under AddressSanitizer: each condition of
-the reference, ownership, lifetime and reordering.
+the reference, ownership, lifetime and reordering. The oracle's extended pass,
+whose clone sessions swap copies in: mismatch steps of clones fall from 660 to
+656 and no seed is worse.
 
 ## Sources
 
