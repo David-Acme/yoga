@@ -141,6 +141,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "flex-factor-sum-below-one-ignored";
     case YGErrataPixelGridRoundingFeedsLayout:
       return "pixel-grid-rounding-feeds-layout";
+    case YGErrataMaxDimensionOverridesMinDimension:
+      return "max-dimension-overrides-min-dimension";
     case YGErrataFlexAutoMarginUsesContainerDirection:
       return "flex-auto-margin-uses-container-direction";
     case YGErrataCacheReusesNearbySizes:

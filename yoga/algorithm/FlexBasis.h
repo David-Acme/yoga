@@ -256,11 +256,15 @@ inline bool canSkipHeightFitContent(const yoga::Node* const root) {
   return true;
 }
 
-// Whether `node`'s minimum width is above its maximum width
+// Whether `node`'s minimum width is above its maximum width, with the errata
+// that lets the maximum win there
 inline bool hasConflictingWidthBounds(
     const yoga::Node* const node,
     const Direction direction,
     const float ownerWidth) {
+  if (!node->hasErrata(Errata::MaxDimensionOverridesMinDimension)) {
+    return false;
+  }
   const FloatOptional minWidth = node->style().resolvedMinDimension(
       direction, Dimension::Width, ownerWidth, ownerWidth);
   const FloatOptional maxWidth = node->style().resolvedMaxDimension(
@@ -269,7 +273,7 @@ inline bool hasConflictingWidthBounds(
       minWidth > maxWidth;
 }
 
-// Whether an in-flow item of `node` has a minimum width above its maximum width
+// Whether an in-flow item of `node` has such bounds
 inline bool hasItemWithConflictingWidthBounds(
     const yoga::Node* const node,
     const Direction direction,

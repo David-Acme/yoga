@@ -5,13 +5,14 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Six of them add an [erratum](reference/errata.md):
+Seven of them add an [erratum](reference/errata.md):
 [pixel rounding](#pixel-rounding-from-unrounded-absolute-edges), the
 [flex basis](#the-flex-basis-comes-from-the-request),
 [auto margins](#auto-margins-in-the-items-direction), the
 [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
-the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
-[`order` on grid items](#order-on-grid-items).
+the [reuse of nearby sizes](#reuse-of-nearby-sizes),
+[`order` on grid items](#order-on-grid-items) and
+[a minimum above the maximum](#a-minimum-above-the-maximum).
 
 ### Dirty flags under `display: none`
 
@@ -469,6 +470,26 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   failing. 46 bench scenarios, GCC: none runs more instructions, and 36 run up to
   0.2% fewer. A layout with `display: contents` children allocates less.
 - **Decision:** [0023](decisions/0023-order-on-grid-items.md).
+
+### A minimum above the maximum
+
+- **Wrong:** bounding a size once gave the maximum, and bounding the result again
+  gave the minimum. A measured leaf of 200 with an automatic width, a minimum of
+  150 and a maximum of 100 got 100.
+- **Changed:** the minimum wins on every path
+  ([reference](reference/layout-algorithm.md#size-limits)). The new erratum
+  `MaxDimensionOverridesMinDimension`, bit 17, keeps the old behaviour.
+- **Commits:** `527bfcc5`, `ed74cb37`, `b02fc272`, `71963ff7`, `b061ace5`, tests
+  `829b0d2d`, `eb0eadbb`, `b9ec7147`, `57f92327`, `0dc24662` and `e0e24e06`,
+  determinism `109674ab`, oracle `da71d0f1`.
+- **Upstream:** none recorded.
+- **Effect:** only trees with a minimum above a maximum change. Against
+  `f1255c32`, 317 of the 480 determinism trees change, and with Classic forced
+  none does. Oracle, 10000 seeds, mismatch steps and seeds: flex 161 / 105 to
+  152 / 98, grid 189 / 100 to 147 / 84, extended 334 / 220 to 329 / 219. Flex
+  seeds 2450, 4480 and 7960 and grid seed 8341 passed before and now fail: a
+  definite size reaches an owner size that the cache entry does not compare.
+- **Decision:** [0028](decisions/0028-minimum-wins-over-maximum.md).
 
 ## Tools
 

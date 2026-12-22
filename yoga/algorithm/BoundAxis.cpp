@@ -9,17 +9,42 @@
 
 namespace facebook::yoga {
 
+FloatOptional minDimensionAboveMax(
+    const yoga::Node* const node,
+    Direction direction,
+    Dimension dimension,
+    float axisSize,
+    float widthSize) {
+  const auto& style = node->style();
+  const auto max =
+      style.resolvedMaxDimension(direction, dimension, axisSize, widthSize);
+  if (max >= FloatOptional{0}) {
+    const auto min =
+        style.resolvedMinDimension(direction, dimension, axisSize, widthSize);
+    if (min > max &&
+        !node->hasErrata(Errata::MaxDimensionOverridesMinDimension)) {
+      return min;
+    }
+  }
+  return FloatOptional{};
+}
+
 FloatOptional boundAxisWithAuthoredBounds(
-    const Style& style,
+    const yoga::Node* const node,
     Direction direction,
     Dimension dimension,
     FloatOptional value,
     float axisSize,
     float widthSize) {
+  const auto& style = node->style();
   const auto max =
       style.resolvedMaxDimension(direction, dimension, axisSize, widthSize);
   if (max >= FloatOptional{0} && value > max) {
-    return max;
+    if (node->hasErrata(Errata::MaxDimensionOverridesMinDimension)) {
+      return max;
+    }
+    // The minimum is applied after the maximum, so it wins (css2 §10.4)
+    value = max;
   }
 
   const auto min =

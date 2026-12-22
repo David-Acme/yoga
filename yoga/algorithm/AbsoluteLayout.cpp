@@ -439,6 +439,26 @@ void layoutAbsoluteChild(
     }
   }
 
+  // A minimum above the maximum is the size, however it was found
+  const FloatOptional winningMinWidth = minDimensionAboveMax(
+      child,
+      direction,
+      Dimension::Width,
+      containingBlockWidth,
+      containingBlockWidth);
+  if (winningMinWidth.isDefined()) {
+    childWidth = winningMinWidth.unwrap() + marginRow;
+  }
+  const FloatOptional winningMinHeight = minDimensionAboveMax(
+      child,
+      direction,
+      Dimension::Height,
+      containingBlockHeight,
+      containingBlockWidth);
+  if (winningMinHeight.isDefined()) {
+    childHeight = winningMinHeight.unwrap() + marginColumn;
+  }
+
   // Exactly one dimension needs to be defined for us to be able to do aspect
   // ratio calculation. One dimension being the anchor and the other being
   // flexible.
