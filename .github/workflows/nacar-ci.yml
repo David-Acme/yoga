@@ -243,10 +243,13 @@ jobs:
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build/core -A ${{ matrix.arch }} -DNACAR_DETERMINISM=ON
+        # Without these, MSBuild compiles the files of a target one at a time.
+        run: >-
+          cmake -S . -B build/core -A ${{ matrix.arch }} -DNACAR_DETERMINISM=ON
+          "-DCMAKE_VS_GLOBALS=UseMultiToolTask=true;EnforceProcessCountAcrossBuilds=true"
 
       - name: Build
-        run: cmake --build build/core --config ${{ matrix.build_type }}
+        run: cmake --build build/core --config ${{ matrix.build_type }} ${{ runner.os == 'Windows' && '--parallel 4' || '' }}
 
       - name: Upstream suite
         run: ctest --test-dir build/core/tests -C ${{ matrix.build_type }} -j 2 --output-on-failure --no-tests=error
@@ -362,6 +365,10 @@ jobs:
     name: Bench (cachegrind scenarios)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # The default shell ignores a failure on the left of a pipe.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -394,6 +401,9 @@ jobs:
             echo 'bench=false' >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Test the benchmark script
+        run: python3 -B -m unittest discover -s nacar/bench -v
+
       - name: Build the scenario benchmark
         run: |
           cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -424,7 +434,7 @@ jobs:
         if: steps.base.outputs.bench == 'true'
         run: |
           python3 nacar/bench/run_scenarios.py scenarios \
-            --bench build/base-bench/nacar/bench/nacar-bench \
+            --bench build/base-bench/nacar/bench/nacar-bench --allow-unknown \
             --out build/base-bench/scenarios > build/base-bench/scenarios.md
 
       - name: Compare the instruction counts with the base
