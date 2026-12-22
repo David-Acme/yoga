@@ -112,7 +112,8 @@ freed node.
 
 - A tree without depth keeps the sizes of `Node`, `LayoutResults` and `Style` and
   the code of `YGNodeCalculateLayout`. A node that already has a block of rarely
-  used data has 8 more bytes in it.
+  used data asks for 8 more bytes in it; glibc gives 32 and 40 bytes the same
+  chunk.
 - A node with a record costs up to two allocations and 128 bytes. Records stay
   until the node is reset or freed.
 - `YGNodeIsDirty` says nothing about depth: a host calls
