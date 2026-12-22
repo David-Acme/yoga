@@ -10,6 +10,7 @@
 #include <bitset>
 
 #include <yoga/Yoga.h>
+#include <yoga/algorithm/SizingMode.h>
 #include <yoga/enums/Errata.h>
 #include <yoga/enums/ExperimentalFeature.h>
 #include <yoga/enums/LogLevel.h>
@@ -23,6 +24,35 @@ class Config;
 class Node;
 
 using ExperimentalFeatureSet = std::bitset<ordinalCount<ExperimentalFeature>()>;
+
+// Whether a cached measurement answers a new request, comparing available sizes
+// exactly or, for CacheReusesNearbySizes, on the pixel grid. Defined in
+// Cache.cpp
+template <bool ReusesNearbySizes>
+bool canUseCachedMeasurementComparing(
+    SizingMode widthMode,
+    float availableWidth,
+    SizingMode heightMode,
+    float availableHeight,
+    SizingMode lastWidthMode,
+    float lastAvailableWidth,
+    SizingMode lastHeightMode,
+    float lastAvailableHeight,
+    float lastComputedWidth,
+    float lastComputedHeight,
+    float marginRow,
+    float marginColumn,
+    const Config* config);
+
+using CachedMeasurementTest =
+    decltype(&canUseCachedMeasurementComparing<false>);
+
+// A config holds the test its errata select, so that no comparison reads them
+constexpr CachedMeasurementTest cachedMeasurementTestFor(const Errata errata) {
+  return (errata & Errata::CacheReusesNearbySizes) != Errata::None
+      ? canUseCachedMeasurementComparing<true>
+      : canUseCachedMeasurementComparing<false>;
+}
 
 // Whether moving a node from an old to new config should dirty previously
 // calculated layout results.
@@ -59,6 +89,10 @@ class YG_EXPORT Config : public ::YGConfig {
   }
   bool hasErrata(Errata errata) const {
     return (errata_ & errata) != Errata::None;
+  }
+
+  CachedMeasurementTest getCachedMeasurementTest() const {
+    return cachedMeasurementTest_;
   }
 
   void setPointScaleFactor(float pointScaleFactor);
@@ -116,6 +150,8 @@ class YG_EXPORT Config : public ::YGConfig {
       Errata::FlexAspectRatioOverridesCrossSize |
       Errata::FlexFactorSumBelowOneIgnored;
   float pointScaleFactor_ = 1.0f;
+  CachedMeasurementTest cachedMeasurementTest_ =
+      cachedMeasurementTestFor(errata_);
   void* context_ = nullptr;
 };
 

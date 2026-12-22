@@ -87,6 +87,8 @@ With `ContentSizedPercentWidthUnresolved` set, a root that has no definite width
 
 With `FlexFactorSumBelowOneIgnored` set, Yoga keeps its legacy distribution of free space, which floors a line's total grow factor to one. Without it, when the grow or shrink factors of the items that can still flex sum below one, those items share that fraction of the initial free space, or the free space left if that is smaller in magnitude, in each of Yoga's two distribution passes, as in a browser. The first pass then divides by one snapshot of the line's totals, as with `FlexFirstPassUsesRunningTotals` cleared. The flex container's config decides.
 
+`CacheReusesNearbySizes` restores the legacy cache reuse: two available sizes that round to the same pixel count as the same, and so do two owner sizes less than 0.0001 apart, so a measurement taken at a slightly different size can be reused. It is not set by default, and `Classic` and `All` set it.
+
 Errata may be configured granularity, as a set of bit flags, with several common presets available:
 1. `None`: Prefer standards compliance. Breaking layout fixes are enabled when updating Yoga.
 2. `Classic`: Operate as close as possible to Yoga 1.x.

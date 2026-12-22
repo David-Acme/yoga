@@ -14,6 +14,27 @@
 
 namespace facebook::yoga {
 
+// The comparison of CacheReusesNearbySizes
+static bool isSameRoundedSize(
+    const float availableSize,
+    const float lastAvailableSize,
+    const float pointScaleFactor) {
+  // Keep rounding for extreme constraints whose rounded values could overflow
+  if (availableSize == lastAvailableSize &&
+      std::abs(availableSize) < std::numeric_limits<float>::max() / 4) {
+    return true;
+  }
+  const float effectiveSize = pointScaleFactor == 0
+      ? availableSize
+      : roundValueToPixelGrid(availableSize, pointScaleFactor, false, false);
+  const float effectiveLastSize = pointScaleFactor == 0
+      ? lastAvailableSize
+      : roundValueToPixelGrid(
+            lastAvailableSize, pointScaleFactor, false, false);
+  return yoga::inexactEquals(effectiveSize, effectiveLastSize);
+}
+
+template <bool ReusesNearbySizes>
 static bool isCompatibleSize(
     const SizingMode sizeMode,
     const float availableSize,
@@ -21,27 +42,24 @@ static bool isCompatibleSize(
     const float lastAvailableSize,
     const float lastComputedSize,
     const float margin,
-    const float pointScaleFactor) {
+    [[maybe_unused]] const float pointScaleFactor) {
   if (sizeMode == lastSizeMode) {
-    // Keep rounding for extreme constraints whose rounded values could overflow
-    if (availableSize == lastAvailableSize &&
-        std::abs(availableSize) < std::numeric_limits<float>::max() / 4) {
-      return true;
-    }
-    const float effectiveSize = pointScaleFactor == 0
-        ? availableSize
-        : roundValueToPixelGrid(availableSize, pointScaleFactor, false, false);
-    const float effectiveLastSize = pointScaleFactor == 0
-        ? lastAvailableSize
-        : roundValueToPixelGrid(
-              lastAvailableSize, pointScaleFactor, false, false);
-    if (yoga::inexactEquals(effectiveSize, effectiveLastSize)) {
+    if constexpr (ReusesNearbySizes) {
+      if (isSameRoundedSize(
+              availableSize, lastAvailableSize, pointScaleFactor)) {
+        return true;
+      }
+    } else if (isSameSize(availableSize, lastAvailableSize)) {
+      // A measurement belongs to the size it was taken at, so reusing it for
+      // another size would make the layout depend on its history
       return true;
     }
   }
 
   const float size = availableSize - margin;
   if (sizeMode == SizingMode::StretchFit) {
+    // The size and the computed size can differ by the float residue of one
+    // layout, such as padding added and subtracted again
     return yoga::inexactEquals(size, lastComputedSize);
   }
 
@@ -53,6 +71,78 @@ static bool isCompatibleSize(
         lastAvailableSize > availableSize && yoga::isDefined(size))) &&
       (lastComputedSize <= size || yoga::inexactEquals(size, lastComputedSize));
 }
+
+template <bool ReusesNearbySizes>
+bool canUseCachedMeasurementComparing(
+    const SizingMode widthMode,
+    const float availableWidth,
+    const SizingMode heightMode,
+    const float availableHeight,
+    const SizingMode lastWidthMode,
+    const float lastAvailableWidth,
+    const SizingMode lastHeightMode,
+    const float lastAvailableHeight,
+    const float lastComputedWidth,
+    const float lastComputedHeight,
+    const float marginRow,
+    const float marginColumn,
+    [[maybe_unused]] const yoga::Config* const config) {
+  if (lastComputedHeight < 0 || lastComputedWidth < 0) {
+    return false;
+  }
+
+  float pointScaleFactor = 0;
+  if constexpr (ReusesNearbySizes) {
+    pointScaleFactor = config->getPointScaleFactor();
+  }
+
+  return isCompatibleSize<ReusesNearbySizes>(
+             widthMode,
+             availableWidth,
+             lastWidthMode,
+             lastAvailableWidth,
+             lastComputedWidth,
+             marginRow,
+             pointScaleFactor) &&
+      isCompatibleSize<ReusesNearbySizes>(
+             heightMode,
+             availableHeight,
+             lastHeightMode,
+             lastAvailableHeight,
+             lastComputedHeight,
+             marginColumn,
+             pointScaleFactor);
+}
+
+template bool canUseCachedMeasurementComparing<false>(
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    float,
+    float,
+    float,
+    float,
+    const Config*);
+
+template bool canUseCachedMeasurementComparing<true>(
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    SizingMode,
+    float,
+    float,
+    float,
+    float,
+    float,
+    const Config*);
 
 bool canUseCachedMeasurement(
     const SizingMode widthMode,
@@ -68,28 +158,20 @@ bool canUseCachedMeasurement(
     const float marginRow,
     const float marginColumn,
     const yoga::Config* const config) {
-  if (lastComputedHeight < 0 || lastComputedWidth < 0) {
-    return false;
-  }
-
-  const float pointScaleFactor = config->getPointScaleFactor();
-
-  return isCompatibleSize(
-             widthMode,
-             availableWidth,
-             lastWidthMode,
-             lastAvailableWidth,
-             lastComputedWidth,
-             marginRow,
-             pointScaleFactor) &&
-      isCompatibleSize(
-             heightMode,
-             availableHeight,
-             lastHeightMode,
-             lastAvailableHeight,
-             lastComputedHeight,
-             marginColumn,
-             pointScaleFactor);
+  return config->getCachedMeasurementTest()(
+      widthMode,
+      availableWidth,
+      heightMode,
+      availableHeight,
+      lastWidthMode,
+      lastAvailableWidth,
+      lastHeightMode,
+      lastAvailableHeight,
+      lastComputedWidth,
+      lastComputedHeight,
+      marginRow,
+      marginColumn,
+      config);
 }
 
 } // namespace facebook::yoga

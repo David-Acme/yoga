@@ -11,8 +11,15 @@
 
 #include <yoga/algorithm/SizingMode.h>
 #include <yoga/config/Config.h>
+#include <yoga/numeric/Comparison.h>
 
 namespace facebook::yoga {
+
+// Whether two sizes of a cache key are the same: equal, or both undefined
+inline bool isSameSize(const float size, const float lastSize) {
+  return size == lastSize ||
+      (yoga::isUndefined(size) && yoga::isUndefined(lastSize));
+}
 
 bool canUseCachedMeasurement(
     SizingMode widthMode,

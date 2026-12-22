@@ -31,6 +31,8 @@ enum class Errata : uint32_t {
   FlexAspectRatioOverridesCrossSize = YGErrataFlexAspectRatioOverridesCrossSize,
   FlexFactorSumBelowOneIgnored = YGErrataFlexFactorSumBelowOneIgnored,
   PixelGridRoundingFeedsLayout = YGErrataPixelGridRoundingFeedsLayout,
+  CacheReusesNearbySizes = YGErrataCacheReusesNearbySizes,
+  GridAbsoluteLegacyStaticPosition = YGErrataGridAbsoluteLegacyStaticPosition,
   All = YGErrataAll,
   Classic = YGErrataClassic,
 };

@@ -31,26 +31,47 @@ A node's cache is stale when one of these is true (`isCacheStale`):
 
 ## Matching
 
+Two sizes are **the same** when they are equal or both undefined.
+
 The owner width is compared only if the style resolves a value against it. The
-owner height is compared the same way. Whether the height was definite is
-compared only for a node with children.
+owner height is compared the same way. Each must be the same. Whether the height
+was definite is compared only for a node with children.
 
 | Node                       | Full layout                                            | Measurement                                        |
 | -------------------------- | ------------------------------------------------------ | -------------------------------------------------- |
 | Without a measure function | The layout entry, with equal modes and available sizes | A ring entry, with equal modes and available sizes |
 | With a measure function    | A compatible layout entry or ring entry                | The same                                           |
 
-"Equal" means a difference below 0.0001 (`inexactEquals`).
+For a node without a measure function, available sizes are "equal" when they
+differ by less than 0.0001 (`inexactEquals`).
 
-"Compatible" (`canUseCachedMeasurement`) is wider. For each axis, one of these
-must hold:
+"Compatible" (`canUseCachedMeasurement`) means that for each axis one of these
+holds:
 
-- the mode is the same, and the available sizes are equal after rounding to the
-  pixel grid (without rounding when the point scale factor is 0);
-- the request is `StretchFit`, and its size minus the margin equals the computed
-  size;
+- the mode is the same, and the available size is the same;
+- the request is `StretchFit`, and its size minus the margin is within 0.0001 of
+  the computed size;
 - the request is `FitContent`, the entry was measured with no bound or a larger
-  one, and the computed size still fits.
+  one, and the computed size is no more than 0.0001 above the size minus the
+  margin.
+
+The 0.0001 of the last two rules is for float residue inside one layout, such as
+padding added and subtracted again. A request for 10.0100021 then meets a
+computed 10.0100002, which pixel rounding would turn into 10.02. It is the
+general threshold of `inexactEquals`, inherited from upstream, not a bound
+derived from the residue. From 1024 up, two floats are more than 0.0001 apart,
+so the tolerance covers no residue there.
+
+With the erratum `CacheReusesNearbySizes` (bit 22, part of `Classic` and `All`):
+
+- the first rule compares the two available sizes after rounding them to the
+  pixel grid, or within 0.0001 when the point scale factor is 0, so a
+  measurement taken up to a pixel away can be reused;
+- the owner sizes allow less than 0.0001.
+
+A configuration holds the comparison function that its errata select, and the
+layout calls it, so these comparisons read no errata. The owner size comparison
+reads them only for a style that resolves a value against the owner.
 
 ## A child replaced by `YGNodeSwapChild`
 
@@ -79,14 +100,23 @@ condition: [decision record](../decisions/0018-swap-child-and-the-cache.md).
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
   keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
-- The min-content sizes, tagged with the generation that computed them.
+- The min-content sizes, tagged with the generation that computed them. The
+  owner width they were computed against is compared within 0.0001.
 - The public layout of a subtree that rounding skips. It is what a new pass
   would write, see [rounding](rounding.md).
 
 ## Known limit
 
-A reused result can differ from what a fresh layout computes, because matching
-allows small differences and some values outlive the input they came from. The
-[oracle](../../oracle/README.md) counts these cases. The causes found so far are
-in the [root cause study](../spikes/2026-12-17-oracle-root-causes.md), and the
-open work is in [plans](../plans/2026-12-21-roadmap.md).
+A reused result can differ from what a fresh layout computes:
+
+- for a node with a measure function, a `StretchFit` or `FitContent` request
+  that is not the computed size but within 0.0001 of it gets the computed size;
+- the two rules assume a measure function that gives the same result for any
+  bound that result fits, and the same result for a size whatever the mode. One
+  that does not gets the cached answer;
+- a node without a measure function matches available sizes within 0.0001;
+- some values outlive the input they came from.
+
+The [oracle](../../oracle/README.md) counts these cases. The causes found so far
+are in the [root cause study](../spikes/2026-12-17-oracle-root-causes.md), and
+the open work is in [plans](../plans/2026-12-21-roadmap.md).

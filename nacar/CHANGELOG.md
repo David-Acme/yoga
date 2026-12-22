@@ -44,6 +44,12 @@ upstream `b38f9324`.
   `YGNodeRemoveChild`.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
+- An absolute child of a grid is where browsers put it: `flex-direction` and
+  `flex-wrap` of the grid no longer move it, and a static grid places it in its
+  content box. The `GridAbsoluteLegacyStaticPosition`
+  [erratum](docs/reference/errata.md) keeps the old position. It also no longer
+  keeps edges from an earlier right-to-left or flex layout. One of those values
+  grew with every pass, under `Classic` too.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - A cached or cloned subtree is rounded like a new tree, and a node type change
@@ -64,6 +70,10 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- A node with a measure function no longer reuses a cached result for another
+  available size or owner size, so a live tree no longer keeps the size of a
+  text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
+  `Classic`, restores the old reuse.
 
 ### Performance
 
