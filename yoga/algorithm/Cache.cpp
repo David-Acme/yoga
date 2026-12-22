@@ -65,6 +65,18 @@ bool hasCurrentConfigs(
   return isBelowCurrent && hasCurrentConfig(node);
 }
 
+void showConfigChangesToOwners(yoga::Node* const node) {
+  const uint32_t configCount = configEpoch();
+  if (node->getLayout().configVersion == configCount ||
+      hasCurrentConfigs(node, configCount, true)) {
+    return;
+  }
+  for (yoga::Node* owner = node->getOwner(); owner != nullptr;
+       owner = owner->getOwner()) {
+    owner->getLayout().configVersion = 0;
+  }
+}
+
 // The comparison of CacheReusesNearbySizes
 static bool isSameRoundedSize(
     const float availableSize,

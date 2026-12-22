@@ -3466,20 +3466,6 @@ static FloatOptional percentageRootWidth(
       node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth)};
 }
 
-// A layout that starts below other nodes brings the stamps below it past the
-// config changes it reads, and what those nodes cached has not seen them
-static void showConfigChangesToOwners(yoga::Node* const node) {
-  const uint32_t configCount = gConfigEpoch.load(std::memory_order_relaxed);
-  if (node->getLayout().configVersion == configCount ||
-      hasCurrentConfigs(node, configCount, true)) {
-    return;
-  }
-  for (yoga::Node* owner = node->getOwner(); owner != nullptr;
-       owner = owner->getOwner()) {
-    owner->getLayout().configVersion = 0;
-  }
-}
-
 void calculateLayout(
     yoga::Node* const node,
     const float ownerWidth,
@@ -3494,10 +3480,6 @@ void calculateLayout(
 
   Event::publish<Event::LayoutPassStart>(node);
   LayoutData markerData = {};
-
-  if (node->getOwner() != nullptr) [[unlikely]] {
-    showConfigChangesToOwners(node);
-  }
 
   // Increment the generation count. This will force the recursive routine to
   // visit all dirty nodes at least once. Subsequent visits will be skipped if

@@ -692,7 +692,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout started below the root clears the stamps above it when it finds a
   change. A new point scale factor invalidates rounding under the same
   condition. `yoga/config/Config.{h,cpp}`, `yoga/algorithm/Cache.{h,cpp}`,
-  `yoga/algorithm/CalculateLayout.cpp`, `yoga/node/Node.cpp`.
+  `yoga/node/Node.cpp`, `yoga/YGNode.cpp`.
 - **Effect:** a tree lays out like a new one after any configuration change. No
   erratum, because no layout of a new tree changes. The oracle's extended pass,
   which now also turns the `WebFlexBasis` and `FixFlexBasisFitContent`

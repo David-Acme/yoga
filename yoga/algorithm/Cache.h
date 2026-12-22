@@ -65,6 +65,11 @@ bool hasCurrentConfigs(
     uint32_t configCount,
     bool remember);
 
+// For a layout that starts at `node`, below other nodes. It brings the stamps
+// under `node` past the config changes it reads, which what the nodes above
+// cached has not seen, so clear their stamps if it finds one.
+void showConfigChangesToOwners(yoga::Node* node);
+
 // Whether what an earlier layout cached for `node` no longer holds: the node or
 // a descendant changed and has not been visited in this layout yet, or the
 // direction it inherits or a config at or below it changed.
