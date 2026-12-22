@@ -408,6 +408,20 @@ TEST(YGSharedTreeThreadsTest, set_children_takes_the_children) {
       true);
 }
 
+// The second call writes the owner of each child it keeps twice, while the
+// other threads copy and take those nodes
+TEST(YGSharedTreeThreadsTest, set_children_reorders_the_children_it_took) {
+  expectSourceKept(
+      [](const Source& source, YGNodeRef clone, Turn /*turn*/, auto& /*made*/) {
+        YGNodeSetChildren(
+            clone, source.children.data(), source.children.size());
+        const std::vector<YGNodeRef> reversed{
+            source.children.rbegin(), source.children.rend()};
+        YGNodeSetChildren(clone, reversed.data(), reversed.size());
+      },
+      true);
+}
+
 // InsertChild takes only a node without an owner, so each thread takes its own
 TEST(YGSharedTreeThreadsTest, insert_child_takes_an_ownerless_child) {
   expectSourceKept(

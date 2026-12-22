@@ -9,6 +9,8 @@
 #include <yoga/Yoga.h>
 
 #include <array>
+#include <stdexcept>
+#include <vector>
 
 namespace {
 
@@ -203,4 +205,80 @@ TEST(YogaTest, set_children_dirties_the_parent_of_a_clone_kept_over_a_layout) {
 
   EXPECT_TRUE(YGNodeIsDirty(clone));
   YGNodeFreeRecursive(clone);
+}
+
+// Each node once, as listed, all owned and laid out
+void expectChildren(const Tree& tree, const std::vector<YGNodeRef>& expected) {
+  ASSERT_EQ(YGNodeGetChildCount(tree.root), expected.size());
+  tree.layout();
+  for (size_t i = 0; i < expected.size(); i++) {
+    EXPECT_EQ(YGNodeGetChild(tree.root, i), expected[i]);
+    EXPECT_EQ(YGNodeGetOwner(expected[i]), tree.root);
+  }
+}
+
+TEST(YogaTest, set_children_rejects_a_child_of_its_own_listed_twice) {
+  const Tree tree;
+  const auto [first, second] = tree.children;
+  const std::array<YGNodeRef, 3> list{second, second, first};
+
+  EXPECT_THROW(
+      YGNodeSetChildren(tree.root, list.data(), list.size()), std::logic_error);
+  expectChildren(tree, {second, first});
+}
+
+TEST(YogaTest, set_children_rejects_a_new_child_listed_twice) {
+  const Tree tree;
+  const auto [first, second] = tree.children;
+  const YGNodeRef added = YGNodeNew();
+  const std::array<YGNodeRef, 4> list{first, added, second, added};
+
+  EXPECT_THROW(
+      YGNodeSetChildren(tree.root, list.data(), list.size()), std::logic_error);
+  expectChildren(tree, {first, added, second});
+}
+
+// Two swaps can leave a node twice for a moment
+TEST(YogaTest, set_children_rejects_the_list_two_swaps_left) {
+  const Tree tree;
+  const auto [first, second] = tree.children;
+  YGNodeSwapChild(tree.root, first, 1);
+  tree.layout();
+  const std::array<YGNodeRef, 2> list{first, first};
+
+  EXPECT_THROW(
+      YGNodeSetChildren(tree.root, list.data(), list.size()), std::logic_error);
+  EXPECT_TRUE(YGNodeIsDirty(tree.root));
+  expectChildren(tree, {first});
+  YGNodeFree(second);
+}
+
+TEST(YogaTest, set_children_shows_every_owner_to_a_dirtied_function) {
+  const Tree tree;
+  static int calls = 0;
+  calls = 0;
+  YGNodeSetDirtiedFunc(tree.root, [](YGNodeConstRef node) {
+    calls++;
+    auto* const root = const_cast<YGNodeRef>(node);
+    for (size_t i = 0; i < YGNodeGetChildCount(root); i++) {
+      EXPECT_EQ(YGNodeGetOwner(YGNodeGetChild(root, i)), root);
+    }
+  });
+  const std::array<YGNodeRef, 2> reversed{tree.children[1], tree.children[0]};
+  YGNodeSetChildren(tree.root, reversed.data(), reversed.size());
+
+  EXPECT_EQ(calls, 1);
+}
+
+// A child without a depth style reads its z from its owner's last layout
+TEST(YogaTest, set_children_keeps_the_depth_of_the_children_it_keeps) {
+  const Tree tree;
+  YGNodeStyleSetDepthPadding(tree.root, YGDepthEdgeBack, 2);
+  tree.layout();
+  ASSERT_EQ(YGNodeLayoutGetZ(tree.children[0]), 2);
+
+  const std::array<YGNodeRef, 2> reversed{tree.children[1], tree.children[0]};
+  YGNodeSetChildren(tree.root, reversed.data(), reversed.size());
+
+  EXPECT_EQ(YGNodeLayoutGetZ(tree.children[0]), 2);
 }
