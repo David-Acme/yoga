@@ -1,4 +1,4 @@
-# Layout overrides a processed dimension for max-content
+# 0017. Layout overrides a processed dimension for max-content
 
 Status: Accepted, 2026-12-21 (auditor).
 

@@ -59,20 +59,18 @@ when all of this holds:
 - both carry the same number, and it is not 0. `YGNodeClone` numbers a clean
   node and its copy, and dirtying a node takes its number away, so a new node, a
   changed one and the copy of a dirty one have none. The number has 32 bits:
-  after 4,294,967,295 numbered nodes it repeats, and the other conditions still
-  have to hold;
-- the same layout visited both last;
+  after 4,294,967,295 numbered nodes it repeats;
+- no layout of any tree has ended since the number was given. A layout can leave
+  other results in a clean node: other constraints, or the pixel rounding of a
+  subtree that only moved;
 - both have the same node type, context, measure, min-content measure and
   baseline functions and `alwaysFormsContainingBlock`, which can be set without
-  dirtying a node;
-- their 2D results are the same;
-- for `display: contents` nodes, whose results every layout resets, their
-  children meet these conditions too.
+  dirtying a node.
 
 So a tree cloned child by child, as `YogaNode.cloneWithChildren` does in the Java
 binding, keeps its cache. Below the new child, a changed context or function must
 be followed by `YGNodeMarkDirty`, as after changing it in place. Why this
-condition: [decision record](../decisions/draft-swap-child.md).
+condition: [decision record](../decisions/0018-swap-child-and-the-cache.md).
 
 ## Other values kept between layouts
 
