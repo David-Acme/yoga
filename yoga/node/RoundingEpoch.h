@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <yoga/YGMacros.h>
+
 #include <atomic>
 #include <cstdint>
 
@@ -19,7 +21,9 @@ namespace facebook::yoga {
 // rounding visits the subtree again once the count has moved. 0 stands for a
 // subtree laid out since it was rounded, and the largest value for one that is
 // never skipped, so the count takes neither.
-inline std::atomic<uint32_t> gRoundingEpoch{1};
+// Exported: Node::setNodeType is inline, so code outside a shared library
+// writes it too.
+YG_EXPORT inline std::atomic<uint32_t> gRoundingEpoch{1};
 
 inline uint32_t roundingEpoch() {
   return gRoundingEpoch.load(std::memory_order_relaxed);

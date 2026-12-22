@@ -59,6 +59,10 @@ same code without writing and without skipping.
   room for the key and the stamp.
 - A config change makes the next layout of every tree a full pass, not only of
   the trees that use that config.
+- `Node::setNodeType` is inline and moves the count, so the count is exported
+  from a shared library. A Windows DLL does not share it with a program that
+  calls the method through the C++ headers; `YGNodeSetNodeType` is not
+  affected.
 - New code that writes a layout outside a performed layout of the node must
   clear the stamps above it. The history oracle fails when it does not.
 - An embedder that clears the flags pays the comparison, which the bench does not
