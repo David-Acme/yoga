@@ -33,11 +33,11 @@ is 100 rows of 20 leaves:
 
 | How the swap decides      | 2,101 nodes               | Chain of 65             | Chain of 513                |
 | ------------------------- | ------------------------- | ----------------------- | --------------------------- |
-| Never mark, wrong results | 1,068,124 and 1,184,211   | 45,111 and 48,664       | 351,466 and 378,763         |
-| Always mark               | 6,578,602 and 7,737,232   | 647,118 and 780,587     | 5,234,116 and 6,317,267     |
-| Compare subtrees          | 10,402,692 and 13,167,598 | 4,710,700 and 6,070,934 | 294,778,039 and 380,449,657 |
+| Never mark, wrong results | 1,068,119 and 1,184,212   | 45,108 and 48,661       | 351,463 and 378,760         |
+| Always mark               | 6,682,371 and 7,750,415   | 639,723 and 776,130     | 5,173,856 and 6,281,002     |
+| Compare subtrees          | 10,490,829 and 13,199,114 | 4,713,361 and 6,071,906 | 294,799,089 and 380,457,367 |
 | Number every node         | 3,462,984 and 3,979,050   | 118,060 and 133,842     | 935,021 and 1,060,173       |
-| Number cloned nodes       | 3,542,745 and 4,014,766   | 120,460 and 134,947     | 954,003 and 1,068,892       |
+| Number cloned nodes       | 3,542,708 and 4,014,768   | 120,463 and 134,940     | 954,002 and 1,068,889       |
 
 - **A number that `YGNodeClone` gives (chosen).** A node has none until it is
   cloned: the clone numbers a clean source and its copy, and dirtying a node

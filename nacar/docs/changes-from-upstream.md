@@ -224,7 +224,7 @@ None of them adds an [erratum](reference/errata.md).
   recorded.
 - **Effect:** no benchmark row above +0.1% with either compiler. `cloneWithChildren` of
   2,101 nodes and a layout of the clone take 3.5 and 4.0 million instructions
-  (GCC, Clang), against 1.1 and 1.2 before and 6.6 and 7.7 if the parent were
+  (GCC, Clang), against 1.1 and 1.2 before and 6.7 and 7.8 if the parent were
   always marked. `Node` keeps its size. The flex and grid oracle results do not
   change. In the extended pass, mismatch steps of clones fall from 660 to 656 on
   three seeds, and no seed is worse.
