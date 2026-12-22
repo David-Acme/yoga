@@ -152,33 +152,31 @@ After every layout the oracle checks, and counts each class separately:
 | `clone-mismatch`, `clone-nonfinite`, `clone-dirty`, `clone-grid` | The same four checks on the clone session's tree.                |
 | `clone-original-layout`, `clone-original-dirty` | The original tree's layout or dirty flags change during a session.              |
 
-The public-position rule (`src/Invariants.h`, `gridCheck`) checks each node
-against its own config's point scale `s`. Let `P` be the node's public absolute
-edge, the sum of its public relative positions (`YGNodeLayoutGetLeft` or `Top`)
-from the root, and `A` its unrounded absolute edge. `A` comes from an unrounded
-reference tree: a fresh tree of the same final state with every config at point
-scale 0. The rule is, by the node's own kind:
+The public-position rule (`src/Invariants.h`, `gridCheck`) states what Yoga's
+default [rounding](../docs/reference/rounding.md) writes. It checks each node
+that has a box, against its own config's point scale `s`. Let `P` be the node's
+public absolute edge, the sum of its public relative positions
+(`YGNodeLayoutGetLeft` or `Top`) from the root, and `A` its unrounded absolute
+edge. `A` comes from an unrounded reference tree: a fresh tree of the same final
+state with every config at point scale 0.
 
-- Scale 0: `P` equals the parent's `P` plus the unrounded relative position.
+- Scale 0: `P` equals the parent's `P` plus the unrounded relative position, and
+  the public size equals the unrounded one.
 - Text, `s` not 0: `P` equals the parent's `P` plus the unrounded relative
-  position floored to the grid of `s`.
+  position floored to the grid of `s`. The public size equals the unrounded one
+  if that is a whole number of pixels, else the right (bottom) edge rounded up
+  minus the left (top) edge rounded down.
 - Any other node, `s` not 0: `P` equals `A` rounded to the grid of `s`, and the
   public right (bottom) edge `P` plus the public size equals the unrounded right
   (bottom) edge rounded to that grid.
 
-Rounding is `floor(x * s + 0.5) / s`, half up as Yoga rounds. Tolerance is
-1e-3 points. Failures are reported as written; the rule is not relaxed to hide
-them.
+A node inside `display: none`, or with `display: contents` below the root, has
+no box. A root with the erratum `PixelGridRoundingFeedsLayout` asks for the
+earlier rounding. Neither is checked.
 
-[Yoga's rounding](../docs/reference/rounding.md) implements this rule for boxes.
-The rule differs from it in three places, so the `grid` class does not reach 0:
-
-- it also checks nodes that have no box (`display: none` subtrees and `display:
-  contents` nodes), which Yoga keeps at 0;
-- it also checks trees whose root draws the erratum
-  `PixelGridRoundingFeedsLayout`, which asks for the earlier rounding;
-- its tolerances are not Yoga's 0.0001: it rounds halves strictly and floors a
-  `Text` position with 0.001.
+Rounding, flooring and ceiling treat a value as whole or half with Yoga's own
+`inexactEquals`, so the two share one tolerance. A public value may differ from
+the expected one by 1e-3 points. `test/GridRuleTest.cpp` pins the rule.
 
 A node removed from the tree but not freed is neither compared nor required to
 be clean. Yoga lays out only the root's subtree.

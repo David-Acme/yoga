@@ -208,7 +208,8 @@ TEST(GridRule, ReportsAWrongSizeOfTextAndUnscaledBoxes) {
   const Axis text{
       .name = "left",
       .edge = 3.0,
-      .size = 12.0,
+      // One pixel short of the 12 that the engine writes.
+      .size = 11.0,
       .unroundedEdge = 3.7,
       .unroundedSize = 10.5};
   EXPECT_NE(axisProblem(text, 1.0, GridKind::Text), "");
