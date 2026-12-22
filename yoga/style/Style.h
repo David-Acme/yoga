@@ -29,6 +29,7 @@
 #include <yoga/enums/PositionType.h>
 #include <yoga/enums/Unit.h>
 #include <yoga/enums/Wrap.h>
+#include <yoga/numeric/Comparison.h>
 #include <yoga/numeric/FloatOptional.h>
 #include <yoga/style/GridLine.h>
 #include <yoga/style/GridStyle.h>
@@ -213,7 +214,25 @@ class YG_EXPORT Style {
   }
   void setDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(dimensions_[yoga::to_underlying(axis)], value);
-    updateHasMaxContentSize();
+    updateProcessedDimension(axis);
+  }
+  Style::SizeLength processedDimension(Dimension axis) const {
+    return processedDimensions_[yoga::to_underlying(axis)];
+  }
+  // For layout only, to give a box the size it resolved for `max-content`. The
+  // pass that overrides calls resetProcessedDimensions() before it returns.
+  void overrideProcessedDimension(Dimension axis, Style::SizeLength value) {
+    processedDimensions_[yoga::to_underlying(axis)] = value;
+  }
+  void resetProcessedDimensions() {
+    updateProcessedDimension(Dimension::Width);
+    updateProcessedDimension(Dimension::Height);
+  }
+  bool processedDimensionsMatchStyle() const {
+    return processedDimension(Dimension::Width) ==
+        computeProcessedDimension(Dimension::Width) &&
+        processedDimension(Dimension::Height) ==
+        computeProcessedDimension(Dimension::Height);
   }
 
   Style::SizeLength minDimension(Dimension axis) const {
@@ -221,7 +240,7 @@ class YG_EXPORT Style {
   }
   void setMinDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(minDimensions_[yoga::to_underlying(axis)], value);
-    updateHasMaxContentSize();
+    updateProcessedDimension(axis);
   }
 
   /**
@@ -379,7 +398,7 @@ class YG_EXPORT Style {
   }
   void setMaxDimension(Dimension axis, Style::SizeLength value) {
     pool_.store(maxDimensions_[yoga::to_underlying(axis)], value);
-    updateHasMaxContentSize();
+    updateProcessedDimension(axis);
   }
 
   // Whether the flex basis, a width or height, or both the minimum and the
@@ -880,6 +899,19 @@ class YG_EXPORT Style {
   }
 
  private:
+  Style::SizeLength computeProcessedDimension(Dimension axis) const {
+    const auto max = maxDimension(axis);
+    if (max.isDefined() && yoga::inexactEquals(max, minDimension(axis))) {
+      return max;
+    }
+    return dimension(axis);
+  }
+  void updateProcessedDimension(Dimension axis) {
+    processedDimensions_[yoga::to_underlying(axis)] =
+        computeProcessedDimension(axis);
+    updateHasMaxContentSize();
+  }
+
   using Dimensions = std::array<StyleValueHandle, ordinalCount<Dimension>()>;
   using Edges = std::array<StyleValueHandle, ordinalCount<Edge>()>;
   using Gutters = std::array<StyleValueHandle, ordinalCount<Gutter>()>;
@@ -1108,16 +1140,15 @@ class YG_EXPORT Style {
     const auto isMaxContent = [this](StyleValueHandle handle) {
       return pool_.getSize(handle).isMaxContent();
     };
-    // A bound counts only with an equal one on its axis, which gives the size
-    // (see Node::processDimensions). Alone it bounds nothing.
-    bool boundsGiveSize = false;
-    for (size_t axis = 0; axis < dimensions_.size(); axis++) {
-      boundsGiveSize = boundsGiveSize ||
-          (isMaxContent(minDimensions_[axis]) &&
-           isMaxContent(maxDimensions_[axis]));
-    }
-    hasMaxContentSize_ = boundsGiveSize || isMaxContent(flexBasis_) ||
-        std::any_of(dimensions_.begin(), dimensions_.end(), isMaxContent);
+    // A minimum or maximum counts only through the processed dimensions, where
+    // an equal pair gives the size. Alone it bounds nothing.
+    hasMaxContentSize_ = isMaxContent(flexBasis_) ||
+        std::any_of(dimensions_.begin(), dimensions_.end(), isMaxContent) ||
+        std::any_of(processedDimensions_.begin(),
+                    processedDimensions_.end(),
+                    [](const Style::SizeLength& size) {
+                      return size.isMaxContent();
+                    });
   }
 
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;
@@ -1158,6 +1189,10 @@ class YG_EXPORT Style {
       StyleValueHandle::ofAuto()};
   Dimensions minDimensions_{};
   Dimensions maxDimensions_{};
+  // Kept equal to computeProcessedDimension() by every dimension, min and max
+  // write; the default matches the default style, auto in both axes.
+  std::array<Style::SizeLength, 2> processedDimensions_{
+      {StyleSizeLength::ofAuto(), StyleSizeLength::ofAuto()}};
   StyleValueHandle aspectRatio_{};
   int32_t order_{0};
 

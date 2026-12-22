@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <cassert>
+
 #include <yoga/algorithm/grid/GridLanesLayout.h>
 
 #include <yoga/algorithm/Align.h>
@@ -120,7 +122,7 @@ void calculateGridLanesLayoutInternal(
   auto maxEnd = explicitLineCount - 1;
   int32_t largestAutoPlacedSpan = 1;
   for (auto child : node->getLayoutChildren()) {
-    child->processDimensions();
+    assert(child->processedDimensionsMatchStyle());
     const auto& childStyle = child->style();
     if (childStyle.display() == Display::None ||
         childStyle.positionType() == PositionType::Absolute) {

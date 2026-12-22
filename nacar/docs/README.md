@@ -2,13 +2,15 @@
 
 Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 
-| Question                               | Read                                              |
-| -------------------------------------- | ------------------------------------------------- |
-| What does a term mean?                 | [Glossary](CONTEXT.md)                            |
-| What differs from upstream?            | [Changes from upstream](changes-from-upstream.md) |
-| What changed for a user of the engine? | [Changelog](../CHANGELOG.md)                      |
-| What went wrong before?                | [Lessons](lessons.md)                             |
-| What is left to do?                    | [Work ahead](plans/2026-12-21-roadmap.md)         |
+| Question                                 | Read                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| What does a term mean?                   | [Glossary](CONTEXT.md)                                           |
+| What differs from upstream?              | [Changes from upstream](changes-from-upstream.md)                |
+| What changed for a user of the engine?   | [Changelog](../CHANGELOG.md)                                     |
+| What went wrong before?                  | [Lessons](lessons.md)                                            |
+| What is left to do?                      | [Work ahead](plans/2026-12-21-roadmap.md)                        |
+| How will 3D content take part in layout? | [Depth axis](plans/2026-12-21-depth-axis.md)                     |
+| How will the layout core change?         | [Layout core refactor](plans/2026-12-21-layout-core-refactor.md) |
 
 ## Why: decisions
 
@@ -23,6 +25,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How does a layout run?                | [Layout algorithm](reference/layout-algorithm.md)           |
 | When is a result reused?              | [Measurement cache](reference/measurement-cache.md)         |
 | How are sizes rounded?                | [Pixel rounding](reference/rounding.md)                     |
+| Which style values are precomputed?   | [Style](reference/style.md)                                 |
 | Which errata bits exist?              | [Errata registry](reference/errata.md)                      |
 | How does `max-content` size a box?    | [`max-content` sizes](reference/max-content.md)             |
 | When is a flex basis resolved again?  | [Percentage flex bases](reference/percentage-flex-basis.md) |

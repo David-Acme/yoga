@@ -14,13 +14,17 @@
 - A root with a `max-content` size is sized as if its owner gave no size on
   that axis.
 
-A container that uses `max-content` in any of its sizes counts the flex bases
-in points of its items when it is measured without a main size, as with the
+A container whose flex basis, width or height is `max-content`, or which has it
+as both the minimum and the maximum of one axis, counts the flex bases in points
+of its items when it is measured without a main size, as with the
 `WebFlexBasis` experimental feature.
 
 ## Limits
 
-- `min-*` or `max-*` set to `max-content` does not bound the box. A minimum and
+- A `min-*` or `max-*` set to `max-content` on its own changes nothing. Chromium
+  applies it: a minimum widens a narrower box and a maximum narrows a wider one.
+  The disabled `*_with_point_flex_basis` cases in
+  `tests/generated/YGMaxContentTest.cpp` record what Chromium does. A minimum and
   a maximum that are both `max-content` on one axis act as that size.
 - The `fit-content` and `stretch` keywords are stored but not applied to these
   box sizes. The box is sized as if the property were unset.

@@ -66,7 +66,10 @@ None of them adds an [erratum](reference/errata.md).
   layout ignored it.
 - **Changed:** they are honoured ([reference](reference/max-content.md)). The
   path for other items was then made cheaper.
-- **Commits:** `9ed32cea`, `2fd9b858`.
+- **Commits:** `9ed32cea`, `2fd9b858`, `d9b6a2e4`.
+- **Here:** a `min-*` or `max-*` set to `max-content` on its own changes
+  nothing. A resolved size is held in `Style` for one pass
+  ([decision](decisions/draft-max-content-processed-override.md)).
 - **Upstream:** react/yoga#2228, which supersedes #2012.
 - **Effect:** one determinism tree changes. Under Classic too: see the
   [decision](decisions/draft-classic-exceptions.md).
@@ -118,6 +121,21 @@ None of them adds an [erratum](reference/errata.md).
 - **Commits:** `ec12b4de`, `6baa50a2`.
 - **Upstream:** react/yoga#1971, #1973.
 - **Effect:** no layout change.
+
+### Width and height resolved when the style changes
+
+- **Slow:** layout worked out the processed width and height of every node, from
+  the size and its limits, each time it visited the node.
+- **Changed:** `Style` keeps both values, and its three setters for size, minimum
+  and maximum update them ([style](reference/style.md)).
+- **Commits:** `0371283b`, `4751f9a9`.
+- **Upstream:** none recorded.
+- **Effect:** 45 scenarios against `edf72b66`, GCC: 0.9% to 8.4% fewer
+  instructions, none slower. Cycles on hardware: 2.4% fewer on average and up to
+  8.9% on nested trees; flat relayouts and first layouts of text are unchanged
+  within the noise. Results are identical. `Style` grows from 160 to 176 bytes
+  and `Node` stays at 688.
+- **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
 ## Other upstream files the fork edits
 

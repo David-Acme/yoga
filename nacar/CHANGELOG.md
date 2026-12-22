@@ -45,3 +45,6 @@ upstream `b38f9324`.
 
 - A relayout no longer allocates for flex lines of up to 16 items.
 - Flex layout runs fewer instructions. The library is a few kilobytes larger.
+- Layout runs about 3% fewer instructions, because width, height and their limits
+  are now resolved when a style is written. Each `Style` is 16 bytes larger;
+  `Node` is unchanged.

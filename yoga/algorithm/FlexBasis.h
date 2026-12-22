@@ -8,6 +8,7 @@
 #pragma once
 
 #include <array>
+#include <cassert>
 #include <optional>
 
 #include <yoga/algorithm/Align.h>
@@ -882,7 +883,7 @@ template <bool useRowContributions>
   // contribute.
   std::optional<bool> hasConflictingItem;
   for (auto child : children) {
-    child->processDimensions();
+    assert(child->processedDimensionsMatchStyle());
     if (child->style().display() == Display::None) {
       // Only mutate display: none children during layout passes. Zeroing them
       // out during measure-only passes contributes nothing to the measurement,

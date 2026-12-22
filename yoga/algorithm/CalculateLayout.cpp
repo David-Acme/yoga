@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <cfloat>
 #include <cmath>
 #include <cstddef>
@@ -871,6 +872,22 @@ static void resolveMaxContentCrossSizeOfItem(
   childCrossSizingMode = crossSize.sizingMode;
 }
 
+// Recomputes the processed sizes that the line loop replaced, which hold for
+// one pass only. Out of line, as resolveMaxContentCrossSizeOfItem is.
+#if __has_cpp_attribute(gnu::noinline)
+[[gnu::noinline]]
+#endif
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+static void resetMaxContentCrossSizes(yoga::Node* const node) {
+  for (auto child : node->getLayoutChildren()) {
+    if (child->style().hasMaxContentSize()) {
+      child->resetProcessedDimensions();
+    }
+  }
+}
+
 // It distributes the free space to the flexible items and ensures that the size
 // of the flex items abide the min and max constraints. At the end of this
 // function the child nodes would have proper size. Prior using this function
@@ -1041,6 +1058,7 @@ static float distributeFreeSpaceSecondPass(
           generationCount,
           childCrossSize,
           childCrossSizingMode);
+      flexLine.layout.hasMaxContentCrossSize = true;
       hasDefiniteCrossSize = true;
     } else if (aspectRatio.isDefined()) {
       if (!respectCrossSize ||
@@ -2350,6 +2368,7 @@ std::optional<float> calculateLayoutImpl(
 
   // Max main dimension of all the lines.
   float maxLineMainDim = 0;
+  bool hasMaxContentCrossSizes = false;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
   FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
@@ -2487,6 +2506,8 @@ std::optional<float> calculateLayoutImpl(
       setFlexLineOverflow(
           node, flexLine, mainAxis, availableInnerMainDim, availableInnerWidth);
     }
+
+    hasMaxContentCrossSizes |= flexLine.layout.hasMaxContentCrossSize;
 
     // STEP 6: MAIN-AXIS JUSTIFICATION & CROSS-AXIS SIZE DETERMINATION
 
@@ -2671,8 +2692,8 @@ std::optional<float> calculateLayoutImpl(
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim / 2);
           } else if (child->style().flexEndMarginIsAuto(crossAxis, direction)) {
             // No-Op
-          } else if (child->style().flexStartMarginIsAuto(
-                         crossAxis, direction)) {
+          } else if (
+              child->style().flexStartMarginIsAuto(crossAxis, direction)) {
             leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim);
           } else if (alignItem == Align::FlexStart) {
             // No-Op
@@ -2896,6 +2917,9 @@ std::optional<float> calculateLayoutImpl(
           availableInnerWidth,
           availableInnerHeight);
     }
+  }
+  if (hasMaxContentCrossSizes) [[unlikely]] {
+    resetMaxContentCrossSizes(node);
   }
   return std::nullopt;
 }
@@ -3203,7 +3227,7 @@ void calculateLayout(
   // visit all dirty nodes at least once. Subsequent visits will be skipped if
   // the input parameters don't change.
   const uint32_t currentGenerationCount = nextGenerationCount();
-  node->processDimensions();
+  assert(node->processedDimensionsMatchStyle());
   const Direction direction = node->resolveDirection(ownerDirection);
   float width = YGUndefined;
   SizingMode widthSizingMode = SizingMode::MaxContent;
@@ -3218,10 +3242,11 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Width, ownerWidth, ownerWidth)
-                 .isDefined()) {
+  } else if (
+      style
+          .resolvedMaxDimension(
+              direction, Dimension::Width, ownerWidth, ownerWidth)
+          .isDefined()) {
     width = style
                 .resolvedMaxDimension(
                     direction, Dimension::Width, ownerWidth, ownerWidth)
@@ -3245,10 +3270,11 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
-  } else if (style
-                 .resolvedMaxDimension(
-                     direction, Dimension::Height, ownerHeight, ownerWidth)
-                 .isDefined()) {
+  } else if (
+      style
+          .resolvedMaxDimension(
+              direction, Dimension::Height, ownerHeight, ownerWidth)
+          .isDefined()) {
     height = style
                  .resolvedMaxDimension(
                      direction, Dimension::Height, ownerHeight, ownerWidth)

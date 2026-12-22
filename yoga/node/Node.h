@@ -196,14 +196,17 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   Style::SizeLength getProcessedDimension(Dimension dimension) const {
-    return processedDimensions_[static_cast<size_t>(dimension)];
+    return style_.processedDimension(dimension);
   }
 
   // Replaces a processed dimension, as layout does with a `max-content` size
-  // it has resolved for the rest of its owner's layout pass. The owner's next
-  // pass calls processDimensions() before it reads the dimension again.
+  // it has resolved for the rest of its owner's layout pass, which resets it.
   void setProcessedDimension(Dimension dimension, Style::SizeLength value) {
-    processedDimensions_[static_cast<size_t>(dimension)] = value;
+    style_.overrideProcessedDimension(dimension, value);
+  }
+
+  void resetProcessedDimensions() {
+    style_.resetProcessedDimensions();
   }
 
   FloatOptional getResolvedDimension(
@@ -325,19 +328,6 @@ class YG_EXPORT Node : public ::YGNode {
       FlexDirection flexDirection,
       float referenceLength,
       float ownerWidth) const;
-  void processDimensions() {
-    for (auto dim : {Dimension::Width, Dimension::Height}) {
-      if (style_.maxDimension(dim).isDefined() &&
-          yoga::inexactEquals(
-              style_.maxDimension(dim), style_.minDimension(dim))) {
-        processedDimensions_[yoga::to_underlying(dim)] =
-            style_.maxDimension(dim);
-      } else {
-        processedDimensions_[yoga::to_underlying(dim)] = style_.dimension(dim);
-      }
-    }
-  }
-
   float resolveFlexGrow() const {
     // Root nodes flexGrow should always be 0
     if (getOwner() == nullptr) {
@@ -373,6 +363,7 @@ class YG_EXPORT Node : public ::YGNode {
         (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
   }
 
+  bool processedDimensionsMatchStyle() const;
   Direction resolveDirection(Direction ownerDirection) const;
   void clearChildren();
   /// Replaces the occurrences of oldChild with newChild
@@ -452,8 +443,6 @@ class YG_EXPORT Node : public ::YGNode {
   RelaxedAtomicPointer<Node> owner_;
   std::vector<Node*> children_;
   const Config* config_;
-  std::array<Style::SizeLength, 2> processedDimensions_{
-      {StyleSizeLength::undefined(), StyleSizeLength::undefined()}};
 };
 
 inline Node* resolveRef(const YGNodeRef ref) {

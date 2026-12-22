@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <cassert>
+
 #include <yoga/algorithm/AbsoluteLayout.h>
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
@@ -176,8 +178,8 @@ void calculateGridLayoutInternal(
       Dimension::Height);
   auto autoPlacement =
       ResolvedAutoPlacement::resolveGridItemPlacements(placement);
-  for (auto& item : autoPlacement.gridItems) {
-    item.node->processDimensions();
+  for ([[maybe_unused]] auto& item : autoPlacement.gridItems) {
+    assert(item.node->processedDimensionsMatchStyle());
   }
   // Create a track for every row and column of the implicit grid
   auto gridTracks =
@@ -593,9 +595,7 @@ void layoutGridAbsoluteDescendants(
       child->setHasNewLayout(true);
       child->setDirty(false);
     } else if (child->style().positionType() == PositionType::Absolute) {
-      // Resolve the dimensions here because the containing block, which lays
-      // the child out, may be an ancestor
-      child->processDimensions();
+      assert(child->processedDimensionsMatchStyle());
     }
   }
 

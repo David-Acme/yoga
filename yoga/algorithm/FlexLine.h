@@ -38,6 +38,9 @@ struct FlexLineRunningLayout {
   // Set with remainingFreeSpace, before the free space is distributed.
   FlexFactorInUse flexFactorInUse{FlexFactorInUse::None};
 
+  // Whether an item of the line got a processed cross size for `max-content`
+  bool hasMaxContentCrossSize{false};
+
   // The size of the mainDim for the row after considering size, padding, margin
   // and border of flex items. This is used to calculate maxLineDim after going
   // through all the rows to decide on the main axis size of owner.
