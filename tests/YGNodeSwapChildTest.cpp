@@ -350,27 +350,34 @@ TEST(YogaTest, swap_child_of_a_contents_node_looks_at_its_children) {
   }
 }
 
-// Both are cleaned by the same layout, to the same results, holding other nodes
-TEST(YogaTest, swap_child_marks_dirty_for_a_clone_of_a_dirty_node) {
-  YGNodeRef root = column(200, 100);
-  YGNodeRef original = column(50, 40);
-  YGNodeStyleSetPositionType(original, YGPositionTypeAbsolute);
-  YGNodeInsertChild(original, column(10, 10), 0);
-  YGNodeInsertChild(root, original, 0);
-  YGNodeRef added = cloneWithChildren(original);
-  YGNodeStyleSetWidth(YGNodeGetChild(added, 0), 20);
-  YGNodeRef holder = column(200, 100);
-  YGNodeStyleSetPositionType(holder, YGPositionTypeAbsolute);
-  YGNodeInsertChild(holder, added, 0);
-  YGNodeInsertChild(root, holder, 1);
-  layout(root);
+// Both are cleaned by the same layout, to the same results, holding other nodes:
+// a clone made before its original was first laid out, or changed after
+TEST(YogaTest, swap_child_marks_dirty_for_a_clone_that_was_dirty) {
+  for (const bool cleanWhenCloned : {false, true}) {
+    SCOPED_TRACE(cleanWhenCloned);
+    YGNodeRef root = column(200, 100);
+    YGNodeRef original = column(50, 40);
+    YGNodeStyleSetPositionType(original, YGPositionTypeAbsolute);
+    YGNodeInsertChild(original, column(10, 10), 0);
+    YGNodeInsertChild(root, original, 0);
+    if (cleanWhenCloned) {
+      layout(root);
+    }
+    YGNodeRef added = cloneWithChildren(original);
+    YGNodeStyleSetWidth(YGNodeGetChild(added, 0), 20);
+    YGNodeRef holder = column(200, 100);
+    YGNodeStyleSetPositionType(holder, YGPositionTypeAbsolute);
+    YGNodeInsertChild(holder, added, 0);
+    YGNodeInsertChild(root, holder, 1);
+    layout(root);
 
-  YGNodeSwapChild(root, added, 0);
-  EXPECT_TRUE(YGNodeIsDirty(root));
-  YGNodeFreeRecursive(original);
-  // Which it now shares with the root
-  YGNodeFreeRecursive(holder);
-  YGNodeFreeRecursive(root);
+    YGNodeSwapChild(root, added, 0);
+    EXPECT_TRUE(YGNodeIsDirty(root));
+    YGNodeFreeRecursive(original);
+    // Which it now shares with the root
+    YGNodeFreeRecursive(holder);
+    YGNodeFreeRecursive(root);
+  }
 }
 
 // React Native copies a node with its C++ copy constructor
