@@ -28,8 +28,12 @@ pass or layout reads a basis that an earlier one stored
   and with `WebFlexBasis` for `0px`.
 - **Definite** ([§9.8](https://www.w3.org/TR/css-flexbox-1/#definite-sizes)): a
   width given to the container is definite. Its height is definite if the
-  container is laid out at an exact height and, when it is an item of a column,
-  it has its own height or basis or the column's height is definite.
+  container is laid out at an exact height and, when it is a flex item of a
+  column, it has its own height or basis or the column's height is definite. An
+  item of a grid container (`grid`, or `grid-lanes` with its experimental feature
+  on) is no item of a column, whatever the container's `flex-direction`: its
+  height is its own or that of its area
+  ([css-grid-1 §11](https://www.w3.org/TR/css-grid-1/#layout-algorithm)).
   `PercentHeightAgainstIndefiniteOwner` changes how percentage heights resolve,
   not this.
 

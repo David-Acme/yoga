@@ -79,4 +79,12 @@ void zeroOutLayoutRecursively(yoga::Node* const node);
 
 void cleanupContentsNodesRecursively(yoga::Node* node, bool didPerformLayout);
 
+// A container overflows if one of its items does. Call it once the item has its
+// final layout
+inline void collectHadOverflow(yoga::Node* node, const yoga::Node* item) {
+  if (item->getLayout().hadOverflow()) {
+    node->setLayoutHadOverflow(true);
+  }
+}
+
 } // namespace facebook::yoga

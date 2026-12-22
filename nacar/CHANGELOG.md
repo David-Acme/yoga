@@ -43,6 +43,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- An item of a grid, or of grid lanes with their experimental feature on, with
+  its own height and a flex basis keeps a definite height, so percentages in it
+  resolve as in browsers. Before, it was taken for an item of a column, and a
+  live tree could differ from a new one.
 - A change to a configuration shows in the next layout, wherever its nodes are.
   Before, a tree could keep the old result after `YGConfigSetErrata`,
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
@@ -62,6 +66,8 @@ upstream `b38f9324`.
   behaviour.
 - Grid and grid lanes place their items by `order`, as browsers do. The
   `GridIgnoresOrder` erratum keeps document order.
+- A grid item no longer keeps `right` and `bottom` from an earlier flex layout
+  of its container.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
@@ -119,6 +125,13 @@ upstream `b38f9324`.
   available size or owner size, so a live tree no longer keeps the size of a
   text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
   `Classic`, restores the old reuse.
+- `YGNodeLayoutGetHadOverflow` answers the same after a relayout as on a new
+  tree. It could keep the answer of an earlier layout, or of a pass that only
+  measured.
+- A container now always reports the overflow of its items, grid lanes included.
+  Some trees that said `false` now say `true`. A few that said `true` although
+  nothing overflows now say `false`. No box changes, and `YGErrataClassic` does
+  not bring the old answers back ([overflow](docs/reference/had-overflow.md)).
 
 ### Performance
 
@@ -136,6 +149,8 @@ upstream `b38f9324`.
 - Layout runs about 3% fewer instructions, because width, height and their limits
   are now resolved when a style is written. Each `Style` is 16 bytes larger;
   `Node` is unchanged.
+- A full layout takes 2% to 5% less time, because the functions that turn a flex
+  direction into an edge no longer hold an error branch that cannot run.
 - A node is 24 bytes smaller: 664 bytes on 64-bit with GCC and Clang. A node
   that sets a baseline, dirtied or min-content callback, or a min-content size,
   allocates a 32-byte block for them.

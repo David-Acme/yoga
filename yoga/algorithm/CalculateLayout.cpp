@@ -30,6 +30,7 @@
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/LayoutEdges.h>
 #include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/MinContent.h>
@@ -56,6 +57,8 @@ constinit std::atomic<uint32_t> gCurrentGenerationCount(0);
 // A percentage basis cannot resolve there and stands for the content, so the
 // `height` beside it sets no main size. `flex: <number>` is the web's `0%`.
 // The errata that keep a stored flex basis take the height in both cases.
+// The items of a grid container are no items of a column: their height is their
+// own or that of their area (css-grid-1 §11), and it reads no flex-direction.
 static bool isIndefiniteMainSizeOfColumnItem(
     const yoga::Node* const node,
     const float ownerHeight) {
@@ -66,7 +69,8 @@ static bool isIndefiniteMainSizeOfColumnItem(
   while (owner != nullptr && owner->style().display() == Display::Contents) {
     owner = owner->getOwner();
   }
-  return owner != nullptr && isColumn(owner->style().flexDirection()) &&
+  return owner != nullptr && !isGridContainer(owner) &&
+      isColumn(owner->style().flexDirection()) &&
       (node->getProcessedDimension(Dimension::Height)
            .resolve(ownerHeight)
            .isUndefined() ||
@@ -1313,9 +1317,6 @@ static float distributeFreeSpaceSecondPass(
         layoutMarkerData,
         depth,
         generationCount);
-    if (currentLineChild->getLayout().hadOverflow()) {
-      node->setLayoutHadOverflow(true);
-    }
   }
   return deltaFreeSpace;
 }
@@ -2175,11 +2176,12 @@ std::optional<float> calculateLayoutImpl(
   // Set the resolved resolution in the node's layout.
   const Direction direction = node->resolveDirection(ownerDirection);
   node->setLayoutDirection(direction);
-  const bool fixFlexBasisFitContent =
-      node->getConfig()->isExperimentalFeatureEnabled(
-          ExperimentalFeature::FixFlexBasisFitContent);
-  if (fixFlexBasisFitContent && performLayout) {
-    node->setLayoutHadOverflow(false);
+  // Only the passes that place the node's content write the flag, so that it
+  // goes with the boxes. A measured leaf has no content that can overflow, and
+  // its layout can be answered by a measurement, which no visit follows
+  if (performLayout || node->hasMeasureFunc()) {
+    // Inline: every leaf comes through here
+    node->getLayout().setHadOverflow(false);
   }
 
   const auto [marginAxisRow, marginAxisColumn] =
@@ -2207,11 +2209,7 @@ std::optional<float> calculateLayoutImpl(
   const auto childCount = node->getLayoutChildCount();
   // A grid or grid lanes container without children still has the size of its
   // tracks
-  if (const Display display = node->style().display(); childCount == 0 &&
-      ((display != Display::Grid && display != Display::GridLanes) ||
-       (display == Display::GridLanes &&
-        !node->getConfig()->isExperimentalFeatureEnabled(
-            ExperimentalFeature::GridLanes)))) {
+  if (childCount == 0 && !isGridContainer(node)) {
     measureNodeWithoutChildren(
         node,
         direction,
@@ -2269,16 +2267,11 @@ std::optional<float> calculateLayoutImpl(
         depth,
         generationCount);
   }
-  if (!fixFlexBasisFitContent || !performLayout) {
-    node->setLayoutHadOverflow(false);
-  }
   // Clean and update all display: contents nodes with a direct path to the
   // current node as they will not be traversed
   cleanupContentsNodesRecursively(node, performLayout);
 
-  if (node->style().display() == Display::GridLanes &&
-      node->getConfig()->isExperimentalFeatureEnabled(
-          ExperimentalFeature::GridLanes)) {
+  if (node->style().display() == Display::GridLanes && isGridContainer(node)) {
     calculateGridLanesLayoutInternal(
         node,
         availableWidth,
@@ -2474,6 +2467,7 @@ std::optional<float> calculateLayoutImpl(
   float maxLineMainDim = 0;
   bool hasMaxContentCrossSizes = false;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
+  const bool alignsLines = isNodeFlexWrap || isNodeBaselineLayout;
   FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
     auto flexLine = calculateFlexLine(
@@ -2605,7 +2599,7 @@ std::optional<float> calculateLayoutImpl(
 
     // Float rounding can leave negative free space where the items fit, so
     // check it against the items' sizes
-    if (flexLine.layout.remainingFreeSpace < 0 &&
+    if (performLayout && flexLine.layout.remainingFreeSpace < 0 &&
         !node->getLayout().hadOverflow()) {
       setFlexLineOverflow(
           node, flexLine, mainAxis, availableInnerMainDim, availableInnerWidth);
@@ -2809,6 +2803,11 @@ std::optional<float> calculateLayoutImpl(
             child->getLayout().position(flexStartEdge(crossAxis)) +
                 totalLineCrossDim + leadingCrossDim,
             flexStartEdge(crossAxis));
+
+        // Step 8 can lay the items out again, and collects their flags then
+        if (!alignsLines) {
+          collectHadOverflow(node, child);
+        }
       }
     }
 
@@ -2819,7 +2818,7 @@ std::optional<float> calculateLayoutImpl(
   }
 
   // STEP 8: MULTI-LINE CONTENT ALIGNMENT
-  if (performLayout && (isNodeFlexWrap || isNodeBaselineLayout)) {
+  if (performLayout && alignsLines) {
     alignFlexLines(
         node,
         orderedChildren,
@@ -3026,7 +3025,9 @@ std::optional<float> calculateLayoutImpl(
 }
 
 // An item changed by the definiteness of its own height is changed by that of
-// its column, which it follows from
+// its column, which it follows from. A grid is marked too, though its items do
+// not read it: the mark makes a cached layout of the grid compare it, and so
+// visit again a grid whose measure pass laid out its baseline items
 static void markColumnOfReader(const yoga::Node* const node) {
   auto owner = node->getOwner();
   while (owner != nullptr && owner->style().display() == Display::Contents) {

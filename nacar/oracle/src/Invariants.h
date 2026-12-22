@@ -274,6 +274,7 @@ inline GridCheck gridCheck(
 struct NodeSnapshot {
   std::vector<LayoutValues> layouts;
   std::vector<bool> dirty;
+  std::vector<bool> overflows;
 };
 
 inline NodeSnapshot snapshotOf(const std::vector<YGNodeConstRef>& nodes) {
@@ -281,6 +282,7 @@ inline NodeSnapshot snapshotOf(const std::vector<YGNodeConstRef>& nodes) {
   for (const auto node : nodes) {
     snapshot.layouts.push_back(readLayout(node));
     snapshot.dirty.push_back(YGNodeIsDirty(node));
+    snapshot.overflows.push_back(YGNodeLayoutGetHadOverflow(node));
   }
   return snapshot;
 }

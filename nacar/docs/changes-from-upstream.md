@@ -57,6 +57,23 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   fewer instructions and none takes more: full layouts 0.14% (flat) to 1.9%
   (lists) fewer.
 
+### Edges of a flex direction
+
+- **Slow:** `flexStartEdge`, `flexEndEdge` and `dimension` ended in a fatal
+  error for a direction that is not one of the four. No style can hold one: it
+  keeps the direction in two bits. The branch kept GCC from inlining these
+  one-line functions in some callers.
+- **Changed:** they choose with `isRow`, without that branch.
+  `yoga/algorithm/FlexDirection.h`.
+- **Upstream:** none.
+- **Effect:** no layout change. Of 67 bench scenarios against `38c85089`, 58 take
+  fewer instructions, 0.7% to 3.9%, and none takes more. Over 30 function orders,
+  cycles of a full layout fall 4.9% (nested) and 2.5% (flat), and those of a
+  changed leaf with text 2.2%.
+- **Tried and left out:** the same change in the four edge functions of
+  `Style.h`. All 67 scenarios took fewer instructions, but the cycles rose again:
+  3.2% below the base for nested trees and none for flat ones.
+
 ### Flex-line items in an inline buffer
 
 - **Slow:** every flex line of every container allocated a list.
@@ -438,6 +455,29 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   nested nodes costs 0.9% ± 0.9 more.
 - **Decision:** [flex basis from the request](decisions/0026-flex-basis-from-the-request.md).
 
+### Grid items are no column items
+
+- **Wrong:** the definiteness rule of the entry above took an item of any box
+  with a `column` direction for an item of a column, and a grid's is `column` by
+  default. A grid item with a percentage basis had an indefinite height, its
+  `height` or stretched size notwithstanding, and after other layouts a child of
+  it could be 0 where a new tree gave it 40.
+- **Changed:** the items of a grid container, `grid` or `grid-lanes` with its
+  experimental feature on, are no items of a column
+  ([percentage flex bases](reference/percentage-flex-basis.md)). One predicate
+  says whether a box is laid out as a grid, `yoga/algorithm/GridContainer.h`.
+  The flex line loop no longer reads again the item that ended a line.
+- **Commits:** `aae4dbca`, `19264b64`, `4f4340ee`, `04f73923` and `46b10e00`, tests
+  `303ee7fa`, `050eebd6`, `262256ff` and `427e7a77`.
+- **Effect:** new trees change only where such an item was taken for a column
+  item. Determinism tree 365 changes: a `max-height` of 14% in a lanes item
+  resolves now, as in Chrome 159. No oracle seed changes in the flex, grid or
+  extended passes. No erratum: the rule was this fork's
+  ([0026](decisions/0026-flex-basis-from-the-request.md)), and with `Classic`
+  forced no tree changes. The 67 bench rows cost at most 0.06% more instructions
+  than on `38c85089`, with the same allocations.
+- **Study:** [grid item definiteness](spikes/2026-12-22-grid-item-definiteness.md).
+
 ### Auto margins in the item's direction
 
 - **Wrong:** `Start` and `End` auto margins of an item were mapped with the
@@ -607,6 +647,38 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/node/NodeAtomic.h`.
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+
+### Right and bottom edges of a grid item
+
+- **Wrong:** grid and grid lanes place an item by `left` and `top`, so
+  `YGNodeLayoutGetRight` and `YGNodeLayoutGetBottom` kept the values of an
+  earlier layout in which the container was not a grid.
+- **Changed:** both are written, as zero, the value of a new tree. They do not
+  report the item's margins, unlike under a flex container. No erratum: only a
+  tree with a history changes.
+- **Commits:** `909a12e0`, `037a5150`, merge of grid-item-edges.
+- **Effect:** no new tree changes and no benchmark row rises by 0.1%. The oracle
+  now compares these two edges, so its counts are not those of before. With them
+  the engine of `38c85089` has 966 grid mismatch steps in 164 seeds, and this one
+  15 in 13. Flex has 16 in 10 with either engine, where 11 in 7 were seen before.
+  The 3 flex and 4 grid seeds that are new differ by less than 0.00002 points: a
+  text answers with a cached size [up to 0.0001 away](decisions/0022-cache-exact-sizes.md),
+  and these two edges are not rounded.
+
+### The overflow flag of the layout a node holds
+
+- **Wrong:** every pass wrote the flag and the cache did not restore it, so a
+  relaid tree reported other flags than a new one. A container read its child's
+  flag right after flexing it, often from a measure, so it could say `false`
+  while an item said `true`. Grid lanes never took its items' flags.
+- **Changed:** only layout passes write the flag, and a container collects its
+  items' flags after their last layout ([reference](reference/had-overflow.md)).
+  `yoga/algorithm/CalculateLayout.cpp`, `FlexLine.cpp`, `FlexBasis.h`,
+  `grid/GridLayout.cpp`, `grid/GridLanesLayout.cpp`.
+- **Upstream:** not sent.
+- **Effect:** no box changes. New trees can report other flags, also with
+  `Classic`. No erratum bit.
+- **Decision:** [the flag of a layout](decisions/0034-overflow-from-layout-passes.md).
 
 ### A changed configuration below a node
 
