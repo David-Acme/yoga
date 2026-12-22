@@ -129,7 +129,29 @@ count between the original trees and the added ones.
 `NACAR_DETERMINISM` is OFF by default. `.github/workflows/nacar-ci.yml` builds
 the program on every platform with no floating-point flag: the library's build
 [sets its own](../docs/reference/build.md#floating-point-contraction). Each job
-uploads its total, and the last job fails if the totals differ.
+uploads its total, and the last job fails unless every total is the recorded
+one.
+
+## Recorded hash
+
+[`expected-sha256.txt`](expected-sha256.txt) holds the total that every build
+must print. CI compares with it, and so does:
+
+```sh
+ctest --test-dir <build> -L determinism --output-on-failure
+```
+
+A change that alters the hash is a spec fix or a defect
+([decision 0004](../docs/decisions/0004-determinism-and-floating-point.md)). To
+record a new one on purpose:
+
+1. Run the program before and after the change and compare the `tree` lines.
+2. Explain every tree that changes, in the commit message.
+3. Check that GCC and Clang, Debug and Release, print the same new total.
+4. Write that total to `expected-sha256.txt` in the same commit as the change.
+
+Do not copy a new total without step 2: the file exists so that a change of
+results is never silent.
 
 ## Floating-point findings
 
@@ -143,7 +165,7 @@ FMA:
 
 | build                                                      | total sha256                                                       |
 | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| GCC 16.2.1, Debug, `-ffp-contract=off`                     | `c542720fffbe5ce42486add7f662c020de9ab3eb4bc2eb8273f36a58b8206cf7` |
+| GCC 16.2.1, Debug, `-ffp-contract=off`                     | the [recorded hash](expected-sha256.txt)                           |
 | GCC 16.2.1, Release, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Debug, `-ffp-contract=off`                   | same                                                               |
 | Clang 23.1.5, Release, `-ffp-contract=off`                 | same                                                               |
@@ -153,7 +175,7 @@ FMA:
 All four non-FMA builds give the same output on every line, per tree and in
 total, and `unlaid-nodes` and `nan-or-inf` are 0 in each.
 
-The table's last row is a library built without that option, measured before the
+The total of 2026-12-17 was the one now recorded. The table's last row is a library built without that option, measured before the
 library set it (2026-12-17).
 
 With contraction on and FMA enabled, 105 of 480 trees differ: 72 of the first

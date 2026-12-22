@@ -8,14 +8,16 @@
 
 Usage:
   check.py flags <compile_commands.json> <repository root>
+  check.py hash <nacar_determinism> <expected-sha256.txt>
 
-flags fails unless every library source is compiled with contraction off, as
+hash fails unless the program's total is the recorded one. flags fails unless every library source is compiled with contraction off, as
 the last contraction option of its command, and unless the builds that do not
 use yoga/CMakeLists.txt (javascript/ and Package.swift) pass it too.
 """
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import List
@@ -55,9 +57,26 @@ def flag_problems(commands: Path, root: Path) -> List[str]:
     return problems
 
 
+def hash_problems(program: str, expected_file: Path) -> List[str]:
+    expected = expected_file.read_text().strip()
+    result = subprocess.run([program], capture_output=True, text=True)
+    total = re.search(r"^total sha256 ([0-9a-f]{64})\r?$", result.stdout, re.M)
+    if result.returncode != 0 or total is None:
+        return [f"{program} failed: {result.stderr.strip()}"]
+    if total.group(1) != expected:
+        return [
+            f"the layout hash is {total.group(1)}, and {expected_file.name} "
+            f"records {expected}. See nacar/determinism/README.md before "
+            "changing that file."
+        ]
+    return []
+
+
 def main(argv: List[str]) -> int:
     if len(argv) == 3 and argv[0] == "flags":
         problems = flag_problems(Path(argv[1]), Path(argv[2]))
+    elif len(argv) == 3 and argv[0] == "hash":
+        problems = hash_problems(argv[1], Path(argv[2]))
     else:
         print(__doc__, file=sys.stderr)
         return 2

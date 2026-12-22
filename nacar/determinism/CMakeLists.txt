@@ -10,6 +10,12 @@ target_link_libraries(nacar_determinism yogacore)
 # build tree.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+add_test(NAME determinism_hash
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/check.py hash
+        $<TARGET_FILE:nacar_determinism>
+        ${CMAKE_CURRENT_SOURCE_DIR}/expected-sha256.txt)
+set_tests_properties(determinism_hash PROPERTIES LABELS determinism)
+
 # Visual Studio generators write no compile_commands.json.
 if(CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
   add_test(NAME determinism_fp_contract

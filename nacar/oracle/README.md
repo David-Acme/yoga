@@ -63,15 +63,17 @@ times the slowest Clang Debug time.
 
 ## Test suite
 
-| Test                                       | In the gate | What it checks                                                                      | Seeds                                  |
-| ------------------------------------------ | ----------- | ----------------------------------------------------------------------------------- | -------------------------------------- |
-| `HistoryOracle.DefaultsMatchYoga`          | yes         | The oracle's defaults equal the defaults Yoga reports.                              | none                                   |
-| `HistoryOracle.ModelAgreesWithYogaGetters` | yes         | The model's expected style equals what Yoga reads back.                             | `NACAR_ORACLE_CHECK_SEEDS` (200)       |
-| `HistoryOracle.SameSeedSameResult`         | yes         | Running a seed twice gives the same fingerprint.                                    | `NACAR_ORACLE_DETERMINISM_SEEDS` (300) |
-| `HistoryOracle.FlexPass`                   | yes         | The flex counts equal the committed baseline exactly.                               | 10000, from `flex-baseline.txt`        |
-| `HistoryOracle.GridPass`                   | yes         | The grid counts equal the committed baseline exactly. Skipped without the grid API. | 10000, from `grid-baseline.txt`        |
-| `HistoryOracle.ExtendedPass`               | yes         | Each extended class's steps and seeds do not rise above the baseline. Skipped without the extended APIs. | 10000, from `extended-baseline.txt` |
-| `HistoryOracle.ExtendedScenarioRoundTripsThroughText` | yes | An extended scenario survives serialize and deserialize. | none |
+Every test of the suite carries the `oracle` label and runs in the gate. List
+them with:
+
+```sh
+ctest --test-dir build/oracle -N -L oracle
+```
+
+They are in [`test/HistoryTest.cpp`](test/HistoryTest.cpp). Most check the
+oracle itself. `FlexPass`, `GridPass` and `ExtendedPass` check the layout engine
+against the baselines below. A test skips when the Yoga being built lacks the
+API it needs.
 
 ### The ratchets
 
