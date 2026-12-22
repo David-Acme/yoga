@@ -167,6 +167,10 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Place the items of a grid and of grid lanes in document order, where
+        # CSS places them in order-modified document order (css-grid-1 6.3,
+        # css-grid-3 4.4). Off by default.
+        ("GridIgnoresOrder", 1 << 29),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
         # Enable all errata except for "StretchFlexBasis" (Defaults behavior
