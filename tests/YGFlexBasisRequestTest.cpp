@@ -906,3 +906,55 @@ TEST(YogaTest, definiteness_passes_through_a_contents_node) {
   EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(item));
   YGNodeFreeRecursive(root);
 }
+
+// A display: contents node is not the owner whose definiteness an item asks:
+// the column above it is, and an item sized by its content in a column of no
+// definite height gives no height to the flex basis of its own item
+TEST(
+    YogaTest,
+    percent_flex_basis_under_a_contents_child_of_an_indefinite_column) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef column = YGNodeNew();
+  YGNodeInsertChild(root, column, 0);
+  YGNodeRef contents = YGNodeNew();
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeInsertChild(column, contents, 0);
+  YGNodeRef item = YGNodeNew();
+  YGNodeInsertChild(contents, item, 0);
+  YGNodeRef half = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(half, 50);
+  YGNodeInsertChild(item, half, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetHeight(content, 10);
+  YGNodeInsertChild(half, content, 0);
+
+  YGNodeCalculateLayout(root, 100, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(10.0f, YGNodeLayoutGetHeight(item));
+  EXPECT_EQ(10.0f, YGNodeLayoutGetHeight(half));
+
+  YGNodeFreeRecursive(root);
+}
+
+// A grid item stretched to its area is definite (css-grid-1 §11), whatever the
+// height of the grid: the flex basis of its item resolves against it
+TEST(YogaTest, percent_flex_basis_in_a_grid_item_of_a_grid_without_height) {
+  YGNodeRef grid = YGNodeNew();
+  YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+  YGNodeStyleSetWidth(grid, 100);
+  YGNodeRef item = YGNodeNew();
+  YGNodeInsertChild(grid, item, 0);
+  YGNodeRef half = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(half, 50);
+  YGNodeInsertChild(item, half, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetHeight(content, 20);
+  YGNodeInsertChild(half, content, 0);
+
+  YGNodeCalculateLayout(grid, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(20.0f, YGNodeLayoutGetHeight(item));
+  EXPECT_EQ(10.0f, YGNodeLayoutGetHeight(half));
+
+  YGNodeFreeRecursive(grid);
+}
