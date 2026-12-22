@@ -130,7 +130,7 @@ class YG_EXPORT Node : public ::YGNode {
   // Lets a walk take the children as they are when false. It can be true with
   // no display: contents child left, on a node that copied shared children
   bool hasContentsChildren() const {
-    return contentsChildrenCount_ != 0;
+    return contentsChildrenCount_.load() != 0;
   }
 
   // For a caller whose result, not only its walk, depends on such a child
@@ -206,7 +206,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   size_t getLayoutChildCount() const {
-    if (contentsChildrenCount_ == 0) {
+    if (!hasContentsChildren()) {
       return children_.size();
     } else {
       size_t count = 0;
@@ -485,6 +485,11 @@ class YG_EXPORT Node : public ::YGNode {
       value_.store(value, StoreOrder);
     }
 
+    // A load and a store, not one operation: for a value that one thread writes
+    void add(T delta) noexcept {
+      store(load() + delta);
+    }
+
     // Leaves a value other than `expected` as it is
     void replace(T expected, T value) noexcept {
       value_.compare_exchange_strong(
@@ -524,7 +529,9 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  size_t contentsChildrenCount_ = 0;
+  // Atomic as a layout of a tree can write it, where it copies a child another
+  // tree took, while a clone of that tree reads it
+  NodeAtomic<size_t> contentsChildrenCount_;
   NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;

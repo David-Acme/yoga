@@ -181,14 +181,14 @@ void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
 void Node::uncountLeavingChild(const Node* child) {
   if (child->style().display() == Display::Contents &&
       child->getOwner() == this) {
-    contentsChildrenCount_--;
+    contentsChildrenCount_.store(contentsChildrenCount_.load() - 1);
   }
 }
 
 void Node::replaceChild(Node* child, size_t index) {
   uncountLeavingChild(children_[index]);
   if (child->style().display() == Display::Contents) {
-    contentsChildrenCount_++;
+    contentsChildrenCount_.add(1);
   }
 
   children_[index] = child;
@@ -197,7 +197,7 @@ void Node::replaceChild(Node* child, size_t index) {
 void Node::replaceChild(Node* oldChild, Node* newChild) {
   uncountLeavingChild(oldChild);
   if (newChild->style().display() == Display::Contents) {
-    contentsChildrenCount_++;
+    contentsChildrenCount_.add(1);
   }
 
   std::replace(children_.begin(), children_.end(), oldChild, newChild);
@@ -205,7 +205,7 @@ void Node::replaceChild(Node* oldChild, Node* newChild) {
 
 void Node::insertChild(Node* child, size_t index) {
   if (child->style().display() == Display::Contents) {
-    contentsChildrenCount_++;
+    contentsChildrenCount_.add(1);
   }
 
   children_.insert(children_.begin() + static_cast<ptrdiff_t>(index), child);
@@ -273,12 +273,13 @@ void Node::expireCloneStamps() {
 void Node::setChildren(const std::vector<Node*>& children) {
   children_ = children;
 
-  contentsChildrenCount_ = 0;
+  size_t contentsChildren = 0;
   for (const auto& child : children) {
     if (child->style().display() == Display::Contents) {
-      contentsChildrenCount_++;
+      contentsChildren++;
     }
   }
+  contentsChildrenCount_.store(contentsChildren);
 }
 
 bool Node::removeChild(Node* child) {
@@ -504,7 +505,7 @@ void Node::cloneChildIfNeeded(size_t index) {
   if (child->style().display() == Display::Contents) [[unlikely]] {
     // It may have become display: contents while shared. Counting it twice only
     // keeps walks asking each child
-    contentsChildrenCount_++;
+    contentsChildrenCount_.add(1);
     // The contents node's children are treated as children of the
     // contents node's parent for layout purposes, so they need
     // to be cloned as well.
@@ -521,7 +522,7 @@ void Node::cloneContentsChildrenIfNeeded() {
         child->getOwner() != this) {
       child = resolveRef(config_->cloneNode(child, this, i));
       child->setOwner(this);
-      contentsChildrenCount_++;
+      contentsChildrenCount_.add(1);
       child->cloneChildrenIfNeeded();
     }
     i += 1;
