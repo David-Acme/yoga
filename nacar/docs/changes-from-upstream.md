@@ -687,7 +687,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 The [history oracle](../oracle/README.md) leaves the errata that keep results
 between layouts out of the extended pass, runs the same seeds again with them,
 and lays out [grid lanes](../oracle/README.md#grid-lanes) trees
-([decision](decisions/draft-oracle-strict-errata.md)).
+([decision](decisions/0035-oracle-strict-errata.md)).
 
 Oracle, 10000 seeds, against `81b11008`, mismatch steps and seeds: flex and grid
 do not change. Extended goes from 326 / 210 to 47 / 23, `clone-mismatch` from

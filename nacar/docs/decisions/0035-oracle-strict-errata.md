@@ -1,6 +1,6 @@
-# The oracle compares only layouts that must not depend on history
+# 0035. The oracle compares only layouts that must not depend on history
 
-Status: Proposed.
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 
