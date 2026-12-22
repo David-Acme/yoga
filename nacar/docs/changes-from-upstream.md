@@ -99,9 +99,10 @@ None of them adds an [erratum](reference/errata.md).
   `yoga/node/NodeDepth.h`. Edited: `yoga/node/Node.{h,cpp}`, `NodeRareData.h`,
   `LayoutResults.{h,cpp}`, `yoga/YGNode.cpp`, `YGNodeStyle.cpp`, `Yoga.h` and
   `module.modulemap`.
-- **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979` and `b89dd71e`,
-  tests `a423d363`, `11536c84`, `e697525b`, `0c79e701`, `a034e671` and
-  `d14e96ae`, oracle `14c2e7bb`.
+- **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979`, `b89dd71e` and
+  `23e6699b`,
+  tests `a423d363`, `11536c84`, `e697525b`, `0c79e701`, `a034e671`,
+  `d14e96ae` and `51d8d292`, oracle `14c2e7bb`.
 - **Upstream:** none.
 - **Effect:** a tree without depth keeps its node sizes and the 2D layout
   algorithm. Inserting, swapping, setting and copying the style of nodes check
