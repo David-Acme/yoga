@@ -83,6 +83,13 @@ TEST(YogaTest, depth_root_takes_the_depth_around_it) {
   EXPECT_DEPTH(tree.root, 30, 0);
   tree.layout();
   EXPECT_DEPTH(tree.root, 20, 0);
+
+  // Less than no depth around it is none, so these are percentages of 0
+  YGNodeStyleSetDepth(tree.root, 30);
+  YGNodeStyleSetMaxDepthPercent(tree.root, 50);
+  YGNodeStyleSetDepthPositionPercent(tree.root, YGDepthEdgeBack, 10);
+  tree.layout(-100);
+  EXPECT_DEPTH(tree.root, 0, 0);
 }
 
 namespace {
@@ -765,6 +772,25 @@ TEST(YogaTest, depth_of_a_clone_with_shared_children) {
     EXPECT_DEPTH(leaf, 10, 0);
     EXPECT_DEPTH(flat, 0, 0);
   }
+}
+
+// The depth layout takes the children of every node with a record, also under
+// display: none, where a 2D layout answered from its cache leaves them shared
+TEST(YogaTest, depth_of_a_clone_takes_hidden_children) {
+  Tree tree;
+  YGNodeRef hidden = Tree::add(tree.root);
+  YGNodeStyleSetDisplay(hidden, YGDisplayNone);
+  YGNodeStyleSetDepth(Tree::add(hidden), 10);
+  tree.layout();
+  tree.layout();
+
+  YGNodeRef clone = YGNodeClone(tree.root);
+  YGNodeCalculateLayout3D(clone, 200, 100, YGUndefined, YGDirectionLTR);
+  YGNodeRef copy = YGNodeGetChild(clone, 0);
+  EXPECT_NE(copy, hidden);
+  EXPECT_EQ(YGNodeGetParent(YGNodeGetChild(copy, 0)), copy);
+  EXPECT_DEPTH(YGNodeGetChild(copy, 0), 0, 0);
+  YGNodeFreeRecursive(clone);
 }
 
 // The record of a depth style goes up the owners, as dirtying does
