@@ -3130,11 +3130,7 @@ bool calculateLayoutInternal(
           yoga::inexactEquals(measurement.availableWidth, availableWidth) &&
           yoga::inexactEquals(measurement.availableHeight, availableHeight) &&
           isCachedForOwnerSize(
-              node,
-              measurement,
-              ownerWidth,
-              ownerHeight,
-              hasDefiniteHeight)) {
+              node, measurement, ownerWidth, ownerHeight, hasDefiniteHeight)) {
         cachedResults = &measurement;
         break;
       }
