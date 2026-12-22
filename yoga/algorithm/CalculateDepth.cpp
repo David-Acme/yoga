@@ -85,6 +85,10 @@ void cloneDepthChildren(Node* node) {
     for (Node* child : node->getChildren()) {
       if (child->style().display() == Display::Contents) {
         child->getLayout().setDepthSource(DepthSource::PassThrough);
+        // It is no box: nothing may be read from the layout of one it had
+        if (NodeDepth* const record = child->getDepth()) {
+          record->layout = {};
+        }
         cloneDepthChildren(child);
       }
     }
