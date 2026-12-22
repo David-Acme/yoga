@@ -184,8 +184,9 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     const MeasureMode widthMode =
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
     // This probe is not a visit. Its callback still gets the direction and the
-    // edges of this call, and the laid out edges are put back. A node whose
-    // direction changes is visited again, so that needs no restore.
+    // edges of this call, and the previous ones are put back: the walk also
+    // reaches nodes that no visit writes again, such as display: contents ones.
+    const Direction laidOutDirection = layout.direction();
     const LayoutResults::Edges laidOutEdges = layout.edges();
     node->setLayoutDirection(direction);
     refreshLayoutEdges(node, ownerDirection, ownerWidth);
@@ -193,6 +194,7 @@ inline MinContentSize measureOrWalkMinContentMainSize(
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
+    node->setLayoutDirection(laidOutDirection);
     layout.setEdges(laidOutEdges);
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;

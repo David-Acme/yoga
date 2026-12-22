@@ -41,6 +41,9 @@ the history of the tree.
 
 The figures are in the [study](../spikes/2026-12-21-cached-edge-designs.md).
 
+- **Let the min-content probe leave what it writes on a node that a visit will
+  write again.** Lost: its walk also reaches `display: contents` nodes, which no
+  layout visits. Reopen if the walk stops calling their callbacks.
 - **Treat logical start and end edges as owner-dependent too.** Lost: a change
   of direction already makes the node be visited, so no output differs. Reopen
   if a direction can change without a visit.
