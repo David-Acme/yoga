@@ -614,10 +614,11 @@ TEST(YogaTest, flex_basis_follows_container_width_in_relayout) {
 
     YGNodeCalculateLayout(row, 100, YGUndefined, YGDirectionLTR);
     YGNodeCalculateLayout(column, 100, YGUndefined, YGDirectionLTR);
-    EXPECT_FLOAT_EQ(refreshes ? 50 : 100, YGNodeLayoutGetWidth(item));
-    EXPECT_FLOAT_EQ(refreshes ? 30 : 40, YGNodeLayoutGetWidth(padded));
+    EXPECT_FLOAT_EQ(refreshes ? 50.0f : 100.0f, YGNodeLayoutGetWidth(item));
+    EXPECT_FLOAT_EQ(refreshes ? 30.0f : 40.0f, YGNodeLayoutGetWidth(padded));
     EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(nestedRow));
-    EXPECT_FLOAT_EQ(refreshes ? 50 : 100, YGNodeLayoutGetWidth(nestedItem));
+    EXPECT_FLOAT_EQ(
+        refreshes ? 50.0f : 100.0f, YGNodeLayoutGetWidth(nestedItem));
 
     YGNodeFreeRecursive(row);
     YGNodeFreeRecursive(column);
@@ -666,9 +667,10 @@ TEST(YogaTest, content_sized_root_shares_cached_layout_with_ordinary_layout) {
       YGNodeCalculateLayout(root, width, YGUndefined, YGDirectionLTR);
     }
     EXPECT_EQ(expected, layoutTypes);
-    EXPECT_FLOAT_EQ(width == 200 ? 100 : 70, YGNodeLayoutGetWidth(item));
-    EXPECT_FLOAT_EQ(width == 200 ? 20 : 14, YGNodeLayoutGetLeft(item));
-    EXPECT_FLOAT_EQ(width == 200 ? 100 : 70, YGNodeLayoutGetLeft(sibling));
+    EXPECT_FLOAT_EQ(width == 200 ? 100.0f : 70.0f, YGNodeLayoutGetWidth(item));
+    EXPECT_FLOAT_EQ(width == 200 ? 20.0f : 14.0f, YGNodeLayoutGetLeft(item));
+    EXPECT_FLOAT_EQ(
+        width == 200 ? 100.0f : 70.0f, YGNodeLayoutGetLeft(sibling));
   };
 
   // The root is measured at 140px and laid out at that width. An ordinary
