@@ -36,7 +36,9 @@ run on whichever thread lays out, so they must allow that.
 `YGNodeSwapChild`, `YGNodeSetChildren` and `YGNodeInsertChild` can put a node of
 the source into a thread's own tree. They write only its owner, its marks and
 its depth record, with atomic operations, so they may run while other threads clone and lay out. The
-node then belongs to the tree that took it. Two threads may take one node, but
+node then belongs to the tree that took it. A `YGNodeSetChildren` that keeps a
+child its node owns writes that child's owner twice, and in between it is no
+node. Two threads may take one node, but
 which tree ends as its owner, if any, is not defined.
 
 A tree that another tree took a node from may only be cloned or freed. The node
@@ -47,9 +49,10 @@ changed or read reliably.
 
 - Any write to the source. A layout writes the nodes it visits and their
   children, as upstream does.
-- A layout, a setter or `YGNodeRemoveChild` that reaches a node you took, while
-  another thread still uses that node: its owner writes it in place. Clone it and
-  use the copy.
+- A layout, a setter, `YGNodeRemoveChild` or `YGNodeSetChildren` that reaches a
+  node you took, while another thread still uses that node: its owner writes it
+  in place. Clone it and use the copy.
+- `YGNodeGetOwner` on a child while the `YGNodeSetChildren` of its owner runs.
 - `YGNodeLayoutGetDepth` and `YGNodeLayoutGetZ` on a node while another thread
   takes it: a node without a depth style reads them from its owner, which is then
   the other thread's tree. Taken, it [reads 0](depth.md) until laid out again.

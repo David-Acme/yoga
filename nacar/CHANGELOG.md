@@ -75,6 +75,9 @@ upstream `b38f9324`.
   the source still holds. Before, they read NaN, also after the source was laid
   out again. A dropped child that another node owns keeps that owner, so
   `YGNodeInsertChild` refuses it.
+- `YGNodeSetChildren` takes time linear in its lists. It searched the new list
+  for each old child: 188 million instructions for the same 10,000 children, now
+  0.6 million. A list that names a node twice is now a fatal error.
 - `YGNodeSetChildren` keeps the parent's cache when the new list is the old one,
   or clean clones of it made since the last layout. Before, it always marked the
   parent dirty. A child it drops is now dirty, as after `YGNodeRemoveChild`.

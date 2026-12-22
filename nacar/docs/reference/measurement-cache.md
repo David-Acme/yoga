@@ -199,6 +199,10 @@ A child of the list that this node owns stays as it is. A child that only this
 node owned and that is not in the list is taken out as by `YGNodeRemoveChild`.
 Why: [decision record](../decisions/0037-set-children.md).
 
+The call takes time linear in the two lists. A node listed twice is a fatal
+error, raised after the list is set with each node once
+([decision record](../decisions/draft-set-children-linear.md)).
+
 ## Other values kept between layouts
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
