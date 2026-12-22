@@ -10,11 +10,10 @@
 
 #include <array>
 #include <cmath>
-#include <cstdio>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <utility>
-#include <vector>
 
 // A flex basis comes from the request its container is laid out for, never from
 // one an earlier pass stored. The browser values are in
@@ -134,160 +133,52 @@ TEST(YogaTest, measured_flex_basis_is_not_reused_after_relayout_at_new_size) {
   YGNodeFreeRecursive(root);
 }
 
-namespace {
-
-// Chains of up to two boxes of every kind over one item, each laid out at every
-// sequence of three sizes: the small trees in which a result kept from an
-// earlier layout shows
-enum Box {
-  Plain,
-  Height,
-  MaxHeight,
-  AspectRatio,
-  Absolute,
-  ContentsWithHeight,
-  Grow,
-  Row,
-  BoxKinds
-};
-
-enum Item { PointBasis, PointBasisOverLeaf, PercentBasisOverLeaf, Flex, Items };
-
-struct Chain {
-  YGNodeRef root;
-  std::vector<YGNodeRef> nodes;
-};
-
-void applyBox(YGNodeRef node, Box box) {
-  switch (box) {
-    case Height:
-      YGNodeStyleSetHeight(node, 43);
-      break;
-    case MaxHeight:
-      YGNodeStyleSetMaxHeight(node, 43);
-      break;
-    case AspectRatio:
-      YGNodeStyleSetWidth(node, 62);
-      YGNodeStyleSetAspectRatio(node, 0.5f);
-      break;
-    case Absolute:
-      YGNodeStyleSetPositionType(node, YGPositionTypeAbsolute);
-      break;
-    case ContentsWithHeight:
-      YGNodeStyleSetDisplay(node, YGDisplayContents);
-      YGNodeStyleSetHeight(node, 43);
-      break;
-    case Grow:
-      YGNodeStyleSetFlexGrow(node, 1);
-      break;
-    case Row:
-      YGNodeStyleSetFlexDirection(node, YGFlexDirectionRow);
-      break;
-    case Plain:
-    case BoxKinds:
-      break;
-  }
-}
-
-Chain buildChain(YGConfigRef config, const std::vector<Box>& boxes, Item kind) {
-  Chain chain{YGNodeNewWithConfig(config), {}};
-  chain.nodes.push_back(chain.root);
-  YGNodeRef owner = chain.root;
-  for (const Box box : boxes) {
-    YGNodeRef node = YGNodeNewWithConfig(config);
-    applyBox(node, box);
-    YGNodeInsertChild(owner, node, 0);
-    owner = node;
-    chain.nodes.push_back(node);
-  }
-
-  YGNodeRef item = YGNodeNewWithConfig(config);
-  if (kind == PercentBasisOverLeaf) {
-    YGNodeStyleSetFlexBasisPercent(item, 40);
-  } else if (kind == Flex) {
-    YGNodeStyleSetFlex(item, 1);
-  } else {
-    YGNodeStyleSetFlexBasis(item, 32);
-  }
-  if (kind != PointBasis) {
-    YGNodeRef leaf = YGNodeNewWithConfig(config);
-    YGNodeStyleSetWidth(leaf, 10);
-    YGNodeStyleSetHeight(leaf, 10);
-    YGNodeInsertChild(item, leaf, 0);
-  }
-  YGNodeInsertChild(owner, item, 0);
-  chain.nodes.push_back(item);
-  return chain;
-}
-
-std::string readLayout(const Chain& chain) {
-  std::string layout;
-  for (const YGNodeRef node : chain.nodes) {
-    std::array<char, 96> text{};
-    std::snprintf(
-        text.data(),
-        text.size(),
-        "%g,%g,%g,%g ",
-        YGNodeLayoutGetLeft(node),
-        YGNodeLayoutGetTop(node),
-        YGNodeLayoutGetWidth(node),
-        YGNodeLayoutGetHeight(node));
-    layout += text.data();
-  }
-  return layout;
-}
-
-int countHistoryDependentLayouts(YGConfigRef config) {
+// A percentage basis two boxes down, the inner box in flow or out of it, gives
+// after one layout what a fresh tree gives.
+// `nacar/oracle/test/FlexBasisHistoryTest.cpp` tries every chain of boxes
+TEST(YogaTest, flex_basis_does_not_depend_on_earlier_layouts) {
   constexpr std::array<float, 3> Sizes = {YGUndefined, 102.0f, 59.0f};
-  constexpr int Layouts = 9;
-  int wrong = 0;
-  for (int kind = 0; kind < Items; ++kind) {
-    for (int depth = 1; depth <= 2; ++depth) {
-      const int shapes = depth == 1 ? BoxKinds : BoxKinds * BoxKinds;
-      for (int shape = 0; shape < shapes; ++shape) {
-        std::vector<Box> boxes;
-        for (int i = 0, rest = shape; i < depth; ++i, rest /= BoxKinds) {
-          boxes.push_back(static_cast<Box>(rest % BoxKinds));
+  constexpr int Requests = 9;
+  for (const auto position : {YGPositionTypeRelative, YGPositionTypeAbsolute}) {
+    // Returns the boxes of the chain after layouts at each of the requests
+    const auto boxesAfter = [&](std::initializer_list<int> requests) {
+      std::array<YGNodeRef, 4> nodes{};
+      for (size_t i = 0; i < nodes.size(); ++i) {
+        nodes[i] = YGNodeNew();
+        if (i > 0) {
+          YGNodeInsertChild(nodes[i - 1], nodes[i], 0);
         }
+      }
+      YGNodeStyleSetPositionType(nodes[2], position);
+      YGNodeStyleSetFlexBasisPercent(nodes[3], 40);
+      YGNodeRef leaf = YGNodeNew();
+      YGNodeStyleSetWidth(leaf, 10);
+      YGNodeStyleSetHeight(leaf, 10);
+      YGNodeInsertChild(nodes[3], leaf, 0);
 
-        std::array<std::string, Layouts> fresh;
-        for (int layout = 0; layout < Layouts; ++layout) {
-          Chain chain = buildChain(config, boxes, static_cast<Item>(kind));
-          YGNodeCalculateLayout(
-              chain.root, Sizes[layout / 3], Sizes[layout % 3], YGDirectionLTR);
-          fresh[layout] = readLayout(chain);
-          YGNodeFreeRecursive(chain.root);
-        }
+      for (const int request : requests) {
+        YGNodeCalculateLayout(
+            nodes[0], Sizes[request / 3], Sizes[request % 3], YGDirectionLTR);
+      }
+      std::array<float, 16> boxes{};
+      for (size_t i = 0; i < nodes.size(); ++i) {
+        boxes[i * 4] = YGNodeLayoutGetLeft(nodes[i]);
+        boxes[i * 4 + 1] = YGNodeLayoutGetTop(nodes[i]);
+        boxes[i * 4 + 2] = YGNodeLayoutGetWidth(nodes[i]);
+        boxes[i * 4 + 3] = YGNodeLayoutGetHeight(nodes[i]);
+      }
+      YGNodeFreeRecursive(nodes[0]);
+      return boxes;
+    };
 
-        for (int sequence = 0; sequence < Layouts * Layouts * Layouts;
-             ++sequence) {
-          Chain live = buildChain(config, boxes, static_cast<Item>(kind));
-          for (int step = 0, rest = sequence; step < 3;
-               ++step, rest /= Layouts) {
-            const int layout = rest % Layouts;
-            YGNodeCalculateLayout(
-                live.root,
-                Sizes[layout / 3],
-                Sizes[layout % 3],
-                YGDirectionLTR);
-            wrong += readLayout(live) != fresh[layout] ? 1 : 0;
-          }
-          YGNodeFreeRecursive(live.root);
-        }
+    for (int first = 0; first < Requests; ++first) {
+      for (int second = 0; second < Requests; ++second) {
+        EXPECT_EQ(boxesAfter({second}), boxesAfter({first, second}))
+            << "position " << position << " requests " << first << " "
+            << second;
       }
     }
   }
-  return wrong;
-}
-
-} // namespace
-
-TEST(YogaTest, flex_basis_does_not_depend_on_earlier_layouts) {
-  YGConfigRef config = YGConfigNew();
-  EXPECT_EQ(0, countHistoryDependentLayouts(config));
-  YGConfigSetErrata(config, YGErrataNone);
-  EXPECT_EQ(0, countHistoryDependentLayouts(config));
-  YGConfigFree(config);
 }
 
 // The eight cases of the gentest fixture, with the errata that keep the flex
