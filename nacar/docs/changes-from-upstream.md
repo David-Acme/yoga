@@ -272,7 +272,10 @@ None of them adds an [erratum](reference/errata.md).
   1718 / 854, grid 12441 / 3053 to 2258 / 1025, extended 4184 / 1280 to
   667 / 424, clones 549 / 347 to 94 / 75, clone grid 6044 / 2776 to 5830 / 2663.
   A few seeds that were clean now fail, or fail earlier. The determinism hash
-  changes. COSTLINE
+  changes in 101 of the 480 flat trees: with the parts reverted in this order,
+  `flex: <number>` as `0%` explains none, the contribution with no main size
+  26, the definiteness of percentages 16, and no longer reading a stored basis
+  the other 59. COSTLINE
 - **Decision:** [flex basis from the request](decisions/draft-flex-basis-from-the-request.md).
 
 ## Tools
