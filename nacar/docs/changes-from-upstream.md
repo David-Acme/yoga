@@ -634,10 +634,13 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   report the item's margins, unlike under a flex container. No erratum: only a
   tree with a history changes.
 - **Commits:** `909a12e0`, `037a5150`, merge of grid-item-edges.
-- **Effect:** no new tree changes. Oracle, 10000 seeds, now that it compares
-  these two edges: grid mismatch steps and seeds 12961 / 3101 to 12046 / 2991,
-  and no seed that passed now fails. Flex and extended do not change. No
-  benchmark row rises by 0.1%.
+- **Effect:** no new tree changes and no benchmark row rises by 0.1%. The oracle
+  now compares these two edges, so its counts are not those of before. With them
+  the engine of `38c85089` has 966 grid mismatch steps in 164 seeds, and this one
+  15 in 13. Flex has 16 in 10 with either engine, where 11 in 7 were seen before.
+  The 3 flex and 4 grid seeds that are new differ by less than 0.00002 points: a
+  text answers with a cached size [up to 0.0001 away](decisions/0022-cache-exact-sizes.md),
+  and these two edges are not rounded.
 
 ## Tools
 
