@@ -2176,7 +2176,8 @@ std::optional<float> calculateLayoutImpl(
   // goes with the boxes. A measured leaf has no content that can overflow, and
   // its layout can be answered by a measurement, which no visit follows
   if (performLayout || node->hasMeasureFunc()) {
-    node->setLayoutHadOverflow(false);
+    // Inline: every leaf comes through here
+    node->getLayout().setHadOverflow(false);
   }
 
   const auto [marginAxisRow, marginAxisColumn] =
