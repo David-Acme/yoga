@@ -35,6 +35,9 @@ upstream `b38f9324`.
   browsers do. The erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- Under web defaults, `flex` without a basis uses `0%`, as CSS does, so items
+  no longer start at the width of their content. The erratum
+  `FlexShorthandAutoBasisUnderWebDefaults` restores `auto`.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
   touching. A rounding pass can call the clone callback, and sets the
   new-layout flag on the nodes it changes. The erratum
@@ -47,10 +50,23 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A grid's `flex-direction` and `flex-wrap` no longer change its min-content
+  width or the width it takes as an item of a row, which browsers take from its
+  columns. A grid with several columns and rows is still taken for one column in
+  its min-content width.
+- Grid lanes without their experimental feature lay out exactly as a flex
+  container, also in the height a percentage resolves against and in
+  `align-self: baseline`.
 - An item of a grid, or of grid lanes with their experimental feature on, with
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
   live tree could differ from a new one.
+- A stretched border-box item with an aspect ratio keeps its size when it has a
+  margin on the side that the ratio gives.
+- An aspect ratio that gives a size past the float range is bounded by the
+  maximum size or ignored, not turned into NaN, infinity or a size of 0. The
+  erratum `FlexAspectRatioTransferDropsSizes`, part of `Classic`, keeps both old
+  results.
 - A change to a configuration shows in the next layout, wherever its nodes are.
   Before, a tree could keep the old result after `YGConfigSetErrata`,
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
@@ -144,6 +160,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
+  Clang, and no longer changes speed when code is added to an unrelated path.
+  The library's code is about 10 % larger with GCC and 3 % with Clang.
 - Setting the point scale factor of a configuration that no layout has read, as
   React Native does for each node it clones, no longer makes every tree round
   all its nodes again.

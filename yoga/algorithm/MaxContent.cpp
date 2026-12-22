@@ -46,18 +46,28 @@ SizedAxis resolveMaxContentCrossSize(
   const Direction nodeDirection = node->resolveDirection(direction);
   const Dimension crossDimension = dimension(crossAxis);
   if (isWidth && style.aspectRatio().isDefined()) {
-    // In a column, the aspect ratio transfers the main size to the width
-    const float width = transferAspectRatio(
+    // In a column, the aspect ratio transfers the main size to the width. A
+    // transfer that is not a size leaves the content's width
+    const float width = boundTransferredSize(
         node,
-        mainSize -
-            style.computeMarginForAxis(FlexDirection::Column, ownerWidth),
-        Dimension::Height,
+        crossAxis,
         nodeDirection,
+        transferAspectRatio(
+            node,
+            mainSize -
+                style.computeMarginForAxis(FlexDirection::Column, ownerWidth),
+            Dimension::Height,
+            nodeDirection,
+            ownerWidth),
+        0.0f,
+        ownerWidth,
         ownerWidth);
-    recordCrossSize(node, crossDimension, width, nodeDirection, ownerWidth);
-    return {
-        width + style.computeMarginForAxis(crossAxis, ownerWidth),
-        SizingMode::StretchFit};
+    if (yoga::isDefined(width)) {
+      recordCrossSize(node, crossDimension, width, nodeDirection, ownerWidth);
+      return {
+          width + style.computeMarginForAxis(crossAxis, ownerWidth),
+          SizingMode::StretchFit};
+    }
   }
   // Measure the item at its main size and its max-content cross size
   calculateLayoutInternal(
@@ -93,7 +103,8 @@ SizedAxis resolveMaxContentCrossSize(
         node,
         node->getLayout().measuredDimension(Dimension::Width),
         nodeDirection,
-        ownerWidth);
+        ownerWidth,
+        ownerHeight);
     crossSize =
         borderBoxSize + style.computeMarginForAxis(crossAxis, ownerWidth);
     crossSizingMode = SizingMode::StretchFit;
@@ -179,15 +190,27 @@ bool tryComputeMaxContentFlexBasis(
     // The aspect ratio transfers the `max-content` width to the height, which
     // is the flex base size (css-flexbox-1 §9.2, step 3B), unless the item's
     // definite height gave the flex base size without a measurement
-    child->setLayoutComputedFlexBasis(FloatOptional(
-        yoga::maxOrDefined(
-            transferAspectRatio(
-                child,
-                child->getLayout().measuredDimension(Dimension::Width),
-                Dimension::Width,
-                direction,
-                ownerWidth),
-            paddingAndBorderForAxis(child, mainAxis, direction, ownerWidth))));
+    const float height = boundTransferredSize(
+        child,
+        mainAxis,
+        direction,
+        transferAspectRatio(
+            child,
+            child->getLayout().measuredDimension(Dimension::Width),
+            Dimension::Width,
+            direction,
+            ownerWidth),
+        0.0f,
+        ownerHeight,
+        ownerWidth);
+    // A transfer that is not a size leaves the content's height
+    if (yoga::isDefined(height)) {
+      child->setLayoutComputedFlexBasis(FloatOptional(
+          yoga::maxOrDefined(
+              height,
+              paddingAndBorderForAxis(
+                  child, mainAxis, direction, ownerWidth))));
+    }
   } else if (
       hasMaxContentWidth && isMainAxisRow &&
       child->style().aspectRatio().isDefined()) {
@@ -254,26 +277,27 @@ float boundByTransferredHeightLimits(
       direction, Dimension::Height, ownerHeight, ownerWidth);
   const FloatOptional maxHeight = style.resolvedMaxDimension(
       direction, Dimension::Height, ownerHeight, ownerWidth);
+  // A limit that transfers past the float range, and no maximum width bounds,
+  // is no limit
+  const auto transferredWidth = [&](FloatOptional limit) {
+    return boundTransferredSize(
+        node,
+        FlexDirection::Row,
+        direction,
+        transferAspectRatio(
+            node, limit.unwrap(), Dimension::Height, direction, ownerWidth),
+        0.0f,
+        ownerWidth,
+        ownerWidth);
+  };
   float boundedWidth = width;
   if (maxHeight.isDefined()) {
-    boundedWidth = yoga::minOrDefined(
-        boundedWidth,
-        transferAspectRatio(
-            node,
-            maxHeight.unwrap(),
-            Dimension::Height,
-            direction,
-            ownerWidth));
+    boundedWidth =
+        yoga::minOrDefined(boundedWidth, transferredWidth(maxHeight));
   }
   if (minHeight.isDefined()) {
-    boundedWidth = yoga::maxOrDefined(
-        boundedWidth,
-        transferAspectRatio(
-            node,
-            minHeight.unwrap(),
-            Dimension::Height,
-            direction,
-            ownerWidth));
+    boundedWidth =
+        yoga::maxOrDefined(boundedWidth, transferredWidth(minHeight));
   }
   return boundedWidth;
 }
@@ -282,10 +306,21 @@ float maxContentHeightWithAspectRatio(
     const yoga::Node* const node,
     const float width,
     const Direction direction,
-    const float ownerWidth) {
+    const float ownerWidth,
+    const float ownerHeight) {
   const auto& layout = node->getLayout();
-  const float transferredHeight =
-      transferAspectRatio(node, width, Dimension::Width, direction, ownerWidth);
+  const float transferredHeight = boundTransferredSize(
+      node,
+      FlexDirection::Column,
+      direction,
+      transferAspectRatio(node, width, Dimension::Width, direction, ownerWidth),
+      0.0f,
+      ownerHeight,
+      ownerWidth);
+  // Without a height from the ratio, the content gives it
+  if (yoga::isUndefined(transferredHeight)) {
+    return layout.measuredDimension(Dimension::Height);
+  }
   // The content's height is the box's automatic minimum, which a `min-height`
   // or clipping turns off (css-sizing-4 §4.3)
   const auto& style = node->style();
@@ -328,21 +363,27 @@ std::pair<SizedAxis, SizedAxis> resolveMaxContentRootSize(
   const float marginColumn =
       node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth);
   if (hasMaxContentWidth && height.sizingMode == SizingMode::StretchFit) {
-    return {
-        {marginRow +
-             boundByTransferredHeightLimits(
-                 node,
-                 transferAspectRatio(
-                     node,
-                     height.size - marginColumn,
-                     Dimension::Height,
-                     direction,
-                     ownerWidth),
-                 direction,
-                 ownerWidth,
-                 ownerHeight),
-         SizingMode::StretchFit},
-        height};
+    const float transferredWidth = boundTransferredSize(
+        node,
+        FlexDirection::Row,
+        direction,
+        transferAspectRatio(
+            node,
+            height.size - marginColumn,
+            Dimension::Height,
+            direction,
+            ownerWidth),
+        0.0f,
+        ownerWidth,
+        ownerWidth);
+    if (yoga::isDefined(transferredWidth)) {
+      return {
+          {marginRow +
+               boundByTransferredHeightLimits(
+                   node, transferredWidth, direction, ownerWidth, ownerHeight),
+           SizingMode::StretchFit},
+          height};
+    }
   }
   // Measure the root for the width, and for the content height that a
   // `max-content` height is no smaller than
@@ -366,14 +407,28 @@ std::pair<SizedAxis, SizedAxis> resolveMaxContentRootSize(
     measuredWidth = boundByTransferredHeightLimits(
         node, measuredWidth, direction, ownerWidth, ownerHeight);
   }
-  const float measuredHeight = hasMaxContentHeight
-      ? maxContentHeightWithAspectRatio(
-            node, measuredWidth, direction, ownerWidth)
-      : transferAspectRatio(
-            node, measuredWidth, Dimension::Width, direction, ownerWidth);
+  // A `max-content` height is no smaller than the content. Otherwise the width
+  // gives an inexact height, and a transfer that is not a size leaves it
+  float measuredHeight = YGUndefined;
+  if (hasMaxContentHeight) {
+    measuredHeight = maxContentHeightWithAspectRatio(
+        node, measuredWidth, direction, ownerWidth, ownerHeight);
+  } else if (height.sizingMode != SizingMode::StretchFit) {
+    measuredHeight = boundTransferredSize(
+        node,
+        FlexDirection::Column,
+        direction,
+        transferAspectRatio(
+            node, measuredWidth, Dimension::Width, direction, ownerWidth),
+        0.0f,
+        ownerHeight,
+        ownerWidth);
+  }
   return {
       {measuredWidth + marginRow, SizingMode::StretchFit},
-      {measuredHeight + marginColumn, SizingMode::StretchFit}};
+      yoga::isDefined(measuredHeight)
+          ? SizedAxis{measuredHeight + marginColumn, SizingMode::StretchFit}
+          : height};
 }
 
 } // namespace facebook::yoga
