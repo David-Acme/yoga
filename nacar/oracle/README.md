@@ -192,28 +192,26 @@ values:
 
 | Class                    | Steps  | Seeds |
 | ------------------------ | ------ | ----- |
-| `mismatch`               | 6826   | 1993  |
+| `mismatch`               | 6830   | 1997  |
 | `nonfinite`              | 14     | 5     |
 | `dirty`                  | 0      | 0     |
-| `grid`                   | 34556  | 5050  |
+| `grid`                   | 2226   | 620   |
 | `clone-mismatch`         | 858    | 548   |
 | `clone-nonfinite`        | 3      | 2     |
 | `clone-dirty`            | 0      | 0     |
-| `clone-grid`             | 4320   | 2101  |
+| `clone-grid`             | 266    | 171   |
 | `clone-original-layout`  | 0      | 0     |
 | `clone-original-dirty`   | 0      | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `12847958eae01dc8`.
+Fingerprint `c278975ec7410eb4`.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit
   `5d9aa7db`). The baseline is 0, so any dirty node fails the gate.
-- `grid` is mostly the three differences above. In scratch copies, leaving the
-  erratum out of the drawn subsets gives 20196 steps, also skipping nodes with
-  no box gives 4947, and also using Yoga's tie tolerance gives 3467. All but 3
-  of those are in seeds that also have a `mismatch`; the 3 are the floor
-  tolerance.
+- Every `grid` and `clone-grid` failure left is history dependence: the node or
+  one of its ancestors differs from the fresh tree. Checking the rule on every
+  node of every fresh tree reports nothing.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a
