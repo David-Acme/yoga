@@ -287,6 +287,36 @@ TEST(YogaTest, rounding_sees_a_node_given_to_another_parent) {
   }
 }
 
+// A grid lays out a baseline aligned item even when the grid is only measured,
+// and then keeps the layout it has: the item is written with no node above it
+// laid out.
+TEST(YogaTest, rounding_sees_an_item_laid_out_while_its_grid_is_measured) {
+  const Config config;
+  YGNodeRef root = newBox(config);
+  YGNodeRef grid = addChild(root, config);
+  YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+  YGNodeStyleSetGridTemplateColumnsCount(grid, 1);
+  YGNodeStyleSetGridTemplateColumn(grid, 0, YGGridTrackTypePercent, 43);
+  YGNodeRef item = addChild(grid, config);
+  YGNodeStyleSetAlignSelf(item, YGAlignBaseline);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeTop, 31);
+  // A text node, which is never rounded down
+  YGNodeSetMeasureFunc(
+      item,
+      [](YGNodeConstRef,
+         float width,
+         YGMeasureMode widthMode,
+         float,
+         YGMeasureMode) {
+        return widthMode == YGMeasureModeUndefined ? YGSize{60, 7}
+                                                   : YGSize{width, 56};
+      });
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(root, YGUndefined, 455, YGDirectionLTR);
+  EXPECT_TRUE(roundedInFull(root));
+  YGNodeFreeRecursive(root);
+}
+
 TEST(YogaTest, rounding_sees_a_swapped_child_without_a_relayout) {
   const Config config;
   YGNodeRef root = list(config);
