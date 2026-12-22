@@ -20,7 +20,11 @@ For each node:
   edge. The height works the same way.
 - Setting a measure function gives a node the type `Text`. A `Text` node's
   position rounds down. A size with a fraction rounds its far edge up and its near edge down, so
-  that text is not cut.
+  that text is not cut. A size that is the float nearest to a whole pixel counts
+  as whole, so a rounded size keeps its value in later layouts, also in a cached
+  subtree and at large scale factors.
+
+Tests: `tests/YGRoundingMeasureFuncTest.cpp`.
 
 `YGNodeLayoutGetRawWidth` and `YGNodeLayoutGetRawHeight` give the size before
 rounding.
