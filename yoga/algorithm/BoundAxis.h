@@ -30,8 +30,18 @@ inline float paddingAndBorderForAxis(
           axis, direction, widthSize);
 }
 
+// The minimum dimension where it is above the maximum. It is then the size,
+// whatever space is offered (css2 §10.4). Otherwise undefined, as it is with
+// the errata MaxDimensionOverridesMinDimension.
+FloatOptional minDimensionAboveMax(
+    const yoga::Node* node,
+    Direction direction,
+    Dimension dimension,
+    float axisSize,
+    float widthSize);
+
 FloatOptional boundAxisWithAuthoredBounds(
-    const Style& style,
+    const yoga::Node* node,
     Direction direction,
     Dimension dimension,
     FloatOptional value,
@@ -52,7 +62,7 @@ inline FloatOptional boundAxisWithinMinAndMax(
     return value;
   }
   return boundAxisWithAuthoredBounds(
-      style, direction, dimension, value, axisSize, widthSize);
+      node, direction, dimension, value, axisSize, widthSize);
 }
 
 // Like boundAxisWithinMinAndMax but also ensures that the value doesn't
