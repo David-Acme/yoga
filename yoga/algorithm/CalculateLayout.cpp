@@ -1505,13 +1505,7 @@ static void resolveFlexibleLength(
   flexLine.layout.remainingFreeSpace = originalFreeSpace - distributedFreeSpace;
 }
 
-// One call site. Without the attribute, GCC's growth limit for
-// calculateLayoutImpl drops this inline when unrelated code in it changes size,
-// at the price of a call per flex line.
-#if __has_cpp_attribute(gnu::always_inline)
-[[gnu::always_inline]]
-#endif
-static inline void justifyMainAxis(
+static void justifyMainAxis(
     yoga::Node* const node,
     FlexLine& flexLine,
     const FlexDirection mainAxis,
