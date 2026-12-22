@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <map>
 #include <sstream>
@@ -21,6 +22,7 @@
 
 #include "nacar/oracle/src/Engine.h"
 #include "nacar/oracle/src/Expect.h"
+#include "nacar/oracle/src/Model.h"
 #include "nacar/oracle/src/Properties.h"
 #include "nacar/oracle/src/Repro.h"
 #include "nacar/oracle/src/Scenario.h"
@@ -315,7 +317,56 @@ void expectExtendedBaselinePass(const char* path) {
   }
 }
 
+/** Every erratum that some config of the first extended seeds draws, planned as
+ * the runs plan them. */
+std::uint32_t errataDrawnBy(
+    const std::function<Scenario(std::uint64_t)>& scenarioOf) {
+  std::uint32_t drawn = 0;
+  for (std::uint64_t seed = 1; seed <= 100; ++seed) {
+    const auto scenario = scenarioOf(seed);
+    nacar::oracle::ExtPlanner planner{scenario};
+    std::vector<nacar::oracle::Edit> edits;
+    planner.planRoot(edits);
+    for (const auto& step : scenario.steps) {
+      planner.planStep(step, edits);
+    }
+    for (const auto& edit : edits) {
+      if (edit.kind == nacar::oracle::EditKind::ConfigNew ||
+          edit.kind == nacar::oracle::EditKind::ConfigErrata) {
+        drawn |= edit.errata;
+      }
+    }
+  }
+  return drawn;
+}
+
+/** The flags that YGErrata names, so a flag added to the enum is one of them. */
+std::uint32_t namedErrata() {
+  std::uint32_t named = 0;
+  for (std::uint32_t bit = 0; bit < 31; ++bit) {
+    const std::uint32_t flag = 1U << bit;
+    if (std::string{YGErrataToString(static_cast<YGErrata>(flag))} !=
+        "unknown") {
+      named |= flag;
+    }
+  }
+  return named;
+}
+
+/** The errata that keep, on purpose, a layout that depends on earlier ones. */
+constexpr std::uint32_t KEPT_HISTORY = YGErrataPixelGridRoundingFeedsLayout |
+    YGErrataCacheReusesNearbySizes | YGErrataFlexBasisKeptBetweenPasses;
+
 } // namespace
+
+TEST(HistoryOracle, ExtendedRunDrawsEveryErratumButTheHistoryOnes) {
+  EXPECT_EQ(
+      errataDrawnBy([](std::uint64_t seed) {
+        return nacar::oracle::generateExtended(
+            seed, nacar::oracle::DEFAULT_STEPS);
+      }),
+      namedErrata() & ~KEPT_HISTORY);
+}
 
 TEST(HistoryOracle, DefaultsMatchYoga) {
   auto* node = YGNodeNew();
