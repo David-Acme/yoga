@@ -69,6 +69,11 @@ struct Report {
   std::uint64_t fingerprint = 0;
   /** Layout steps after which the live tree still has a dirty node. */
   std::size_t dirtySteps = 0;
+  /** With RunOptions::depth: layouts after which a depth or z differs between
+   * the trees, is not finite, or changed on the original of a clone session,
+   * and the first of them. */
+  std::size_t depthSteps = 0;
+  std::string depthDetail;
   /** Droppable style settings numbered by the planner in this run. */
   std::size_t settingCount = 0;
   /** One line per compared field when RunOptions::trace is set. */
@@ -95,6 +100,8 @@ struct RunOptions {
   /** Records the bits of every compared field in Report::trace. */
   bool trace = false;
   bool magnitudes = false;
+  /** Also edits depth styles, lays out in 3D and compares depth and z. */
+  bool depth = false;
 };
 
 /** Runs one scenario: after each step, lays out the live tree and compares it

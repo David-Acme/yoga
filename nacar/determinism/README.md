@@ -3,7 +3,9 @@
 `nacar_determinism` lays out a fixed corpus of trees through the C API and
 prints SHA-256 digests of every node's layout floats, as IEEE bit patterns,
 little-endian. Equal output on every platform and toolchain is goal 2 of
-[NACAR.md](../../NACAR.md).
+[NACAR.md](../../NACAR.md). The 2D layout and the
+[depth axis](../docs/reference/depth.md) each have a corpus and a total of their
+own.
 
 ## Corpus
 
@@ -20,6 +22,15 @@ input is exact.
 Trees 240 to 479 add the features in the table below. Half of them are grid
 trees, with 8 to 48 nodes each.
 
+## Depth corpus
+
+240 more trees from a second stream, seeded with `depth`, so that they change no
+2D tree. A tree has 1 to 48 nodes with random depth styles, position types,
+`display: none` and `contents` nodes and containing blocks, and lengths in
+quarters, some negative. Each is laid out with `YGNodeCalculateLayout3D`, with
+an `availableDepth` two times in three. The floats hashed are the depth and z of
+every node.
+
 ## Output
 
     trees 480
@@ -27,6 +38,10 @@ trees, with 8 to 48 nodes each.
     ...
     feature <name> trees <n> nodes <m>
     ...
+    depth-trees 240
+    depth-tree 0 nodes 7 sha256 <hex>
+    ...
+    depth sha256 <hex>
     unlaid-nodes <count>
     nan-or-inf <count>
     total sha256 <hex>
@@ -40,8 +55,8 @@ trees, with 8 to 48 nodes each.
   that re-introduces the self-pick reports 5563 unlaid nodes.
 - `nan-or-inf` counts the NaN and infinite layout values of every node, before
   canonicalisation: left, top, right, bottom, width, height, raw width, raw
-  height, and the margin, padding and border on each edge. The first 20
-  offenders go to stderr as `nan-or-inf tree T node N field F value V`.
+  height, and the margin, padding and border on each edge, and the depth and z
+  of the depth corpus. The first 20 offenders go to stderr as `nan-or-inf tree T node N field F value V`.
 - `feature`: `trees` counts the trees where a node has the feature at a
   non-default value. `nodes` counts the nodes that have it. For most features,
   non-default means the value differs from a fresh node in the same config.
@@ -49,7 +64,9 @@ trees, with 8 to 48 nodes each.
   and `point-scale` when the scale is not 1. `grid-auto-placement` counts grid
   items with auto lines on both axes and no named area. That is the default
   placement, so it is a coverage marker, not a changed value.
-- `total sha256` is the last line. CI parses only that line.
+- `depth sha256` is the total of the depth corpus.
+- `total sha256`, the total of the 2D corpus, is the last line. CI parses these
+  two totals.
 
 The program first checks its SHA-256 against the FIPS 180-4 vectors and exits
 with status 1 if they fail. The implementation was also checked against
@@ -132,23 +149,26 @@ the program on every platform with no floating-point flag: the library's build
 uploads its total, and the last job fails unless every total is the recorded
 one.
 
-## Recorded hash
+## Recorded hashes
 
-[`expected-sha256.txt`](expected-sha256.txt) holds the total that every build
-must print. CI compares with it, and so does:
+[`expected-sha256.txt`](expected-sha256.txt) holds the totals that every build
+must print: `total` on its first line and `depth` on its second. CI compares
+with them, and so does:
 
 ```sh
 ctest --test-dir <build> -L determinism --output-on-failure
 ```
 
-A change that alters the hash is a spec fix or a defect
+A change that alters a hash is a spec fix or a defect
 ([decision 0004](../docs/decisions/0004-determinism-and-floating-point.md)). To
 record a new one on purpose:
 
-1. Run the program before and after the change and compare the `tree` lines.
+1. Run the program before and after the change and compare the `tree` or
+   `depth-tree` lines.
 2. Explain every tree that changes, in the commit message.
 3. Check that GCC and Clang, Debug and Release, print the same new total.
-4. Write that total to `expected-sha256.txt` in the same commit as the change.
+4. Write that total on its line of `expected-sha256.txt`, in the same commit as
+   the change.
 
 Do not copy a new total without step 2: the file exists so that a change of
 results is never silent.

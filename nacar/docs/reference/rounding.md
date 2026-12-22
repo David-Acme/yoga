@@ -31,6 +31,8 @@ half.
 - Setting a measure function gives a node the type `Text`. Changing the type with
   `YGNodeSetNodeType` marks the node dirty.
 
+Tests: `tests/YGRoundingMeasureFuncTest.cpp`.
+
 `YGNodeLayoutGetRawWidth` and `YGNodeLayoutGetRawHeight` give the measured size
 before rounding.
 

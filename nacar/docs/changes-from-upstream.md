@@ -60,6 +60,69 @@ Only pixel rounding adds an [erratum](reference/errata.md).
 - **Effect:** no layout change. A constant expression with the complement now
   compiles with Clang.
 
+### `max-content` sizes
+
+- **Wrong:** `width`, `height` and `flex-basis` accepted `max-content`, and
+  layout ignored it.
+- **Changed:** they are honoured ([reference](reference/max-content.md)). The
+  path for other items was then made cheaper.
+- **Commits:** `9ed32cea`, `2fd9b858`, `d9b6a2e4`.
+- **Here:** a `min-*` or `max-*` set to `max-content` on its own changes
+  nothing. A resolved size is held in `Style` for one pass
+  ([decision](decisions/0017-max-content-processed-override.md)).
+- **Upstream:** react/yoga#2228, which supersedes #2012.
+- **Effect:** no determinism tree changes. A tree that uses `max-content` can
+  change under Classic: see the
+  [decision](decisions/0016-classic-exceptions.md).
+
+### Percentage flex bases follow the container
+
+- **Wrong:** without the `ContentSizedPercentWidthUnresolved` erratum, a stored
+  flex basis stayed when the size it was resolved against changed.
+- **Changed:** it is resolved again
+  ([reference](reference/percentage-flex-basis.md)).
+- **Commits:** `0d4ac46e`.
+- **Upstream:** react/yoga#2188.
+- **Effect:** 15 determinism trees change, all without the erratum.
+
+### Grid lanes alignment
+
+- **Wrong:** `center` and `end` did not move an item into the free space after it
+  in the stacking axis.
+- **Changed:** they do ([reference](reference/grid-lanes.md)).
+- **Commits:** `d0ce6a27`.
+- **Upstream:** react/yoga#2136.
+- **Effect:** 15 determinism trees change, 16 with Classic forced. All use the
+  `GridLanes` feature.
+
+### Rounding of cached text nodes
+
+- **Wrong:** at a large scale factor, a measured text node grew by a pixel on a
+  relayout.
+- **Changed:** a size that is the float nearest to a whole pixel is whole
+  ([reference](reference/rounding.md)). Other nodes skip the check.
+- **Commits:** `75bf308f`.
+- **Upstream:** react/yoga#2054.
+- **Effect:** no determinism tree changes. All 45 scenarios run fewer
+  instructions.
+
+### Overflow from float rounding
+
+- **Wrong:** a flex line whose items fit could report overflow.
+- **Changed:** a small deficit is summed again in double
+  ([reference](reference/had-overflow.md)).
+- **Commits:** `a58ea1ae`.
+- **Upstream:** react/yoga#2200.
+- **Effect:** no determinism tree changes. Flex layout runs fewer instructions.
+
+### Index checks
+
+- **Wrong:** an out-of-range child or grid track index wrote past storage.
+- **Changed:** it is a fatal error ([reference](reference/index-checks.md)).
+- **Commits:** `ec12b4de`, `6baa50a2`.
+- **Upstream:** react/yoga#1971, #1973.
+- **Effect:** no layout change.
+
 ### Width and height resolved when the style changes
 
 - **Slow:** layout worked out the processed width and height of every node, from
@@ -117,6 +180,27 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   by 16 bytes.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
+### An optional depth axis
+
+- **Missing:** layout had two axes, so 3D content took no part in it.
+- **Changed:** depth styles and `YGNodeCalculateLayout3D`, which finds the depth
+  and z of each node after the 2D layout ([depth](reference/depth.md)). New
+  files `yoga/YGNodeDepth.{h,cpp}`, `yoga/algorithm/CalculateDepth.{h,cpp}` and
+  `yoga/node/NodeDepth.h`. Edited: `yoga/node/Node.{h,cpp}`, `NodeRareData.h`,
+  `LayoutResults.{h,cpp}`, `yoga/YGNode.cpp`, `YGNodeStyle.cpp`, `Yoga.h` and
+  `module.modulemap`.
+- **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979`, `b89dd71e`,
+  `23e6699b` and `9ad7e1cf`, tests `a423d363`, `11536c84`, `e697525b`,
+  `0c79e701`, `a034e671`, `d14e96ae`, `51d8d292` and `c3925646`, oracle
+  `14c2e7bb`, determinism `547883ff`.
+- **Upstream:** none.
+- **Effect:** a tree without depth keeps its node sizes and the 2D layout
+  algorithm. Inserting, swapping, setting and copying the style of nodes check
+  for depth. A node with a block of rarely used data has 8 more bytes in it.
+- **Checked:** the [determinism program](../determinism/README.md) records a
+  second hash, of depth and z, and CI compares it between platforms.
+- **Decision:** [0015](decisions/0015-depth-after-the-2d-layout.md).
+
 ### Floating-point contraction off in the library's build
 
 - **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
@@ -151,4 +235,5 @@ These can conflict on an upstream merge.
 | Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                     |
 | Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                     |
 | `tests/`                                                            | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)    |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |

@@ -75,6 +75,13 @@ oracle itself. `FlexPass`, `GridPass` and `ExtendedPass` check the layout engine
 against the baselines below. A test skips when the Yoga being built lacks the
 API it needs.
 
+`DepthPass` edits depth styles and lays out in 3D, on 1000 seeds of each pass,
+and no depth or z of the live tree may differ from a fresh tree.
+`nacar_oracle_run --depth` adds the same to a run of any pass: it prints
+`depth_steps <n> seeds <m>` and exits with an error when `n` is not 0. The 2D
+counts and fingerprints of a run without it do not change. CMake detects the API
+by looking for `yoga/YGNodeDepth.h`.
+
 ### The ratchets
 
 `FlexPass` and `GridPass` compare five counts and a fingerprint with their
