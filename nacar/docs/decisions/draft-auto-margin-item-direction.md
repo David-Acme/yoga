@@ -41,11 +41,8 @@ direction.
 - The default output changes for items with an auto margin and a `Start` or
   `End` margin, where the item's direction differs from the container's or the
   container's from its owner's.
-- Items without an auto margin do not do the lookup. With Clang no benchmark
-  scenario runs more instructions than `e98df37d`. With GCC nested trees run up
-  to 0.8% more, over the limit of
-  [decision 0006](0006-instruction-counts-as-the-performance-gate.md); their
-  cycles over 40 link orders show no rise beyond the error.
+- Items without an auto margin do not do the lookup. Against `a40d0dbd` no
+  benchmark scenario runs more instructions, with Clang or GCC.
 - The cross-axis offset lives in `FlexLine.cpp`, outside
   `calculateLayoutImpl`. See
   [the cost experiment](../spikes/2026-12-21-auto-margin-cost.md).

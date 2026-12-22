@@ -75,7 +75,8 @@ Cycles against `45542072` over 40 link orders, paired and trimmed, measured as
 
 In instructions, against `e98df37d` with GCC, 6 nested scenarios stay over 0.1%
 with the variant (worst +0.80%), against 7 (worst +1.27%) without it. With Clang
-no scenario rises.
+no scenario rises. Against `a40d0dbd`, after the later merges, no scenario of
+either compiler rises.
 
 The engine counts out of line.
 

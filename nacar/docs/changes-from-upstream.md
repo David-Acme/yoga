@@ -273,19 +273,18 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 - **Upstream:** none recorded.
 - **Effect:** layout changes only for an item with an auto margin and `Start`
   or `End`, whose direction differs from the container's or the container's from
-  its owner's. Oracle, 10000 seeds, against `e98df37d`: flex mismatch steps and
-  seeds 12267 / 2952 to 12253 / 2953, non-finite 21 / 8 to 0 / 0. Grid mismatch
-  12441 / 3053 to 12433 / 3052, non-finite 15 / 5 to 1 / 1. The seeds that newly
-  mismatch, or mismatch at an earlier step, minimize to defects that `e98df37d`
-  has too. Extended pass: non-finite 14 to 0, and three counts rise: mismatch
-  4184 to 4185, public positions 47982 to 47985 and clone mismatch 549 to 550.
-  With the pending rounding fix on both sides the first two rises go away; the
-  clone seed fails the same way without this change.
-- **Cost:** 46 scenarios against `e98df37d`. Clang: flat trees 8% to 10% fewer
-  instructions, text trees 1% to 5% fewer, nested trees up to 0.4% fewer, and
-  none more. GCC: flat trees 9% to 12% fewer, text trees 1% to 5% fewer, nested
-  trees up to 0.8% more, with no rise in their cycles beyond the error
-  ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
+  its owner's. Determinism trees 248 and 330 change, and bit 21 gives the old
+  total back. Oracle, 10000 seeds, against `a40d0dbd`: flex mismatch steps and
+  seeds 12180 / 2929 to 12165 / 2930, non-finite 21 / 8 to 0 / 0. Grid mismatch
+  12022 / 2984 to 12010 / 2982, non-finite 15 / 5 to 1 / 1. Flex seeds 4597 and
+  9138 and grid seed 9327 newly mismatch; on `e98df37d` their minimized trees
+  fail without this change too. Extended pass: non-finite 14 to 0, and three
+  counts rise: mismatch 4159 to 4160, public positions 47980 to 47983 and clone
+  mismatch 538 to 539.
+- **Cost:** 46 scenarios against `a40d0dbd`, none with more instructions. Clang:
+  flat trees 8% to 10% fewer, text trees 1% to 5% fewer, nested trees up to 0.4%
+  fewer. GCC: flat trees 9% to 12% fewer, text trees 2% to 6% fewer, nested
+  trees 0.2% to 1.6% fewer ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
 - **Decision:** [draft](decisions/draft-auto-margin-item-direction.md).
 
 ### Static position of a grid's absolute child
