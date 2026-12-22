@@ -140,6 +140,49 @@ more than 16 out of order or for `display: contents`. Sorting and flattening are
 separate functions, so a container that needs neither does not save the
 registers they use.
 
+## Clones and shared children
+
+`YGNodeClone` copies one node. The copy and the original hold the same children,
+and those children stay owned by the original. A node copies the children it
+does not own before it lays them out (step 5 above). What a clone sees of a
+change to a child it still shares:
+
+- The change dirties the owner's tree, never the clone. A clone keeps its cached
+  results. It sees the change when it lays that node out again, which copies the
+  child as it then is.
+- A shared child has one set of results, those of the last layout that wrote
+  them. A later layout of the original changes what the clone reads there.
+- To change what a clone holds, change a copy of the child and put it in the
+  clone with `YGNodeSwapChild`. That dirties the clone.
+
+A node counts its `display: contents` children, so that a walk can take the
+children as they are when the count is zero. A change to or from `contents`
+counts again for the owner of the changed child only. Any other node that holds
+the child counts it when the child becomes its own:
+
+- when it copies the child, before a layout or ahead of one. A pass whose
+  copies change its number of layout children starts again, since it had
+  already taken that number;
+- when `YGNodeInsertChild`, `YGNodeSwapChild` or `YGNodeSetChildren` gives it
+  the child;
+- when a node is moved: the new node owns every child and counts them.
+
+Only a child that a node owns is taken from its count. So the count is never
+below the number of its own `contents` children, and it can be above the number
+of its `contents` children. A walk that reads it too high asks each child and
+finds the same. Code whose result depends on holding such a child asks
+`Node::holdsContentsChild`, not `hasContentsChildren`.
+
+A copy of a node takes its count. A baseline walk can reach a node that a clone
+answers from its cache, without copying its children: it uses that count, and
+reads the current display, position type and alignment of the children.
+
+`YGNodeStyleSetDisplay`, `YGNodeCopyStyle` and `Node::setStyle` report a change
+of display. These are not seen:
+
+- a display written through the reference that `Node::style()` returns;
+- C++ code that gives a node a child with `Node::setOwner` alone.
+
 ## Flex-line storage
 
 One flex pass uses one buffer for the items of its current line

@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -126,8 +127,18 @@ class YG_EXPORT Node : public ::YGNode {
     return config_->hasErrata(errata);
   }
 
+  // Lets a walk take the children as they are when false. It can be true with
+  // no display: contents child left, on a node that copied shared children
   bool hasContentsChildren() const {
     return contentsChildrenCount_ != 0;
+  }
+
+  // For a caller whose result, not only its walk, depends on such a child
+  bool holdsContentsChild() const {
+    return hasContentsChildren() &&
+        std::ranges::any_of(children_, [](const Node* child) {
+             return child->style().display() == Display::Contents;
+           });
   }
 
   YGDirtiedFunc getDirtiedFunc() const {
@@ -306,7 +317,13 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   void setStyle(const Style& style) {
+    const bool wasContents = style_.display() == Display::Contents;
     style_ = style;
+    // The owner counts its display: contents children again
+    if (Node* owner = getOwner(); owner != nullptr &&
+        wasContents != (style_.display() == Display::Contents)) {
+      owner->setChildren(owner->getChildren());
+    }
   }
 
   void setLayout(const LayoutResults& layout) {
@@ -438,6 +455,8 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
+  void uncountLeavingChild(const Node* child);
+
   /**
    * A value with atomic loads and stores, relaxed unless said otherwise. A node
    * shared between trees can have its owner read by a layout pass on one thread

@@ -2248,6 +2248,26 @@ std::optional<float> calculateLayoutImpl(
   // At this point we know we're going to perform work. Ensure that each child
   // has a mutable copy.
   node->cloneChildrenIfNeeded();
+  // The copies count a shared child that had become display: contents. Start
+  // again if the number of layout children taken above was wrong for that
+  if (node->hasContentsChildren() && node->getLayoutChildCount() != childCount)
+      [[unlikely]] {
+    return calculateLayoutImpl(
+        node,
+        availableWidth,
+        availableHeight,
+        ownerDirection,
+        widthSizingMode,
+        heightSizingMode,
+        ownerWidth,
+        ownerHeight,
+        hasDefiniteHeight,
+        performLayout,
+        reason,
+        layoutMarkerData,
+        depth,
+        generationCount);
+  }
   if (!fixFlexBasisFitContent || !performLayout) {
     node->setLayoutHadOverflow(false);
   }
@@ -2375,7 +2395,7 @@ std::optional<float> calculateLayoutImpl(
   // does not find from its flattened items.
   const bool canTakeRowContributions = node->getConfig()->useWebFlexBasis() &&
       isMainAxisRow && sizingModeMainDim != SizingMode::StretchFit &&
-      !node->hasContentsChildren() &&
+      !node->holdsContentsChild() &&
       !hasConflictingWidthBounds(node, direction, ownerWidth);
   const auto computeBases = [&](auto& compute) {
     return compute(

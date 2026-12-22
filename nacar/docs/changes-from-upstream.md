@@ -453,6 +453,29 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   trees 0.2% to 1.6% fewer ([cost study](spikes/2026-12-21-auto-margin-cost.md)).
 - **Decision:** [auto margin direction](decisions/0027-auto-margin-item-direction.md).
 
+### Shared children that switch to `display: contents`
+
+- **Wrong:** a change of display counted the `display: contents` children again
+  for the owner of the node only. A clone that held the node, or a tree whose
+  child `YGNodeSetChildren` or `YGNodeSwapChild` had given to another, kept the
+  old count: its layout ended the process (`availableWidth is indefinite ...`),
+  and in a release build the flex line was sized from the old count.
+- **Changed:** a node counts a shared child when the child becomes its own, and
+  takes only its own children from the count. A pass whose copies change its
+  number of layout children starts again. `Node::setStyle` also counts again.
+  `yoga/node/Node.{h,cpp}`, `yoga/YGNodeStyle.cpp` and
+  `yoga/algorithm/CalculateLayout.cpp`.
+- **Commits:** `8cda5663`, `718237cc`, `d454fda6`, `7e6a0e4b` and `3042fa7c`,
+  tests `19502775`, `dbf463cd`, `c2340692`, `73df616a`, `7d567fd3`, `0f94d2d1`,
+  `6cc1f5b9`, `35d1bbc3`, `0f076901` and `cc7f57cb`.
+- **Upstream:** `314274da` does the same; no issue or pull request recorded.
+- **Effect:** no layout of a fresh tree changes: the oracle gives the same result
+  for each seed and `Node` keeps its size. Of 60000 random histories with
+  clones, 42 ended the process before and none does now. Of 67 bench scenarios,
+  41 take fewer instructions and none more than 0.07% more, a full layout of a
+  list.
+- **Decision:** [shared children](decisions/0032-shared-children-in-clones.md).
+
 ### Static position of a grid's absolute child
 
 - **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
@@ -568,6 +591,7 @@ These can conflict on an upstream merge.
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
+| new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                     |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                         |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                     |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                         |
