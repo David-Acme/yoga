@@ -255,6 +255,14 @@ class Run {
     }
   }
 
+  void overflowFailure(const std::string& detail) {
+    report_.overflowSteps += 1;
+    if (report_.overflowDetail.empty()) {
+      report_.overflowDetail =
+          "step " + std::to_string(step_) + " " + label_ + " " + detail;
+    }
+  }
+
   void depthFailure(const std::string& detail) {
     if (depthSeen_) {
       return;
@@ -461,6 +469,21 @@ class Run {
     reference.layout(layout, false, 0);
     const auto nodes = model.subtree(0);
     for (const auto node : nodes) {
+      if (YGNodeLayoutGetHadOverflow(tree.refs[node]) !=
+          YGNodeLayoutGetHadOverflow(fresh.ref(node))) {
+        overflowFailure(
+            std::string{clone ? "clone " : ""} + "node " +
+            std::to_string(node));
+        break;
+      }
+    }
+    if (hasSilentContainer(tree.refs[0])) {
+      report_.silentSteps += 1;
+      if (report_.silentDetail.empty()) {
+        report_.silentDetail = "step " + std::to_string(step_) + " " + label_;
+      }
+    }
+    for (const auto node : nodes) {
       const auto actual = readLayout(tree.refs[node]);
       const auto expected = readLayout(fresh.ref(node));
       for (std::size_t field = 0; field < LAYOUT_FIELD_COUNT; ++field) {
@@ -539,6 +562,14 @@ class Run {
     std::vector<YGNodeConstRef> nodes;
     for (const auto index : sessionNodes_) {
       nodes.push_back(original_.refs[index]);
+    }
+    for (std::size_t index = 0; index < nodes.size(); ++index) {
+      if (YGNodeLayoutGetHadOverflow(nodes[index]) !=
+          snapshot_.overflows[index]) {
+        overflowFailure(
+            "the original's node " + std::to_string(sessionNodes_[index]));
+        break;
+      }
     }
     const auto layouts = layoutDifference(snapshot_, nodes);
     if (layouts.found) {

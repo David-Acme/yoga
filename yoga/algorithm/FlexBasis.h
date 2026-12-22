@@ -643,17 +643,12 @@ inline bool computeFlexBasisForChild(
       bool applyHeightFitContent = isMainAxisRow || parentDoesNotScroll;
       if (node->getConfig()->isExperimentalFeatureEnabled(
               ExperimentalFeature::FixFlexBasisFitContent)) {
-        const bool childHadOverflow = child != nullptr && child->isDirty() &&
-            child->getLayout().hadOverflow();
         const bool hasHeightIndependentSubtree = node != nullptr &&
             child != nullptr && !isMainAxisRow && parentDoesNotScroll &&
             yoga::isUndefined(childHeight) && yoga::isDefined(height) &&
             isColumnStretchEdge(node, child) &&
             isInColumnStretchScrollSubtree(node) &&
             canSkipHeightFitContent(child);
-        if (hasHeightIndependentSubtree && childHadOverflow) {
-          child->setLayoutHadOverflow(false);
-        }
         if (hasHeightIndependentSubtree) {
           applyHeightFitContent = false;
         }

@@ -89,9 +89,9 @@ by looking for `yoga/YGNodeDepth.h`.
 
 `FlexPass`, `GridPass` and `GridLanesPass` compare five counts and a
 fingerprint with their baseline file: `nacar/oracle/flex-baseline.txt`,
-`nacar/oracle/grid-baseline.txt` and `nacar/oracle/grid-lanes-baseline.txt`. The counts are mismatch steps, mismatch seeds,
-non-finite steps, non-finite seeds, and the fingerprint over every compared bit.
-The seed count and the steps come from the baseline, so the counts only mean
+`nacar/oracle/grid-baseline.txt` and `nacar/oracle/grid-lanes-baseline.txt`.
+The counts are mismatch steps, mismatch seeds, non-finite steps, non-finite
+seeds, and the fingerprint over every compared bit. The seed count and the steps come from the baseline, so the counts only mean
 something at the recorded values.
 
 Any difference fails the test, higher or lower. The message names the count,
@@ -109,10 +109,17 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
+The overflow flags have counts of their own, outside the fingerprint, in every
+pass. `overflow_steps` and `overflow_seeds` count layouts where a flag of
+the live tree is not the new tree's, or changes on the original of a clone
+session. `silent_steps` counts layouts where a container does not report the
+overflow of an item, and must be 0. Why the other two are not 0 is in
+[overflow](../docs/reference/had-overflow.md#where-a-live-tree-can-differ).
+
 The three baselines hold the current counts and fingerprints, which are the
 same under GCC and Clang, in Debug and Release. A count above zero is a
-history-dependent mismatch, and the baselines hold them until a fix lowers them. What each fix
-did to them is in [changes from upstream](../docs/changes-from-upstream.md).
+history-dependent mismatch, and the baselines hold them until a fix lowers them.
+What each fix did to them is in [changes from upstream](../docs/changes-from-upstream.md).
 
 For a longer soak, use the runner, which is not part of the gate:
 
@@ -219,9 +226,10 @@ of that kind must be added there, or the extended pass fails on it.
 
 `ExtendedHistoryErrataPass` runs the seeds of the extended pass again, with
 every erratum drawn. A live tree may then differ from a fresh one, so it prints
-the `mismatch`, `grid`, `clone-mismatch` and `clone-grid` steps and seeds and
-does not compare them. Every other class must be empty, and so must the rounding
-check; no seed may throw. A crash ends the test without naming the seed: the
+the `mismatch`, `grid`, `clone-mismatch` and `clone-grid` steps and seeds, and
+[`overflow_steps`](#the-ratchets), and does not compare them. Every other class
+must be empty, and so must `silent_steps` and the rounding check; no seed may
+throw. A crash ends the test without naming the seed: the
 runner isolates each one.
 
 ```sh

@@ -41,7 +41,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How does `max-content` size a box?            | [`max-content` sizes](reference/max-content.md)             |
 | Where does a flex basis come from?            | [Percentage flex bases](reference/percentage-flex-basis.md) |
 | How do grid lanes items align?                | [Grid lanes](reference/grid-lanes.md)                       |
-| When is overflow reported?                    | [Flex line overflow](reference/had-overflow.md)             |
+| When is overflow reported?                    | [Overflow](reference/had-overflow.md)                       |
 | What happens to a bad index?                  | [Index checks](reference/index-checks.md)                   |
 
 ## How to: guides

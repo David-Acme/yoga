@@ -183,15 +183,12 @@ FlexLine calculateFlexLine(
     itemsInFlow[itemCount++] = child;
   }
 
-  // Few lines have an item with such a percentage: look at each one only then,
-  // at those of the line and at the one that did not fit, which broke it
+  // Few lines have an item with such a percentage: look at each one only then.
+  // The one that did not fit is the first of the next line
   if ((itemReads & kItemBits) != 0) [[unlikely]] {
     uint8_t reads = 0;
     for (size_t i = 0; i < itemCount; i++) {
       reads |= itemOwnerReads(itemsInFlow[i]);
-    }
-    if (iterator != childrenEnd) {
-      reads |= itemOwnerReads(*iterator);
     }
     addItemOwnerReads(node, mainAxis, reads);
   }
@@ -377,6 +374,7 @@ void alignFlexLines(
                         crossAxis, autoMarginDirection, availableInnerWidth) +
                     offset,
                 flexStartEdge(crossAxis));
+            collectHadOverflow(node, child);
             continue;
           }
         }
@@ -469,6 +467,7 @@ void alignFlexLines(
           case Align::SpaceEvenly:
             break;
         }
+        collectHadOverflow(node, child);
       }
     }
 

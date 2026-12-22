@@ -15,6 +15,7 @@
 #include <yoga/Yoga.h>
 
 #include <yoga/algorithm/FlexDirection.h>
+#include <yoga/debug/AssertFatal.h>
 #include <yoga/enums/Align.h>
 #include <yoga/enums/BoxSizing.h>
 #include <yoga/enums/Dimension.h>

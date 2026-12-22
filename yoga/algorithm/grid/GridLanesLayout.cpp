@@ -480,6 +480,7 @@ void calculateGridLanesLayoutInternal(
         layoutMarkerData,
         depth,
         generationCount);
+    collectHadOverflow(node, item.node);
   }
 
   layoutGridAbsoluteDescendants(

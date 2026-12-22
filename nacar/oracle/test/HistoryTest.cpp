@@ -56,6 +56,9 @@ struct Totals {
   std::uint64_t nonFiniteSeeds = 0;
   std::uint64_t dirtySteps = 0;
   std::uint64_t roundingSteps = 0;
+  std::uint64_t overflowSteps = 0;
+  std::uint64_t overflowSeeds = 0;
+  std::uint64_t silentSteps = 0;
   std::uint64_t assertSeeds = 0;
   std::uint64_t firstMismatchSeed = 0;
   std::uint64_t firstNonFiniteSeed = 0;
@@ -85,6 +88,9 @@ Totals sweep(Generator generator, std::uint64_t seeds, std::uint64_t steps) {
     totals.nonFiniteSteps += report.nonFiniteSteps();
     totals.dirtySteps += report.dirtySteps;
     totals.roundingSteps += report.roundingSteps;
+    totals.overflowSteps += report.overflowSteps;
+    totals.overflowSeeds += report.overflowSteps != 0 ? 1 : 0;
+    totals.silentSteps += report.silentSteps;
     if (report.mismatchSteps() != 0) {
       if (totals.mismatchSeeds == 0) {
         totals.firstMismatchSeed = seed;
@@ -212,6 +218,18 @@ void expectBaselinePass(Generator generator, const char* path) {
   EXPECT_EQ(totals.roundingSteps, 0U)
       << "layouts with a value a full rounding pass changes, or with a changed "
          "box that hasNewLayout does not lead to";
+  expectBaseline<std::uint64_t>(
+      path,
+      "overflow_steps",
+      totals.overflowSteps,
+      baselineNumber(baseline, "overflow_steps"));
+  expectBaseline<std::uint64_t>(
+      path,
+      "overflow_seeds",
+      totals.overflowSeeds,
+      baselineNumber(baseline, "overflow_seeds"));
+  EXPECT_EQ(totals.silentSteps, 0U)
+      << "layouts with a container that does not report the overflow of an item";
   if (drifted && totals.mismatchSeeds != 0) {
     ADD_FAILURE() << reproductionOf(
         generator,
@@ -239,6 +257,9 @@ struct ExtendedTotals {
   std::array<std::uint64_t, nacar::oracle::FAILURE_KIND_COUNT> firstSeed{};
   std::uint64_t assertSeeds = 0;
   std::uint64_t roundingSteps = 0;
+  std::uint64_t overflowSteps = 0;
+  std::uint64_t overflowSeeds = 0;
+  std::uint64_t silentSteps = 0;
 };
 
 ExtendedTotals
@@ -251,6 +272,9 @@ sweepExtended(std::uint64_t seeds, std::uint64_t steps, bool historyErrata) {
       totals.assertSeeds += 1;
     }
     totals.roundingSteps += report.roundingSteps;
+    totals.overflowSteps += report.overflowSteps;
+    totals.overflowSeeds += report.overflowSteps != 0 ? 1 : 0;
+    totals.silentSteps += report.silentSteps;
     for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
          ++index) {
       const auto count = report.findingSteps(static_cast<FailureKind>(index));
@@ -309,6 +333,19 @@ void expectExtendedBaselinePass(const char* path) {
   EXPECT_EQ(totals.roundingSteps, 0U)
       << "layouts with a value a full rounding pass changes, or with a changed "
          "box that hasNewLayout does not lead to";
+  expectNoRise<std::uint64_t>(
+      path,
+      "overflow_steps",
+      totals.overflowSteps,
+      baselineNumber(baseline, "overflow_steps"));
+  expectNoRise<std::uint64_t>(
+      path,
+      "overflow_seeds",
+      totals.overflowSeeds,
+      baselineNumber(baseline, "overflow_seeds"));
+  EXPECT_EQ(totals.silentSteps, 0U)
+      << "extended layouts with a container that does not report the overflow "
+         "of an item";
   for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
        ++index) {
     const auto kind = static_cast<FailureKind>(index);
