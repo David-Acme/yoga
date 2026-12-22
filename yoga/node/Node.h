@@ -130,7 +130,7 @@ class YG_EXPORT Node : public ::YGNode {
   // Lets a walk take the children as they are when false. It can be true with
   // no display: contents child left, on a node that copied shared children
   bool hasContentsChildren() const {
-    return contentsChildrenCount_.load() != 0;
+    return contentsChildrenCount_.value != 0;
   }
 
   // For a caller whose result, not only its walk, depends on such a child
@@ -485,11 +485,6 @@ class YG_EXPORT Node : public ::YGNode {
       value_.store(value, StoreOrder);
     }
 
-    // A load and a store, not one operation: for a value that one thread writes
-    void add(T delta) noexcept {
-      store(load() + delta);
-    }
-
     // Leaves a value other than `expected` as it is
     void replace(T expected, T value) noexcept {
       value_.compare_exchange_strong(
@@ -498,6 +493,43 @@ class YG_EXPORT Node : public ::YGNode {
 
    private:
     std::atomic<T> value_{};
+  };
+
+  /**
+   * The number of display: contents children. A layout that copies a child can
+   * count it while another thread copies the node, so the copy's read and that
+   * write are atomic. Every other access stays a plain one, which the compiler
+   * folds. std::atomic_ref is not in every libc++ that Yoga builds with
+   */
+  struct ContentsCount {
+    ContentsCount() = default;
+    ContentsCount(const ContentsCount& other) noexcept
+        : value(load(other.value)) {}
+    ContentsCount& operator=(const ContentsCount&) noexcept = default;
+
+    // For a layout that copied a display: contents child
+    void addCopied() noexcept {
+      store(value, value + 1);
+    }
+
+    static size_t load(const size_t& from) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+      return __atomic_load_n(&from, __ATOMIC_RELAXED);
+#else
+      return std::atomic_ref<size_t>(const_cast<size_t&>(from))
+          .load(std::memory_order_relaxed);
+#endif
+    }
+
+    static void store(size_t& to, size_t count) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+      __atomic_store_n(&to, count, __ATOMIC_RELAXED);
+#else
+      std::atomic_ref<size_t>(to).store(count, std::memory_order_relaxed);
+#endif
+    }
+
+    size_t value{0};
   };
 
   // Used to allow resetting the node
@@ -529,9 +561,7 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  // Atomic as a layout of a tree can write it, where it copies a child another
-  // tree took, while a clone of that tree reads it
-  NodeAtomic<size_t> contentsChildrenCount_;
+  ContentsCount contentsChildrenCount_;
   NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;
