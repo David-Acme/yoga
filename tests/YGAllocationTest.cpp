@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/OrderedChildren.h>
 #include <yoga/event/event.h>
 #include <yoga/node/Node.h>
 #include <yoga/node/NodeRareData.h>
@@ -337,8 +338,8 @@ AllocationCount probeFlexLineBuffer(std::size_t childCount) {
 
 // The sorted child list of OrderedChildren. Children out of `order` are sorted
 // in an inline array up to 16 of them, and allocate nothing. Above 16 they are
-// copied and the copy is stable_sorted. No test in this file uses
-// display:contents, the case that OrderedChildren copies unconditionally.
+// copied and the copy is stable_sorted. display:contents, which copies too, is
+// not part of this probe.
 AllocationCount probeSortedChildren(const Node& container) {
   return countAllocations([&] {
     const auto order = [](const Node* child) { return child->style().order(); };
@@ -717,6 +718,93 @@ TEST_F(YGAllocationTest, equal_order_keeps_document_order_when_sorted_inline) {
   EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 2)), 40.0f);
   EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 4)), 60.0f);
   EXPECT_FLOAT_EQ(YGNodeLayoutGetTop(YGNodeGetChild(root, 0)), 80.0f);
+  YGNodeFreeRecursive(root);
+}
+
+namespace {
+
+// The allocations of the first layout of a four-column grid of `count` leaves
+AllocationCount gridLayoutAllocations(
+    YGDisplay display,
+    std::size_t count,
+    bool reversed,
+    AllocationCount* sortedChildren = nullptr) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(root, display);
+  YGNodeStyleSetGridTemplateColumnsCount(root, 4);
+  for (std::size_t i = 0; i < 4; ++i) {
+    YGNodeStyleSetGridTemplateColumn(root, i, YGGridTrackTypeFr, 1);
+  }
+  YGNodeStyleSetWidth(root, 400);
+  for (std::size_t i = 0; i < count; ++i) {
+    YGNodeRef child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetHeight(child, 10);
+    YGNodeStyleSetOrder(
+        child, reversed ? static_cast<int32_t>(count - 1 - i) : 0);
+    YGNodeInsertChild(root, child, i);
+  }
+
+  const AllocationCount result = countAllocations([&] { layout(root); });
+  if (sortedChildren != nullptr) {
+    *sortedChildren = probeSortedChildren(*resolveRef(root));
+  }
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+  return result;
+}
+
+} // namespace
+
+// Grid and grid lanes place their items from the same sorted list. The items
+// are all one cell, so `order` moves them and changes no track count.
+TEST_F(YGAllocationTest, grid_order_within_inline_capacity_allocates_no_more) {
+  for (const YGDisplay display : {YGDisplayGrid, YGDisplayGridLanes}) {
+    // The first grid layout of the process also builds the default grid style
+    gridLayoutAllocations(display, 16, false);
+    expectSame(
+        gridLayoutAllocations(display, 16, true),
+        gridLayoutAllocations(display, 16, false));
+  }
+}
+
+TEST_F(YGAllocationTest, grid_order_past_inline_capacity_copies_and_sorts) {
+  for (const YGDisplay display : {YGDisplayGrid, YGDisplayGridLanes}) {
+    gridLayoutAllocations(display, 17, false);
+    AllocationCount sortedChildren{};
+    const AllocationCount reversed =
+        gridLayoutAllocations(display, 17, true, &sortedChildren);
+    expectSame(
+        reversed,
+        add(gridLayoutAllocations(display, 17, false), sortedChildren));
+  }
+}
+
+TEST_F(YGAllocationTest, nested_contents_children_are_copied_at_once) {
+  YGNodeRef root = YGNodeNew();
+  YGNodeRef parent = root;
+  for (int level = 0; level < 3; ++level) {
+    for (std::size_t i = 0; i < 4; ++i) {
+      YGNodeInsertChild(parent, YGNodeNew(), i);
+    }
+    YGNodeRef wrapper = YGNodeNew();
+    YGNodeStyleSetDisplay(wrapper, YGDisplayContents);
+    YGNodeInsertChild(parent, wrapper, 4);
+    parent = wrapper;
+  }
+
+  const AllocationCount copy = countAllocations([&] {
+    std::optional<std::vector<Node*>> children;
+    children.emplace(std::size_t{12});
+    keepAlive(&children);
+  });
+  const AllocationCount ordered = countAllocations([&] {
+    const facebook::yoga::OrderedChildren children{resolveRef(root)};
+    EXPECT_EQ(children.end() - children.begin(), 12);
+  });
+  expectSame(ordered, copy);
   YGNodeFreeRecursive(root);
 }
 

@@ -5,8 +5,11 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
-[erratum](reference/errata.md).
+Four of them add an [erratum](reference/errata.md): the
+[static position of a grid's absolute child](#static-position-of-a-grids-absolute-child),
+the [reuse of nearby sizes](#reuse-of-nearby-sizes),
+[`order` on grid items](#order-on-grid-items) and
+[a minimum above the maximum](#a-minimum-above-the-maximum).
 
 ### Dirty flags under `display: none`
 
@@ -172,6 +175,25 @@ Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### Margins, borders and paddings on a cached layout
+
+- **Wrong:** a layout answered from a cache kept the margins, borders and
+  paddings of whatever visit wrote them last, a measurement included. Percent
+  edges depended on the history of the tree. A measure callback of the
+  min-content probe, and a baseline callback after a cached measurement, could
+  read another call's edges.
+- **Changed:** a cache hit rewrites owner-dependent edges, a measurement puts
+  the previous ones back, and every callback reads the edges of its call
+  ([layout edges](reference/layout-edges.md)).
+- **Commits:** `e2574cb9`, `0333ffe0`, `c002fd00`, `6a5b566b`, `45e43297`,
+  `de513419`, `1f723a2d`, `a0c0190e`.
+- **Upstream:** none recorded.
+- **Effect:** oracle, 10000 seeds. Flex mismatch steps and seeds 14281 / 3513 to
+  12267 / 2952, grid 14887 / 3729 to 12441 / 3053. Positions and sizes of a
+  fresh tree do not change; some of its reported margins and paddings do. Up to
+  3.0% more instructions ([figures](spikes/2026-12-21-cached-edge-designs.md#the-design-in-use)).
+- **Decision:** [0020](decisions/0020-edges-on-cached-layouts.md).
+
 ### An optional depth axis
 
 - **Missing:** layout had two axes, so 3D content took no part in it.
@@ -204,9 +226,93 @@ Only [a minimum above the maximum](#a-minimum-above-the-maximum) adds an
   ([build](reference/build.md#floating-point-contraction)).
 - **Upstream:** none recorded.
 - **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
-  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  goes from `0ab51582...` to `c542720f...`. The default x86-64 build compiles
   to the same code, so instruction counts do not change.
 - **Decision:** [0012](decisions/0012-library-sets-fp-contract.md).
+
+### Children replaced by `YGNodeSwapChild`
+
+- **Wrong:** the replaced child kept pointing at its owner, and used freed memory
+  once the owner was gone. The owner stayed clean, so its next layout could
+  answer from the cache and leave a new child without a size.
+- **Changed:** a replaced child that only this node owns is taken out as by
+  `YGNodeRemoveChild`. The node is marked dirty unless the new child is a clean
+  copy of the replaced one, made since the last layout
+  ([when the cache holds](reference/measurement-cache.md#a-child-replaced-by-ygnodeswapchild)).
+  `yoga/YGNode.{h,cpp}` and `yoga/node/Node.{h,cpp}`.
+- **Commits:** `f3d89b32`, `b8910907`, `151d42bf`, `4503fc5b`, `9dc626f0` and
+  `d06bcc4f`, tests `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29` and
+  `0f66d64a`.
+- **Upstream:** the code at `b38f9324` does both; no issue or pull request
+  recorded.
+- **Effect:** a layout with nothing to do takes 10 instructions more (GCC, 779 to
+  789 for a flat tree). No other benchmark row rises by 0.1%. `cloneWithChildren`
+  of 2,101 nodes and a layout of the clone take 1.28 and 1.35 million instructions
+  (GCC, Clang), against 1.07 and 1.18 before and 6.7 and 7.8 if the parent were
+  always marked. `Node` keeps its size. The flex and grid oracle results do not
+  change. In the extended pass, mismatch steps of clones fall from 660 to 656 on
+  three seeds, and no seed is worse.
+- **Supersedes:** the consequence of
+  [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
+  node keeps its old owner.
+- **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
+
+### Static position of a grid's absolute child
+
+- **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
+  a static grid placed it in its padding box, and it kept edges from an earlier
+  right-to-left or flex layout, or from an earlier pass of the same one.
+- **Changed:** css-grid-1 §9.2, as browsers do
+  ([decision](decisions/0021-grid-absolute-static-position.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum keeps the old position of a new
+  tree.
+- **Commits:** `6a47a4ee`, `ee733d27`, merge of absolute-static-offset.
+- **Upstream:** not sent.
+- **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
+  tree 323 changes, through
+  [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
+  Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
+  3012, and no seed that passed now fails. Flex and extended do not change.
+
+### Reuse of nearby sizes
+
+- **Wrong:** a node with a measure function reused a cached result for available
+  sizes that round to the same pixel, or for owner sizes less than 0.0001 apart,
+  so a live tree differed from a fresh one.
+- **Changed:** those sizes must be the same. The erratum
+  `CacheReusesNearbySizes` (bit 22, part of `Classic` and `All`) restores the
+  old comparisons ([measurement cache](reference/measurement-cache.md)).
+- **Commits:** merge of cache-gaps, squashed.
+- **Upstream:** the open issue
+  [react/yoga#2085](https://github.com/react/yoga/issues/2085) describes the
+  pixel rounding. The fix is not sent.
+- **Effect:** oracle, 10000 seeds: flex mismatch steps and seeds 12267 / 2952 to
+  12180 / 2929, grid 12091 / 3012 to 12023 / 2984, extended 4184 / 1280 to 4159 /
+  1266, and no seed that passed now fails. Trees with text run 1.7% to 11.6%
+  fewer instructions. Four trees of the determinism program change, 81, 254, 440
+  and 464, and none with `Classic` forced.
+- **Decision:** [0022](decisions/0022-cache-exact-sizes.md).
+
+### `order` on grid items
+
+- **Wrong:** grid auto-placement and grid lanes placement walked the children in
+  document order, so `order` did nothing there.
+- **Changed:** both take the items in order-modified document order
+  ([css-grid-1 §6.3](https://www.w3.org/TR/css-grid-1/#order-property),
+  `grid/AutoPlacement.cpp`, `grid/GridLanesLayout.cpp`). The erratum
+  [`GridIgnoresOrder`](reference/errata.md) restores document order, and
+  `Classic` includes it. The ordered view now counts `display: contents`
+  children before copying them, so the copy is one allocation, in flex too.
+- **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
+- **Upstream:** none recorded.
+- **Effect:** a tree without `order` on grid items lays out as before, in 60,000
+  random grids a new tree equals one whose children are sorted by hand, and with
+  the erratum forced the grid output is the same as before. Oracle, 10000 seeds,
+  against `45542072`: flex and extended output is the same and grid goes from
+  12023 mismatch steps to 12022, in 2984 seeds, with no seed that passed now
+  failing. 46 bench scenarios, GCC: none runs more instructions, and 36 run up to
+  0.2% fewer. A layout with `display: contents` children allocates less.
+- **Decision:** [0023](decisions/0023-order-on-grid-items.md).
 
 ### A minimum above the maximum
 
@@ -239,17 +345,19 @@ function orders. It is off by default.
 
 These can conflict on an upstream merge.
 
-| Files                                                               | Change                                                             | Commits                                                    |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`             |
-| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                    | this change                                                |
-| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                | `504fa966`                                                 |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                 |
-| Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                                 |
-| Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                                 |
-| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183` |
-| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                 |
-| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)                |
-| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                     |
-| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                 |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                     |
+| Files                                                               | Change                                                             | Commits                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`                                                 |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                    | this change                                                                                    |
+| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                | `504fa966`                                                                                     |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                                                                     |
+| Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                                                                     |
+| Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                                                                     |
+| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183`                                     |
+| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                                                     |
+| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                    | `7e4d421d`                                                                                     |
+| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                        | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)                                                    |
+| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                                                         |
+| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                                                     |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                                                         |

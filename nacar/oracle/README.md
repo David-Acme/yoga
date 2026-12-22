@@ -106,14 +106,11 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --no-isolate
 
 A higher count is a regression. Do not raise a baseline to make the gate pass.
 
-The flex and grid baselines record the counts with a minimum winning over a
-smaller maximum ([decision](../docs/decisions/draft-minimum-wins-over-maximum.md)).
-Flex is 14230 mismatch steps in 3499 seeds, fingerprint `6a9c97876cfe194e`; grid
-is 14799 in 3704, fingerprint `ea5bcae88f2333a6`. Before that change they were
-those of `1959db36`: 14281 in 3513 and 14887 in 3729. Under GCC in Debug and
-Clang in Release the fingerprints are the same. The mismatch counts are not zero:
-both passes still have history-dependent mismatches, and the baselines hold them
-until a fix lowers them.
+`flex-baseline.txt` and `grid-baseline.txt` hold the current counts and
+fingerprints, which are the same under GCC and Clang, in Debug and Release. The
+mismatch counts are not zero: both passes still have history-dependent
+mismatches, and the baselines hold them until a fix lowers them. What each fix
+did to them is in [changes from upstream](../docs/changes-from-upstream.md).
 
 For a longer soak, use the runner, which is not part of the gate:
 
@@ -135,7 +132,7 @@ form ends in ` x`. On top of the flex edits it adds:
 
 - Per-node configs. The planner makes a pool of three configs with point scales
   0, 1, 1.25, 1.5, 2 and 3, and random errata subsets of the single flags
-  at bits 0 to 22. A node's config can change (`setconfig`), and a config's scale
+  at bits 0 to 22 and 27. A node's config can change (`setconfig`), and a config's scale
   or errata can change in place (`configscale`, `configerrata`). The fresh tree
   mirrors every config of the pool, including unused ones.
 - Node types. `YGNodeSetNodeType` to Default or Text on any node, containers
@@ -188,24 +185,8 @@ the class; the failure prints the first seed of that class with a shrunk
 reproduction. The fingerprint is recorded but not gated, since any fix changes
 it.
 
-Base `1959db36` (integrate with the grid rule above), 10000 seeds, 30 steps,
-`--no-isolate`. These are the `extended-baseline.txt` values:
-
-| Class                   | Steps | Seeds |
-| ----------------------- | ----- | ----- |
-| `mismatch`              | 7256  | 2150  |
-| `nonfinite`             | 14    | 5     |
-| `dirty`                 | 0     | 0     |
-| `grid`                  | 48916 | 6008  |
-| `clone-mismatch`        | 909   | 579   |
-| `clone-nonfinite`       | 3     | 2     |
-| `clone-dirty`           | 0     | 0     |
-| `clone-grid`            | 6181  | 2849  |
-| `clone-original-layout` | 0     | 0     |
-| `clone-original-dirty`  | 0     | 0     |
-
-No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `b5cfc598d6b6ec4d`.
+The counts are for 10000 seeds of 30 steps with `--no-isolate`. No seed asserts,
+crashes, disagrees with the model or is nondeterministic.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit
@@ -213,8 +194,7 @@ Fingerprint `b5cfc598d6b6ec4d`.
 - `grid` was 35626 steps in 4392 seeds before the rule above. The rise to 48916
   comes from the rule change, not from a change in Yoga's output: the new check
   compares each node with its own scale and with the unrounded reference, and it
-  also checks scale-0 and Text nodes. The baseline is raised to these counts. It
-  falls only when rounding-final merges.
+  also checks scale-0 and Text nodes. Fixes have lowered the count since.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a

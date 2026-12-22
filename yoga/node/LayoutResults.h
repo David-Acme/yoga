@@ -189,6 +189,24 @@ struct LayoutResults {
     padding_[yoga::to_underlying(physicalEdge)] = dimension;
   }
 
+  struct Edges {
+    std::array<float, 4> margin;
+    std::array<float, 4> border;
+    std::array<float, 4> padding;
+
+    bool operator==(const Edges&) const = default;
+  };
+
+  Edges edges() const {
+    return {margin_, border_, padding_};
+  }
+
+  void setEdges(const Edges& edges) {
+    margin_ = edges.margin;
+    border_ = edges.border;
+    padding_ = edges.padding;
+  }
+
   YG_EXPORT bool operator==(LayoutResults layout) const;
 
  private:

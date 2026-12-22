@@ -37,12 +37,28 @@ upstream `b38f9324`.
   result depended on the path the layout took. The
   `MaxDimensionOverridesMinDimension` erratum, part of `Classic`, keeps the old
   behaviour.
+- Grid and grid lanes place their items by `order`, as browsers do. The
+  `GridIgnoresOrder` erratum keeps document order.
+- A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
+  used freed memory once that parent was gone. Its results are reset, as after
+  `YGNodeRemoveChild`.
+- A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
+  could answer from its cache and leave the child without a size.
+- An absolute child of a grid is where browsers put it: `flex-direction` and
+  `flex-wrap` of the grid no longer move it, and a static grid places it in its
+  content box. The `GridAbsoluteLegacyStaticPosition`
+  [erratum](docs/reference/errata.md) keeps the old position. It also no longer
+  keeps edges from an earlier right-to-left or flex layout. One of those values
+  grew with every pass, under `Classic` too.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a
   library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
+- Reported percentage margins and paddings no longer keep values from an earlier
+  layout or from a measurement. A measure or baseline callback that reads its
+  node's margin, border or padding now gets the value of the call that runs it.
 - Without the `ContentSizedPercentWidthUnresolved` erratum, percentage flex
   bases follow the current size of the container
   ([react/yoga#2188](https://github.com/react/yoga/pull/2188)).
@@ -52,6 +68,10 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- A node with a measure function no longer reuses a cached result for another
+  available size or owner size, so a live tree no longer keeps the size of a
+  text measured at a slightly different width. The erratum `CacheReusesNearbySizes`, part of
+  `Classic`, restores the old reuse.
 
 ### Performance
 
