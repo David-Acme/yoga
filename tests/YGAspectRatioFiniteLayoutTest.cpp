@@ -246,6 +246,41 @@ TEST(YGAspectRatioFiniteLayoutTest, grid_height_overflow_spares_the_sibling) {
   YGNodeFreeRecursive(root);
 }
 
+// The erratum keeps the old results in grid too, for the width the height gives
+// and for the height the width gives
+TEST(YGAspectRatioFiniteLayoutTest, erratum_keeps_grid_transfers) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexAspectRatioTransferDropsSizes);
+
+  const auto wide = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(wide, YGDisplayGrid);
+  YGNodeStyleSetWidth(wide, 300);
+  YGNodeStyleSetHeight(wide, 400);
+  const auto wideItem = YGNodeNewWithConfig(config);
+  YGNodeStyleSetAspectRatio(wideItem, 1e37f);
+  YGNodeInsertChild(wide, wideItem, 0);
+  YGNodeCalculateLayout(wide, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_TRUE(std::isnan(YGNodeLayoutGetWidth(wideItem)));
+  YGNodeFreeRecursive(wide);
+
+  const auto tall = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(tall, YGDisplayGrid);
+  YGNodeStyleSetWidth(tall, 20);
+  YGNodeStyleSetHeight(tall, 20);
+  const auto tallItem = YGNodeNewWithConfig(config);
+  YGNodeStyleSetAspectRatio(tallItem, 1e37f);
+  YGNodeStyleSetWidthPercent(tallItem, 50);
+  YGNodeInsertChild(tall, tallItem, 0);
+  const auto sibling = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(sibling, 15);
+  YGNodeStyleSetHeight(sibling, 15);
+  YGNodeInsertChild(tall, sibling, 1);
+  YGNodeCalculateLayout(tall, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_TRUE(std::isnan(YGNodeLayoutGetTop(sibling)));
+  YGNodeFreeRecursive(tall);
+  YGConfigFree(config);
+}
+
 namespace {
 
 // A 300 x 100 root with one item holding a 30 x 10 child. Lays it out and
