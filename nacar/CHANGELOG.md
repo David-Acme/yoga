@@ -64,6 +64,8 @@ upstream `b38f9324`.
   behaviour.
 - Grid and grid lanes place their items by `order`, as browsers do. The
   `GridIgnoresOrder` erratum keeps document order.
+- A grid item no longer keeps `right` and `bottom` from an earlier flex layout
+  of its container.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
@@ -135,6 +137,8 @@ upstream `b38f9324`.
 - Layout runs about 3% fewer instructions, because width, height and their limits
   are now resolved when a style is written. Each `Style` is 16 bytes larger;
   `Node` is unchanged.
+- A full layout takes 2% to 5% less time, because the functions that turn a flex
+  direction into an edge no longer hold an error branch that cannot run.
 - A node is 24 bytes smaller: 664 bytes on 64-bit with GCC and Clang. A node
   that sets a baseline, dirtied or min-content callback, or a min-content size,
   allocates a 32-byte block for them.

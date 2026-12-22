@@ -24,6 +24,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [Auto-margin cost](2026-12-21-auto-margin-cost.md)                   | How can layouts without auto margins not pay for the fix?                  |
 | 2026-12-22 | [Clean children](2026-12-22-clean-children.md)                       | Can a container lay out only the children that changed?                    |
 | 2026-12-22 | [A stored flex basis](2026-12-22-flex-basis-across-layouts.md)       | Can a basis kept from an earlier layout be repaired on use?                |
+| 2026-12-22 | [Remaining oracle seeds](2026-12-22-remaining-seeds.md)              | What makes each seed that still fails do so, and which branch fixes it?    |
 | 2026-12-21 | [Cache comparison variants](2026-12-21-cache-comparison-variants.md) | What does an erratum in the cache comparison cost?                         |
 | 2026-12-21 | [Cache residue tolerance](2026-12-21-cache-residue-tolerance.md)     | Can the cache compare the computed size exactly?                           |
 | 2026-12-22 | [Cost of two cache checks](2026-12-22-cache-check-cost.md)           | Can the new cache checks cost nothing in trees that do not need them?      |
