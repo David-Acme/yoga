@@ -27,7 +27,7 @@ ratio replaces it.
 
 This holds for flex items, absolutely positioned items, min-content and
 [`max-content`](max-content.md) sizes, and the limits that a minimum or maximum
-transfers. Grid and grid lanes never apply an infinite size.
+transfers. Grid and grid lanes do not apply an infinite size either.
 
 The engine does not saturate huge sizes as browsers do. Chromium clamps them to
 about 33554432px, so it shows a very large box where the engine shows the size
@@ -41,9 +41,8 @@ results:
 
 - A stretched border-box item loses its margin from the size the ratio gives,
   380 x 190 in the example above.
-- A transfer past the float range is kept in flex and absolute layout: a
+- A transfer past the float range is kept, in flex, absolute and grid layout: a
   definite cross size can drop to 0, and layout can report NaN or infinity.
-  Grid does not follow the erratum.
 
 The reasons are in
 [the decision](../decisions/draft-aspect-ratio-transfer-sizes.md). Tests:

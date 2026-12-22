@@ -666,9 +666,9 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Changed:** the margin is added to the transferred size. A size past the
   float range is bounded by the maximum, and what is still infinite is no size
   ([reference](reference/aspect-ratio.md)). Erratum bit 18 keeps both old
-  results in flex and absolute layout.
-- **Commits:** `ee889962`, `1dc8eee2` and `974cc29b`, tests `575adb44`,
-  `beb31076` and `a1824df1`.
+  results.
+- **Commits:** `ee889962`, `1dc8eee2`, `974cc29b`, `52a6d91c` and `a7a7fe34`, tests
+  `575adb44`, `beb31076`, `a1824df1` and `d886d2f8`.
 - **Upstream:** none recorded.
 - **Effect:** fresh layouts change.
 - **Decision:**

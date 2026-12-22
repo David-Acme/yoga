@@ -49,11 +49,11 @@ size: the item is sized as without the ratio. A flex item with a definite cross
 size keeps it.
 
 The erratum `FlexAspectRatioTransferDropsSizes` (bit 18) restores both old
-results in flex and absolute layout. It is part of `Classic` and `All` and not
-of the default set.
+results in flex, absolute and grid layout. It is part of `Classic` and `All` and
+not of the default set.
 
-Grid has no bit. An infinite transfer only ever gave it NaN, which the errata
-policy fixes without one.
+Grid follows the bit although most of its old results were NaN: the same trees
+also held finite sizes, up to the largest float, and `Classic` promises them.
 
 ## Consequences
 
