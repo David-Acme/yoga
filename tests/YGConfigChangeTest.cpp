@@ -11,9 +11,13 @@
 #include <gtest/gtest.h>
 #include <yoga/YGNodeDepth.h>
 #include <yoga/Yoga.h>
+#include <yoga/config/Config.h>
 #include <yoga/event/event.h>
 
 #include <array>
+#include <atomic>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <tuple>
 
@@ -620,6 +624,41 @@ TEST_F(ConfigChangeTrees, setting_up_a_new_configuration_rounds_nothing_again) {
   YGConfigSetPointScaleFactor(changed, 3);
   EXPECT_EQ(roundedNodes(root), unchanged);
   YGNodeFreeRecursive(root);
+}
+
+TEST_F(ConfigChangeTrees, setting_up_a_new_configuration_counts_nothing) {
+  const uint32_t before = facebook::yoga::configEpoch();
+  for (const Setting setting :
+       {Setting::Errata,
+        Setting::PointScale,
+        Setting::WebDefaults,
+        Setting::WebFlexBasis}) {
+    change(changed, setting);
+  }
+  EXPECT_EQ(facebook::yoga::configEpoch(), before);
+
+  const YGNodeRef root = laidOut(build(changed));
+  YGConfigSetPointScaleFactor(changed, 3);
+  // Only the first one: no layout has read the second
+  YGConfigSetPointScaleFactor(changed, 1.5f);
+  EXPECT_EQ(facebook::yoga::configEpoch(), before + 1);
+  YGNodeFreeRecursive(root);
+}
+
+// The count goes from its largest value to 1, since 0 marks a stale layout
+TEST_F(ConfigChangeTrees, a_change_shows_when_the_count_starts_again) {
+  std::atomic<uint32_t>& count = facebook::yoga::gConfigEpoch;
+  const uint32_t before = count.load();
+  count.store(std::numeric_limits<uint32_t>::max());
+  const YGNodeRef live = laidOut(build(changed));
+  change(changed, Setting::Errata);
+  EXPECT_EQ(count.load(), 1u);
+  layOut(live);
+  const YGNodeRef fresh = laidOut(build(freshChanged));
+  expectSameLayout(live, fresh);
+  YGNodeFreeRecursive(live);
+  YGNodeFreeRecursive(fresh);
+  count.store(before);
 }
 
 } // namespace

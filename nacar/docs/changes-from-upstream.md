@@ -696,11 +696,11 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   condition. `yoga/config/Config.{h,cpp}`, `yoga/algorithm/Cache.{h,cpp}`,
   `yoga/node/Node.cpp`, `yoga/YGNode.cpp`.
 - **Effect:** a tree lays out like a new one after any configuration change. No
-  erratum, because no layout of a new tree changes. The oracle's extended pass,
-  which now also turns the `WebFlexBasis` and `FixFlexBasisFitContent`
-  experiments of each configuration on and off, falls from 326 failing steps in
-  210 seeds to 269 in 177, and no seed gains one. Seed 7934, a height off by float residue with those
-  experiments, fails with and without this change.
+  erratum, because no layout of a new tree changes. The oracle's extended pass
+  now also turns the `WebFlexBasis` and `FixFlexBasisFitContent` experiments of
+  each configuration on and off. On the same trees it falls from 47 failing
+  steps in 23 seeds to 22 in 8, and its grid rule from 21 steps in 13 seeds to 3
+  in 2. No seed gains one.
 - **Decision:** [a changed configuration](decisions/draft-config-changes.md).
 
 ## Tools
