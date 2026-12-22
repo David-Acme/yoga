@@ -149,8 +149,12 @@ void YGNodeCalculateLayout(
     const float ownerWidth,
     const float ownerHeight,
     const YGDirection ownerDirection) {
+  yoga::Node* const layoutRoot = resolveRef(node);
+  if (layoutRoot->getOwner() != nullptr) {
+    yoga::showConfigChangesToOwners(layoutRoot);
+  }
   yoga::calculateLayout(
-      resolveRef(node), ownerWidth, ownerHeight, scopedEnum(ownerDirection));
+      layoutRoot, ownerWidth, ownerHeight, scopedEnum(ownerDirection));
 }
 
 bool YGNodeGetHasNewLayout(YGNodeConstRef node) {

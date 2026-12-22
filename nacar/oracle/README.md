@@ -141,9 +141,11 @@ form ends in ` x`. On top of the flex edits it adds:
 
 - Per-node configs. The planner makes a pool of three configs with point scales
   0, 1, 1.25, 1.5, 2 and 3, and random subsets of [the drawn errata](#errata-drawn).
-  A node's config can change (`setconfig`), and a config's scale or errata can
-  change in place (`configscale`, `configerrata`). The fresh tree mirrors every
-  config of the pool, including unused ones.
+  Each config also has the `WebFlexBasis` and `FixFlexBasisFitContent`
+  experiments on or off. A node's config can change (`setconfig`), and a
+  config's scale, or its errata and experiments, can change in place
+  (`configscale`, `configerrata`). The fresh tree mirrors every config of the
+  pool, including unused ones.
 - Node types. `YGNodeSetNodeType` to Default or Text on any node, containers
   included (`nodetype`).
 - Display. `display: none` and `display: contents` toggles (`display`).

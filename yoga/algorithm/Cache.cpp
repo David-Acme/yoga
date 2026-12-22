@@ -14,6 +14,69 @@
 
 namespace facebook::yoga {
 
+static bool hasCurrentConfigsBelow(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember);
+
+// Whether the config of `node` is the one its cached layouts were computed with
+static bool hasCurrentConfig(const yoga::Node* const node) {
+  const uint32_t stamp = node->getLayout().configVersion;
+  return stamp != 0 &&
+      !isConfigChangeAfter(node->getConfig()->changedAt(), stamp);
+}
+
+static bool hasCurrentConfigsBelow(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember) {
+  bool current = true;
+  for (yoga::Node* const child : node->getChildren()) {
+    // A hidden subtree keeps no cache, and showing it dirties it
+    if (child->style().display() == Display::None ||
+        child->getLayout().configVersion == configCount) {
+      continue;
+    }
+    // A node shared with another tree is only read
+    const bool keeps = remember && child->getOwner() == node;
+    // A display: contents node below another has no layout, so nothing was
+    // computed with its config. Asked for itself, as the root of a layout, it
+    // is laid out like any other node
+    const bool isBelowCurrent =
+        hasCurrentConfigsBelow(child, configCount, keeps);
+    const bool isChildCurrent = isBelowCurrent &&
+        (child->style().display() == Display::Contents ||
+         hasCurrentConfig(child));
+    if (keeps) {
+      child->getLayout().configVersion = isChildCurrent ? configCount : 0;
+    }
+    current = current && isChildCurrent;
+  }
+  return current;
+}
+
+bool hasCurrentConfigs(
+    const yoga::Node* const node,
+    const uint32_t configCount,
+    const bool remember) {
+  // The walk comes first, as each node below keeps what it finds
+  const bool isBelowCurrent =
+      hasCurrentConfigsBelow(node, configCount, remember);
+  return isBelowCurrent && hasCurrentConfig(node);
+}
+
+void showConfigChangesToOwners(yoga::Node* const node) {
+  const uint32_t configCount = configEpoch();
+  if (node->getLayout().configVersion == configCount ||
+      hasCurrentConfigs(node, configCount, true)) {
+    return;
+  }
+  for (yoga::Node* owner = node->getOwner(); owner != nullptr;
+       owner = owner->getOwner()) {
+    owner->getLayout().configVersion = 0;
+  }
+}
+
 // The comparison of CacheReusesNearbySizes
 static bool isSameRoundedSize(
     const float availableSize,

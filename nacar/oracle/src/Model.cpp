@@ -426,14 +426,16 @@ std::string configMutate(
             .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())]});
     return "configscale";
   }
+  std::uint64_t draw = 0;
   emit(
       model,
       out,
       Edit{
           .kind = EditKind::ConfigErrata,
           .config = config,
-          .errata =
-              static_cast<std::uint32_t>(random.next()) & model.errataDrawn()});
+          .errata = static_cast<std::uint32_t>(draw = random.next()) &
+              model.errataDrawn(),
+          .features = static_cast<std::uint32_t>(draw >> 32U) & 3U});
   return "configerrata";
 }
 
@@ -585,14 +587,17 @@ void Model::apply(const Edit& edit) {
       nodes_[edit.node].config = edit.config;
       return;
     case EditKind::ConfigNew:
-      configs_[edit.config] =
-          ConfigState{.scale = edit.scale, .errata = edit.errata};
+      configs_[edit.config] = ConfigState{
+          .scale = edit.scale,
+          .errata = edit.errata,
+          .features = edit.features};
       return;
     case EditKind::ConfigScale:
       configs_[edit.config].scale = edit.scale;
       return;
     case EditKind::ConfigErrata:
       configs_[edit.config].errata = edit.errata;
+      configs_[edit.config].features = edit.features;
       return;
     case EditKind::SetNodeType:
       nodes_[edit.node].text = edit.text;
@@ -687,6 +692,7 @@ void ExtPlanner::planRoot(std::vector<Edit>& out) {
   Random random{rootEntropy_};
   original_.configs().resize(CONFIG_POOL);
   for (std::size_t index = 0; index < CONFIG_POOL; ++index) {
+    std::uint64_t draw = 0;
     emit(
         original_,
         out,
@@ -694,8 +700,9 @@ void ExtPlanner::planRoot(std::vector<Edit>& out) {
             .kind = EditKind::ConfigNew,
             .config = index,
             .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())],
-            .errata = static_cast<std::uint32_t>(random.next()) &
-                original_.errataDrawn()});
+            .errata = static_cast<std::uint32_t>(draw = random.next()) &
+                original_.errataDrawn(),
+            .features = static_cast<std::uint32_t>(draw >> 32U) & 3U});
   }
   emit(
       original_,

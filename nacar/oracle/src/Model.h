@@ -94,6 +94,7 @@ struct Edit {
   std::size_t config = 0;
   float scale = 0.0F;
   std::uint32_t errata = 0;
+  std::uint32_t features = 0;
   bool text = false;
   bool inClone = false;
 };
@@ -116,6 +117,7 @@ struct NodeState {
 struct ConfigState {
   float scale = 1.0F;
   std::uint32_t errata = 0;
+  std::uint32_t features = 0;
 };
 
 /** The authoritative description of the tree after each edit. */
