@@ -6,6 +6,7 @@
  */
 
 #include <yoga/node/Node.h>
+#include <yoga/node/NodeRareData.h>
 
 namespace facebook::yoga {
 
@@ -23,9 +24,12 @@ static_assert(
 static_assert(
     sizeof(LayoutResults) == 396,
     "LayoutResults changed size. Was this intended?");
+static_assert(
+    sizeof(NodeRareData) == 32,
+    "NodeRareData changed size. Was this intended?");
 // The debug libstdc++ vector has a different layout
 #if !defined(_GLIBCXX_DEBUG)
-static_assert(sizeof(Node) == 688, "Node changed size. Was this intended?");
+static_assert(sizeof(Node) == 664, "Node changed size. Was this intended?");
 #endif
 #endif
 

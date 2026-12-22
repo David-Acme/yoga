@@ -10,6 +10,7 @@
 #include <yoga/algorithm/FlexLine.h>
 #include <yoga/event/event.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/NodeRareData.h>
 #include <yoga/style/GridStyle.h>
 #include <yoga/style/GridTrackSize.h>
 
@@ -50,6 +51,7 @@ using facebook::yoga::GridStyle;
 using facebook::yoga::GridTrackList;
 using facebook::yoga::GridTrackSize;
 using facebook::yoga::Node;
+using facebook::yoga::NodeRareData;
 using facebook::yoga::resolveRef;
 using facebook::yoga::test::AllocationCount;
 using facebook::yoga::test::countAllocations;
@@ -849,6 +851,69 @@ TEST_F(YGAllocationTest, clone_of_a_container_copies_its_child_list) {
           probeChildListCopy(resolveRef(parent)->getChildren()).build));
   YGNodeFree(clone);
   YGNodeFreeRecursive(parent);
+}
+
+float baselineAtBottom(YGNodeConstRef /*node*/, float /*width*/, float height) {
+  return height;
+}
+
+void ignoreDirtied(YGNodeConstRef /*node*/) {}
+
+// The one block that holds the values few nodes set.
+AllocationCount rareDataAllocation() {
+  return AllocationCount{
+      .allocations = 1, .bytes = sizeof(NodeRareData), .deallocations = 0};
+}
+
+TEST_F(YGAllocationTest, a_default_value_allocates_no_rare_data) {
+  YGNodeRef parent = YGNodeNew();
+  YGNodeRef child = leaf();
+  YGNodeInsertChild(parent, child, 0);
+  layout(parent);
+  const AllocationCount count = countAllocations([&] {
+    YGNodeSetBaselineFunc(child, nullptr);
+    YGNodeSetDirtiedFunc(child, nullptr);
+    YGNodeSetMinContentMeasureFunc(child, nullptr);
+    YGNodeSetMinContentWidth(child, YGUndefined);
+    YGNodeSetMinContentHeight(child, YGUndefined);
+    // Silences the dirtied callback while it detaches the child
+    YGNodeRemoveChild(parent, child);
+  });
+  EXPECT_EQ(count.allocations, 0u);
+  YGNodeFree(child);
+  YGNodeFree(parent);
+}
+
+TEST_F(YGAllocationTest, the_first_rare_value_allocates_one_block) {
+  YGNodeRef node = YGNodeNew();
+  const AllocationCount first =
+      countAllocations([&] { YGNodeSetBaselineFunc(node, baselineAtBottom); });
+  const AllocationCount rest = countAllocations([&] {
+    YGNodeSetDirtiedFunc(node, ignoreDirtied);
+    YGNodeSetMinContentMeasureFunc(node, measureFixed);
+    YGNodeSetMinContentWidth(node, 1);
+    YGNodeSetMinContentHeight(node, 2);
+  });
+  expectSame(first, rareDataAllocation());
+  expectSame(rest, AllocationCount{});
+
+  const Lifetime children = probeEmptyChildList();
+  const AllocationCount freed = countAllocations([&] { YGNodeFree(node); });
+  EXPECT_EQ(freed.deallocations, 2u + children.destroy.deallocations);
+}
+
+TEST_F(YGAllocationTest, clone_of_a_node_with_rare_data_copies_it) {
+  YGNodeRef node = leaf();
+  YGNodeSetBaselineFunc(node, baselineAtBottom);
+  YGNodeRef clone = nullptr;
+  const AllocationCount count =
+      countAllocations([&] { clone = YGNodeClone(node); });
+  expectSame(
+      count,
+      add(add(nodeAllocation(), rareDataAllocation()),
+          probeChildListCopy(resolveRef(node)->getChildren()).build));
+  YGNodeFree(clone);
+  YGNodeFree(node);
 }
 
 TEST_F(YGAllocationTest, free_of_a_shared_clone_frees_its_child_list) {
