@@ -168,9 +168,17 @@ scale 0. The rule is, by the node's own kind:
 
 Rounding is `floor(x * s + 0.5) / s`, half up as Yoga rounds. Tolerance is
 1e-3 points. Failures are reported as written; the rule is not relaxed to hide
-them. This is the semantics that rounding-final implements (commit `2e28bee5`,
-branch `rounding`). That fix is not merged, so on `1959db36` the grid class
-stays high, and it is a ratchet until the fix merges.
+them.
+
+[Yoga's rounding](../docs/reference/rounding.md) implements this rule for boxes.
+The rule differs from it in three places, so the `grid` class does not reach 0:
+
+- it also checks nodes that have no box (`display: none` subtrees and `display:
+  contents` nodes), which Yoga keeps at 0;
+- it also checks trees whose root draws the erratum
+  `PixelGridRoundingFeedsLayout`, which asks for the earlier rounding;
+- its tolerances are not Yoga's 0.0001: it rounds halves strictly and floors a
+  `Text` position with 0.001.
 
 A node removed from the tree but not freed is neither compared nor required to
 be clean. Yoga lays out only the root's subtree.
@@ -181,33 +189,33 @@ the class; the failure prints the first seed of that class with a shrunk
 reproduction. The fingerprint is recorded but not gated, since any fix changes
 it.
 
-Base `1959db36` (integrate with the grid rule above), 10000 seeds, 30 steps,
-`--no-isolate`. These are the `extended-baseline.txt` values:
+10000 seeds, 30 steps, `--no-isolate`. These are the `extended-baseline.txt`
+values:
 
 | Class                    | Steps  | Seeds |
 | ------------------------ | ------ | ----- |
-| `mismatch`               | 7256   | 2150  |
+| `mismatch`               | 6826   | 1993  |
 | `nonfinite`              | 14     | 5     |
 | `dirty`                  | 0      | 0     |
-| `grid`                   | 48916  | 6008  |
-| `clone-mismatch`         | 909    | 579   |
+| `grid`                   | 34556  | 5050  |
+| `clone-mismatch`         | 858    | 548   |
 | `clone-nonfinite`        | 3      | 2     |
 | `clone-dirty`            | 0      | 0     |
-| `clone-grid`             | 6181   | 2849  |
+| `clone-grid`             | 4320   | 2101  |
 | `clone-original-layout`  | 0      | 0     |
 | `clone-original-dirty`   | 0      | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
-Fingerprint `b5cfc598d6b6ec4d`.
+Fingerprint `12847958eae01dc8`.
 
 - `dirty` is 0. After any layout no node in the tree is dirty, including the
   subtree of a `display: none` node: `1959db36` clears the flags there (commit
   `5d9aa7db`). The baseline is 0, so any dirty node fails the gate.
-- `grid` was 35626 steps in 4392 seeds before the rule above. The rise to 48916
-  comes from the rule change, not from a change in Yoga's output: the new check
-  compares each node with its own scale and with the unrounded reference, and it
-  also checks scale-0 and Text nodes. The baseline is raised to these counts. It
-  falls only when rounding-final merges.
+- `grid` is mostly the three differences above. In scratch copies, leaving the
+  erratum out of the drawn subsets gives 20196 steps, also skipping nodes with
+  no box gives 4947, and also using Yoga's tie tolerance gives 3467. All but 3
+  of those are in seeds that also have a `mismatch`; the 3 are the floor
+  tolerance.
 
 The `mismatch` class is history dependence of the same kind as the flex pass.
 The first repro (`--clusters`, `mismatch height none`, seed 166) lays out a

@@ -112,8 +112,8 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   14887 / 3729 to 13487 / 3247, non-finite unchanged. No seed that passed now
   fails; flex seed 2893, which fails on both, first fails one step earlier
   because of a flex basis kept from an earlier layout, which rounding used to
-  hide. Bench, 45 scenarios against `5c672834`, GCC: none slower by more than
-  0.1 %, `flat-2000-full` -4.0 %, `nested-2000-leaf-style` -31.8 %. `Node` grows
+  hide. Extended pass `grid` 48916 / 6008 to 34556 / 5050. Bench, 45
+  scenarios against `58443809`, GCC: none slower by more than 0.1 %, `flat-2000-full` -4.0 %, `nested-2000-leaf-style` -31.8 %. `Node` grows
   by 16 bytes.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
