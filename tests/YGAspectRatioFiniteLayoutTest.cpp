@@ -143,6 +143,17 @@ TEST(YGAspectRatioFiniteLayoutTest, absolute_item_drops_an_overflowing_width) {
   expectBox(tree.item, {0, 0, 0, 100});
 }
 
+// The transferred width, 3e38, fits. With its margin it does not, so the item is
+// sized as without the ratio: the margin leaves it no room.
+TEST(YGAspectRatioFiniteLayoutTest, margin_takes_a_width_past_float_range) {
+  OverflowingItem tree{YGFlexDirectionColumn, 3e37f, true};
+  YGNodeStyleSetPositionType(tree.item, YGPositionTypeAbsolute);
+  YGNodeStyleSetHeight(tree.item, 10);
+  YGNodeStyleSetMargin(tree.item, YGEdgeLeft, 2e38f);
+  tree.layout();
+  expectBox(tree.item, {2e38f, 0, 0, 10});
+}
+
 TEST(YGAspectRatioFiniteLayoutTest, absolute_item_drops_an_overflowing_height) {
   OverflowingItem tree(YGFlexDirectionColumn, 1e-37f, false);
   YGNodeStyleSetPositionType(tree.item, YGPositionTypeAbsolute);
