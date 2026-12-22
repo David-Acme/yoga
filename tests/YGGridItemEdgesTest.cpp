@@ -134,6 +134,12 @@ TEST(YogaTest, grid_item_edges_do_not_depend_on_earlier_layouts) {
           history.run(live);
           live.layout();
           fresh.layout();
+          // A grid places an item by left and top, so a new tree reports no
+          // other edge
+          if (type == YGPositionTypeRelative) {
+            EXPECT_EQ(YGNodeLayoutGetRight(fresh.item), 0.0f);
+            EXPECT_EQ(YGNodeLayoutGetBottom(fresh.item), 0.0f);
+          }
           EXPECT_EQ(
               YGNodeLayoutGetLeft(live.item), YGNodeLayoutGetLeft(fresh.item));
           EXPECT_EQ(
