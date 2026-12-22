@@ -958,3 +958,120 @@ TEST(YogaTest, percent_flex_basis_in_a_grid_item_of_a_grid_without_height) {
 
   YGNodeFreeRecursive(grid);
 }
+
+// A grid item is not an item of a column (css-flexbox-1 §9.8 is about flex
+// items), whatever the grid's flex-direction, which a grid does not read. Its
+// height is its own, or its stretched size, beside any flex basis
+TEST(YogaTest, percent_flex_basis_in_a_grid_item_with_its_own_height) {
+  for (const auto direction : {YGFlexDirectionColumn, YGFlexDirectionRow}) {
+    const auto build = [direction] {
+      std::array<YGNodeRef, 4> node{
+          YGNodeNew(), YGNodeNew(), YGNodeNew(), YGNodeNew()};
+      const auto [root, grid, item, half] = node;
+      YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+      YGNodeStyleSetFlexDirection(grid, direction);
+      YGNodeStyleSetWidth(grid, 40);
+      YGNodeStyleSetAlignItems(grid, YGAlignBaseline);
+      YGNodeStyleSetHeight(item, 80);
+      YGNodeStyleSetFlexBasisPercent(item, 50);
+      YGNodeStyleSetFlexBasisPercent(half, 50);
+      YGNodeInsertChild(root, grid, 0);
+      YGNodeInsertChild(grid, item, 0);
+      YGNodeInsertChild(item, half, 0);
+      return node;
+    };
+
+    const auto live = build();
+    YGNodeCalculateLayout(live[0], YGUndefined, 100, YGDirectionLTR);
+    YGNodeCalculateLayout(live[0], 100, 200, YGDirectionLTR);
+    YGNodeCalculateLayout(live[0], YGUndefined, 100, YGDirectionLTR);
+    const auto fresh = build();
+    YGNodeCalculateLayout(fresh[0], YGUndefined, 100, YGDirectionLTR);
+
+    EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(fresh[3])) << direction;
+    EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(live[3])) << direction;
+
+    YGNodeFreeRecursive(live[0]);
+    YGNodeFreeRecursive(fresh[0]);
+  }
+}
+
+// Grid lanes with their experimental feature on are a grid container, whose
+// items are no items of a column: an item's own height is definite beside any
+// flex basis, as in Chrome, in lanes of columns and of rows
+TEST(YogaTest, percent_flex_basis_in_a_grid_lanes_item_with_its_own_height) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  for (const bool rows : {false, true}) {
+    YGNodeRef lanes = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(lanes, YGDisplayGridLanes);
+    YGNodeStyleSetWidth(lanes, 200);
+    if (rows) {
+      YGNodeStyleSetGridTemplateRowsCount(lanes, 1);
+      YGNodeStyleSetGridTemplateRow(lanes, 0, YGGridTrackTypeAuto, 0);
+    } else {
+      YGNodeStyleSetGridTemplateColumnsCount(lanes, 1);
+      YGNodeStyleSetGridTemplateColumn(lanes, 0, YGGridTrackTypePoints, 100);
+    }
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetHeight(item, 80);
+    YGNodeStyleSetFlexBasisPercent(item, 50);
+    YGNodeInsertChild(lanes, item, 0);
+    YGNodeRef half = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasisPercent(half, 50);
+    YGNodeInsertChild(item, half, 0);
+
+    YGNodeCalculateLayout(lanes, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_EQ(80.0f, YGNodeLayoutGetHeight(item)) << rows;
+    EXPECT_EQ(40.0f, YGNodeLayoutGetHeight(half)) << rows;
+    YGNodeFreeRecursive(lanes);
+  }
+  YGConfigFree(config);
+}
+
+// Without their experimental feature grid lanes are a flex container, here a
+// column: an item sized by its content gives no height to the flex basis of its
+// own item
+TEST(YogaTest, percent_flex_basis_in_grid_lanes_without_the_feature) {
+  YGNodeRef column = YGNodeNew();
+  YGNodeStyleSetDisplay(column, YGDisplayGridLanes);
+  YGNodeStyleSetWidth(column, 200);
+  YGNodeRef item = YGNodeNew();
+  YGNodeInsertChild(column, item, 0);
+  YGNodeRef half = YGNodeNew();
+  YGNodeStyleSetFlexBasisPercent(half, 50);
+  YGNodeInsertChild(item, half, 0);
+  YGNodeRef content = YGNodeNew();
+  YGNodeStyleSetHeight(content, 20);
+  YGNodeInsertChild(half, content, 0);
+
+  YGNodeCalculateLayout(column, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(20.0f, YGNodeLayoutGetHeight(item));
+  EXPECT_EQ(20.0f, YGNodeLayoutGetHeight(half));
+
+  YGNodeFreeRecursive(column);
+}
+
+TEST(YogaTest, grid_lanes_without_the_feature_are_a_flex_container) {
+  YGNodeRef row = YGNodeNew();
+  YGNodeStyleSetDisplay(row, YGDisplayGridLanes);
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(row, 100);
+  for (size_t i = 0; i < 2; i++) {
+    YGNodeRef box = YGNodeNew();
+    YGNodeStyleSetWidth(box, 30);
+    YGNodeStyleSetHeight(box, 10);
+    YGNodeInsertChild(row, box, i);
+  }
+
+  YGNodeCalculateLayout(row, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(30.0f, YGNodeLayoutGetLeft(YGNodeGetChild(row, 1)));
+  EXPECT_EQ(0.0f, YGNodeLayoutGetTop(YGNodeGetChild(row, 1)));
+  EXPECT_EQ(10.0f, YGNodeLayoutGetHeight(row));
+
+  YGNodeFreeRecursive(row);
+}

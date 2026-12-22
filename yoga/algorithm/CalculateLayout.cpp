@@ -30,6 +30,7 @@
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/LayoutEdges.h>
 #include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/MinContent.h>
@@ -56,6 +57,8 @@ constinit std::atomic<uint32_t> gCurrentGenerationCount(0);
 // A percentage basis cannot resolve there and stands for the content, so the
 // `height` beside it sets no main size. `flex: <number>` is the web's `0%`.
 // The errata that keep a stored flex basis take the height in both cases.
+// The items of a grid container are no items of a column: their height is their
+// own or that of their area (css-grid-1 §11), and it reads no flex-direction.
 static bool isIndefiniteMainSizeOfColumnItem(
     const yoga::Node* const node,
     const float ownerHeight) {
@@ -66,7 +69,8 @@ static bool isIndefiniteMainSizeOfColumnItem(
   while (owner != nullptr && owner->style().display() == Display::Contents) {
     owner = owner->getOwner();
   }
-  return owner != nullptr && isColumn(owner->style().flexDirection()) &&
+  return owner != nullptr && !isGridContainer(owner) &&
+      isColumn(owner->style().flexDirection()) &&
       (node->getProcessedDimension(Dimension::Height)
            .resolve(ownerHeight)
            .isUndefined() ||
@@ -2207,11 +2211,7 @@ std::optional<float> calculateLayoutImpl(
   const auto childCount = node->getLayoutChildCount();
   // A grid or grid lanes container without children still has the size of its
   // tracks
-  if (const Display display = node->style().display(); childCount == 0 &&
-      ((display != Display::Grid && display != Display::GridLanes) ||
-       (display == Display::GridLanes &&
-        !node->getConfig()->isExperimentalFeatureEnabled(
-            ExperimentalFeature::GridLanes)))) {
+  if (childCount == 0 && !isGridContainer(node)) {
     measureNodeWithoutChildren(
         node,
         direction,
@@ -2276,9 +2276,7 @@ std::optional<float> calculateLayoutImpl(
   // current node as they will not be traversed
   cleanupContentsNodesRecursively(node, performLayout);
 
-  if (node->style().display() == Display::GridLanes &&
-      node->getConfig()->isExperimentalFeatureEnabled(
-          ExperimentalFeature::GridLanes)) {
+  if (node->style().display() == Display::GridLanes && isGridContainer(node)) {
     calculateGridLanesLayoutInternal(
         node,
         availableWidth,
@@ -3026,7 +3024,9 @@ std::optional<float> calculateLayoutImpl(
 }
 
 // An item changed by the definiteness of its own height is changed by that of
-// its column, which it follows from
+// its column, which it follows from. A grid is marked too, though its items do
+// not read it: the mark makes a cached layout of the grid compare it, and so
+// visit again a grid whose measure pass laid out its baseline items
 static void markColumnOfReader(const yoga::Node* const node) {
   auto owner = node->getOwner();
   while (owner != nullptr && owner->style().display() == Display::Contents) {
