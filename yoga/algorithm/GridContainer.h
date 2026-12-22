@@ -18,8 +18,10 @@ namespace facebook::yoga {
 // container
 inline bool isGridContainer(const yoga::Node* const node) {
   const Display display = node->style().display();
-  return display == Display::Grid ||
-      (display == Display::GridLanes &&
+  // Both displays first: they are one comparison for the many boxes that are
+  // neither
+  return (display == Display::Grid || display == Display::GridLanes) &&
+      (display == Display::Grid ||
        node->getConfig()->isExperimentalFeatureEnabled(
            ExperimentalFeature::GridLanes));
 }
