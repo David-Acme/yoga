@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cassert>
 #include <cfloat>
 #include <cmath>
@@ -3397,6 +3398,15 @@ void calculateLayout(
   }
   const float publicWidth = node->getLayout().dimension(Dimension::Width);
   const float publicHeight = node->getLayout().dimension(Dimension::Height);
+  // The unrounded size, as bits
+  const auto size = [node] {
+    return std::array{
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Width)),
+        std::bit_cast<uint32_t>(
+            node->getLayout().rawDimension(Dimension::Height))};
+  };
+  const auto previousSize = size();
   const bool didLayout = calculateLayoutInternal(
       node,
       width,
@@ -3412,18 +3422,25 @@ void calculateLayout(
       0, // tree root
       generationCount);
 
-  if (didLayout) {
+  // A cached measurement can answer a leaf with a size other than that of its
+  // last layout, which rounding has then not seen
+  const bool hasNewSize = size() != previousSize;
+  if (hasNewSize) {
+    node->getLayout().markRoundingStale();
+  }
+  if (didLayout || (hasNewSize && node->getOwner() != nullptr)) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
     roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
-    // A layout started below the root writes nodes that the root's next
-    // rounding must visit
+    // A layout started below the root writes nodes that the root's next layout
+    // and rounding must visit
     if (node->getOwner() != nullptr) {
       markRoundingStaleUpwards(node->getOwner());
+      invalidateOwnerLayouts(node);
     }
   } else if (node->getOwner() != nullptr) {
-    // A node with an owner that was answered from its cache keeps the position
-    // its owner's layout gave it, and the public size: the cache hit wrote the
-    // unrounded one, and only a root is rounded again
+    // A node with an owner that was answered from its cache at the size it had
+    // keeps the position its owner's layout gave it, and the public size: the
+    // cache hit wrote the unrounded one, and only a root is rounded again
     node->getLayout().setRoundedDimension(Dimension::Width, publicWidth);
     node->getLayout().setRoundedDimension(Dimension::Height, publicHeight);
   } else {
