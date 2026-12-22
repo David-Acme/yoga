@@ -115,6 +115,7 @@ export class CppEmitter extends Emitter {
     experiments: string[],
     errata: string | null,
     disabled: boolean,
+    webDefaults: boolean,
   ): void {
     this.push('TEST(YogaTest, ' + (disabled ? 'DISABLED_' : '') + name + ') {');
     this.pushIndent();
@@ -129,6 +130,9 @@ export class CppEmitter extends Emitter {
     }
     if (errata != null) {
       this.push('YGConfigSetErrata(config, YGErrata' + errata + ');');
+    }
+    if (webDefaults) {
+      this.push('YGConfigSetUseWebDefaults(config, true);');
     }
     this.push('');
   }
