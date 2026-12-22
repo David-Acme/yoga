@@ -320,18 +320,19 @@ TEST(CloneContents, tree_whose_child_another_tree_took) {
   }
 }
 
-// YGNodeSetChildren on a clone clears the owner of the children it drops, so
-// no change of their display finds the original
-TEST(CloneContents, original_whose_child_a_clone_let_go) {
+// A tree takes x and then drops it, so no change of its display finds the
+// original
+TEST(CloneContents, original_whose_child_another_tree_let_go) {
   for (const size_t count : {0, 1}) {
     SCOPED_TRACE(testing::Message() << "new children " << count);
     const YGNodeRef root = YGNodeNew();
     const YGNodeRef x = YGNodeNew();
     append(root, x);
     append(x, sized(40, 10));
-    const YGNodeRef copy = YGNodeClone(root);
+    const YGNodeRef taker = YGNodeNew();
     const YGNodeRef added = sized(30, 10);
-    YGNodeSetChildren(copy, &added, count);
+    YGNodeSetChildren(taker, &x, 1);
+    YGNodeSetChildren(taker, &added, count);
     YGNodeStyleSetDisplay(x, YGDisplayContents);
 
     const YGNodeRef fresh = YGNodeNew();
@@ -348,7 +349,7 @@ TEST(CloneContents, original_whose_child_a_clone_let_go) {
     }
     // No tree owns x now: the original copied it
     YGNodeFreeRecursive(x);
-    YGNodeFreeRecursive(copy);
+    YGNodeFreeRecursive(taker);
     YGNodeFreeRecursive(root);
     YGNodeFreeRecursive(fresh);
   }
