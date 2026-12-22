@@ -42,10 +42,10 @@ struct MinContentSize {
   bool resolvesAgainstOwnerWidth;
 };
 
-// The min-content of a leaf with a measure function: its memoized measurement,
-// which leaves out its padding and border, with them added. A height measured
-// at the leaf's width depends on the owner's width as well.
-inline MinContentSize leafMinContentSize(
+// The memoized min-content of `node`, which leaves out its padding and border,
+// with them added at this owner width: so only what the content itself read of
+// the owner width ties the memo to it.
+inline MinContentSize memoizedMinContentSize(
     const yoga::Node* const node,
     const FlexDirection requestedAxis,
     const Direction ownerDirection,
@@ -94,16 +94,12 @@ inline std::optional<MinContentSize> readMinContentMainSize(
   if (!hasMemoizedMinContent(
           node, axisDimension, ownerDirection, generationCount) ||
       (layout.minContentResolvesAgainstOwnerWidth(axisDimension) &&
-       !yoga::inexactEquals(
-           layout.minContentOwnerWidth[axisIndex], ownerWidth))) {
+       !isSameCachedSize(
+           node, layout.minContentOwnerWidth[axisIndex], ownerWidth))) {
     return std::nullopt;
   }
-  if (node->hasMeasureFunc()) {
-    return leafMinContentSize(node, requestedAxis, ownerDirection, ownerWidth);
-  }
-  return MinContentSize{
-      layout.minContent[axisIndex],
-      layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
+  return memoizedMinContentSize(
+      node, requestedAxis, ownerDirection, ownerWidth);
 }
 
 template <bool trackOwnerWidth>
@@ -201,7 +197,8 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     layout.setMinContentResolvesAgainstOwnerWidth(
         dimension(requestedAxis), !wantRow);
     layout.minContentGeneration[axisIndex] = generationCount;
-    return leafMinContentSize(node, requestedAxis, ownerDirection, ownerWidth);
+    return memoizedMinContentSize(
+        node, requestedAxis, ownerDirection, ownerWidth);
   }
 
   const Direction direction = node->resolveDirection(ownerDirection);
@@ -229,7 +226,7 @@ inline MinContentSize measureOrWalkMinContentMainSize(
 
   float minContent = 0.0f;
   size_t itemCount = 0;
-  bool resolvesAgainstOwnerWidth = node->style().hasPercentPadding();
+  bool resolvesAgainstOwnerWidth = false;
 
   for (size_t i = 0; i < node->getChildCount(); i++) {
     const Style& childStyle = node->getChild(i)->style();
@@ -263,17 +260,13 @@ inline MinContentSize measureOrWalkMinContentMainSize(
         static_cast<float>(itemCount - 1);
   }
 
-  minContent += node->style().computeFlexStartPaddingAndBorder(
-                    requestedAxis, direction, ownerWidth) +
-      node->style().computeFlexEndPaddingAndBorder(
-          requestedAxis, direction, ownerWidth);
-
   layout.minContent[axisIndex] = minContent;
   layout.minContentOwnerWidth[axisIndex] = ownerWidth;
   layout.setMinContentResolvesAgainstOwnerWidth(
       dimension(requestedAxis), resolvesAgainstOwnerWidth);
   layout.minContentGeneration[axisIndex] = generationCount;
-  return {minContent, resolvesAgainstOwnerWidth};
+  return memoizedMinContentSize(
+      node, requestedAxis, ownerDirection, ownerWidth);
 }
 
 inline MinContentSize computeChildMinContentMainSize(

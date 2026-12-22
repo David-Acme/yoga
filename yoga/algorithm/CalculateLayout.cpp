@@ -603,9 +603,9 @@ float calculateAvailableInnerDimension(
 // as long as the node's cached measurements hold, so a later layout walks only
 // the subtrees that changed: a leaf's measure callback runs again only once the
 // leaf is marked dirty or, for its height, given a new `ownerWidth`, and a
-// container is walked again for a new `ownerWidth` only when its own percentage
-// padding resolves against it or, for its height, when a percentage padding or
-// margin or a measured leaf below it does. Below a box whose width is being
+// container is walked again for a new `ownerWidth` only for its height, when a
+// percentage padding or margin or a measured leaf below it is read at the
+// content width that `ownerWidth` gives it. Below a box whose width is being
 // found, percentages of that width count as zero (css-sizing-3 §5.2.1).
 static MinContentSize computeMinContentMainSize(
     yoga::Node* const node,
