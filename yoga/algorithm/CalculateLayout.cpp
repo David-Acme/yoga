@@ -3267,6 +3267,13 @@ void calculateLayout(
     const float ownerWidth,
     const float ownerHeight,
     const Direction ownerDirection) {
+  // A destructor, as a callback may throw
+  const struct ExpireCloneStamps {
+    ~ExpireCloneStamps() {
+      yoga::Node::expireCloneStamps();
+    }
+  } expireCloneStamps;
+
   Event::publish<Event::LayoutPassStart>(node);
   LayoutData markerData = {};
 

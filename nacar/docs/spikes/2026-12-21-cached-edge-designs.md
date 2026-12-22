@@ -55,9 +55,35 @@ margin. A layout made for a width of 89 is reused for 88.99999, inside the
 cache's tolerance. The margin now matches that layout. Before, a measurement
 overwrote it with the fresh value, which had not placed the box.
 
-Most of the cost on flat trees is inlining: with the fix, GCC stops inlining
-`measureNodeWithoutChildren`. A trial that forced it inline cost 1.4% on
-`flat-200-full` in place of 3.0%. The hint is not in the code.
+## Ways to lower the cost
+
+Measured on 2026-12-22 against `27af0062`, GCC. The restored edges cost a flag
+test for each cache hit and each measure pass.
+The rest is what GCC does with the larger functions: it stops inlining
+`measureNodeWithoutChildren`, and it saves more registers in
+`calculateLayoutInternal`, whose code grows from 2,496 to 3,495 bytes. Four forms
+that shrink one of the two were tried. Instructions per node:
+
+| Form                                                                      | Flat, full | Flat, leaf size | Nested, full | Nested, leaf size | Text, full |
+| ------------------------------------------------------------------------- | ---------: | --------------: | -----------: | ----------------: | ---------: |
+| **As in the engine**                                                      |     +3.00% |          +0.95% |       +1.69% |            +1.06% |     +0.38% |
+| `measureNodeWithoutChildren` forced inline                                |     +1.39% |          +0.99% |       +1.46% |            +1.21% |     +0.46% |
+| Same, and the save and restore out of line, taking the visit as a closure |     +6.41% |          +5.13% |       +6.08% |            +4.87% |     +2.36% |
+| Same, taking the visit's 13 arguments                                     |     +1.51% |          +1.82% |       +1.80% |            +1.69% |     +0.44% |
+| Same, without the forced inline                                           |     +2.46% |          +1.82% |       +1.89% |            +1.57% |     +0.37% |
+| A copy of `calculateLayoutInternal` for nodes with such edges             |     +2.66% |          +2.28% |       +1.93% |            +1.32% |     +0.19% |
+
+In the last one the common function is as small as the base's, 2,465 bytes, and
+it still counts more instructions. So these figures follow the compiler's choices
+more than the work done. Cycles, 30 function orders, on a quiet machine:
+
+| Form                                         | Flat, full    | Nested, full  | Flat, leaf size |
+| -------------------------------------------- | ------------- | ------------- | --------------- |
+| **As in the engine**                         | +3.1% +- 1.5% | +0.6% +- 1.5% | -0.1% +- 1.3%   |
+| Out of line with arguments, no forced inline | +3.2% +- 1.4% | +1.2% +- 1.7% | +2.0% +- 1.6%   |
+
+The other forms were only measured on a busy machine, where none was faster than
+the form in the engine. It was kept.
 
 ## Verdict
 
