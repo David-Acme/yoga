@@ -1904,8 +1904,13 @@ static void justifyMainAxis(
 
 //
 // Update the space a line can fill. Return whether the line sizes itself from
-// its content when distributing free space.
+// its content when distributing free space. Flattened: the inliner's budget for
+// this file is at its limit, and code added elsewhere took the calls here out
+// of line.
 template <bool useRowContributions>
+#if __has_cpp_attribute(gnu::flatten)
+[[gnu::flatten]]
+#endif
 static bool sizeFlexLine(
     yoga::Node* node,
     Direction direction,
