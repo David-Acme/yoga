@@ -1215,3 +1215,61 @@ TEST(YogaTest, stretched_ratio_item_keeps_a_percentage_margin_after_resize) {
   }
   YGNodeFreeRecursive(live);
 }
+
+namespace {
+
+// The same tree with the erratum on top of `errata`: the item's size.
+void expectSizeWithDroppedTransfer(
+    YGErrata errata,
+    YGFlexDirection direction,
+    YGBoxSizing boxSizing,
+    float expectedWidth,
+    float expectedHeight) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          errata | YGErrataFlexAspectRatioTransferDropsSizes));
+  const auto root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, direction);
+  YGNodeStyleSetWidth(root, 750);
+  YGNodeStyleSetHeight(root, 300);
+  YGNodeStyleSetAlignItems(root, YGAlignStretch);
+  const auto item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetBoxSizing(item, boxSizing);
+  YGNodeStyleSetAspectRatio(item, 2.0f);
+  YGNodeStyleSetMargin(item, YGEdgeLeft, 10);
+  YGNodeStyleSetMargin(item, YGEdgeTop, 10);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(expectedWidth, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(expectedHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+} // namespace
+
+TEST(YogaTest, stretched_border_box_ratio_item_drops_its_margin_with_erratum) {
+  const auto defaults = YGConfigNew();
+  const auto defaultErrata = YGConfigGetErrata(defaults);
+  YGConfigFree(defaults);
+  for (const auto errata : {defaultErrata, YGErrataClassic}) {
+    expectSizeWithDroppedTransfer(
+        errata, YGFlexDirectionColumn, YGBoxSizingBorderBox, 720, 360);
+    expectSizeWithDroppedTransfer(
+        errata, YGFlexDirectionRow, YGBoxSizingBorderBox, 570, 285);
+  }
+}
+
+// A content-box item whose ratio applies to its content box, with
+// FlexAspectRatioUsesBorderBox clear, kept its margin before the erratum
+// existed, so the erratum does not take it away.
+TEST(YogaTest, stretched_content_box_ratio_item_keeps_margin_with_erratum) {
+  expectSizeWithDroppedTransfer(
+      YGErrataNone, YGFlexDirectionColumn, YGBoxSizingContentBox, 740, 370);
+  expectSizeWithDroppedTransfer(
+      YGErrataNone, YGFlexDirectionRow, YGBoxSizingContentBox, 580, 290);
+}

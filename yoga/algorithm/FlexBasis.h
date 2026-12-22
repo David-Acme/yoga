@@ -293,6 +293,18 @@ inline bool usesContentBoxAspectRatio(const yoga::Node* node) {
       node->style().boxSizing() == BoxSizing::ContentBox;
 }
 
+// The margin that a stretched item adds to the size its ratio gives. A
+// border-box item left it out, which
+// Errata::FlexAspectRatioTransferDropsSizes keeps.
+inline float stretchedTransferMargin(
+    const yoga::Node* const child,
+    const float margin) {
+  return usesContentBoxAspectRatio(child) ||
+          !child->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)
+      ? margin
+      : 0.0f;
+}
+
 // CSS Sizing §4.1 applies the ratio to the box selected by box-sizing
 #if __has_cpp_attribute(gnu::noinline)
 [[gnu::noinline]]
@@ -715,16 +727,16 @@ inline bool computeFlexBasisForChild(
         childWidth = width;
         childWidthSizingMode = SizingMode::StretchFit;
         if (aspectRatio.isDefined()) {
-          childHeight = usesContentBoxAspectRatio(child)
-              ? marginColumn +
-                  transferBoundedContentBoxCrossSize(
-                      child,
-                      childWidth - marginRow,
-                      FlexDirection::Row,
-                      direction,
-                      ownerWidth,
-                      ownerWidth)
-              : (childWidth - marginRow) / aspectRatio.unwrap();
+          childHeight = stretchedTransferMargin(child, marginColumn) +
+              (usesContentBoxAspectRatio(child)
+                   ? transferBoundedContentBoxCrossSize(
+                         child,
+                         childWidth - marginRow,
+                         FlexDirection::Row,
+                         direction,
+                         ownerWidth,
+                         ownerWidth)
+                   : (childWidth - marginRow) / aspectRatio.unwrap());
           childHeightSizingMode = SizingMode::StretchFit;
         }
       }
@@ -745,16 +757,16 @@ inline bool computeFlexBasisForChild(
         childHeightSizingMode = SizingMode::StretchFit;
 
         if (aspectRatio.isDefined()) {
-          childWidth = usesContentBoxAspectRatio(child)
-              ? marginRow +
-                  transferBoundedContentBoxCrossSize(
-                      child,
-                      childHeight - marginColumn,
-                      FlexDirection::Column,
-                      direction,
-                      ownerHeight,
-                      ownerWidth)
-              : (childHeight - marginColumn) * aspectRatio.unwrap();
+          childWidth = stretchedTransferMargin(child, marginRow) +
+              (usesContentBoxAspectRatio(child)
+                   ? transferBoundedContentBoxCrossSize(
+                         child,
+                         childHeight - marginColumn,
+                         FlexDirection::Column,
+                         direction,
+                         ownerHeight,
+                         ownerWidth)
+                   : (childHeight - marginColumn) * aspectRatio.unwrap());
           childWidthSizingMode = SizingMode::StretchFit;
         }
       }

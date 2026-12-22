@@ -33,6 +33,7 @@ enum class Errata : uint32_t {
   FlexShorthandAutoBasisUnderWebDefaults = YGErrataFlexShorthandAutoBasisUnderWebDefaults,
   PixelGridRoundingFeedsLayout = YGErrataPixelGridRoundingFeedsLayout,
   MaxDimensionOverridesMinDimension = YGErrataMaxDimensionOverridesMinDimension,
+  FlexAspectRatioTransferDropsSizes = YGErrataFlexAspectRatioTransferDropsSizes,
   FlexAutoMarginUsesContainerDirection = YGErrataFlexAutoMarginUsesContainerDirection,
   CacheReusesNearbySizes = YGErrataCacheReusesNearbySizes,
   FlexBasisKeptBetweenPasses = YGErrataFlexBasisKeptBetweenPasses,

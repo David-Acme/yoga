@@ -184,6 +184,11 @@ ENUMS = {
         # depends on the path layout takes. CSS applies the maximum first and
         # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
         ("MaxDimensionOverridesMinDimension", 1 << 17),
+        # A stretched border-box flex item with an aspect ratio leaves its
+        # margin out of the size the ratio gives, where CSS keeps the margin
+        # beside it (css-sizing-4 §4). Set to keep that size. Clear this bit,
+        # the default, to include the margin.
+        ("FlexAspectRatioTransferDropsSizes", 1 << 18),
         # Read the auto margins of flex and grid items with the container's
         # direction, as legacy Yoga did (the flex main axis counts them with
         # the direction the container inherits). CSS maps Start and End of an

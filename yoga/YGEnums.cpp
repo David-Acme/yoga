@@ -145,6 +145,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "pixel-grid-rounding-feeds-layout";
     case YGErrataMaxDimensionOverridesMinDimension:
       return "max-dimension-overrides-min-dimension";
+    case YGErrataFlexAspectRatioTransferDropsSizes:
+      return "flex-aspect-ratio-transfer-drops-sizes";
     case YGErrataFlexAutoMarginUsesContainerDirection:
       return "flex-auto-margin-uses-container-direction";
     case YGErrataCacheReusesNearbySizes:
