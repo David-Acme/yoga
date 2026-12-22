@@ -25,6 +25,8 @@
 #include <yoga/enums/PhysicalEdge.h>
 #include <yoga/node/LayoutResults.h>
 #include <yoga/node/NodeRareData.h>
+#include <yoga/node/RoundingEpoch.h>
+#include <yoga/node/SharedMark.h>
 #include <yoga/style/Style.h>
 
 // Tag struct used to form the opaque YGNodeRef for the public C API
@@ -51,6 +53,15 @@ class YG_EXPORT Node : public ::YGNode {
   // Getters
   void* getContext() const {
     return context_;
+  }
+
+  // Whether another tree may hold this node or one of its children
+  bool isMarkedShared() const {
+    return sharedMark_.isSet();
+  }
+
+  void markShared() const {
+    sharedMark_.set();
   }
 
   bool alwaysFormsContainingBlock() const {
@@ -255,6 +266,10 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   void setNodeType(NodeType nodeType) {
+    // Pixel rounding depends on the type
+    if (nodeType != nodeType_ && layout_.generationCount != 0) {
+      invalidateRounding();
+    }
     nodeType_ = nodeType;
   }
 
@@ -454,6 +469,7 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  SharedMark sharedMark_;
   void* context_ = nullptr;
   YGMeasureFunc measureFunc_ = nullptr;
   NodeRareDataStorage rareData_;

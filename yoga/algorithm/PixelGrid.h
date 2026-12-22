@@ -24,8 +24,14 @@ float roundValueToPixelGrid(
 // grid. Adds the nodes it computes to roundedNodes, as below.
 void roundNodeToPixelGrid(yoga::Node* node, int& roundedNodes);
 
-// Round the layout results of a root node and its subtree to the pixel grid.
+// Round the layout results of a root node, and of the nodes below it whose
+// public values can have changed since they were last rounded, to the pixel
+// grid.
 void roundLayoutResultsToPixelGrid(yoga::Node* node, int& roundedNodes);
+
+// Make the next rounding visit the node and its owners: something below them
+// changed without a layout of theirs.
+void markRoundingStaleUpwards(yoga::Node* node);
 
 // Whether every public value in the tree is the one that rounding the whole
 // tree would write now. Changes nothing. For tests and the oracle.

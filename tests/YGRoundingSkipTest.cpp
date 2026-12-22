@@ -53,8 +53,7 @@ int visited(YGNodeRef root, float width = 100.0F) {
   Event::subscribe(
       [&count](YGNodeConstRef, Event::Type type, Event::Data data) {
         if (type == Event::LayoutPassEnd) {
-          count =
-              data.get<Event::LayoutPassEnd>().layoutData->roundedNodes;
+          count = data.get<Event::LayoutPassEnd>().layoutData->roundedNodes;
         }
       });
   YGNodeCalculateLayout(root, width, YGUndefined, YGDirectionLTR);

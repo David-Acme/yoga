@@ -18,12 +18,9 @@ namespace facebook::yoga {
 
 namespace {
 
-double roundValueToPixelGridDouble(
-    const double value,
-    const double pointScaleFactor,
-    const bool forceCeil,
-    const bool forceFloor) {
-  double scaledValue = value * pointScaleFactor;
+// Rounds a coordinate in physical pixels to a whole one
+double
+roundPixel(double scaledValue, const bool forceCeil, const bool forceFloor) {
   // We want to calculate `fractional` such that `floor(scaledValue) =
   // scaledValue
   // - fractional`.
@@ -70,6 +67,16 @@ double roundValueToPixelGridDouble(
              ? 1.0
              : 0.0);
   }
+  return scaledValue;
+}
+
+double roundValueToPixelGridDouble(
+    const double value,
+    const double pointScaleFactor,
+    const bool forceCeil,
+    const bool forceFloor) {
+  const double scaledValue =
+      roundPixel(value * pointScaleFactor, forceCeil, forceFloor);
   return (std::isnan(scaledValue) || std::isnan(pointScaleFactor))
       ? YGUndefined
       : scaledValue / pointScaleFactor;
@@ -79,52 +86,165 @@ bool isSameValue(const float a, const float b) {
   return std::bit_cast<uint32_t>(a) == std::bit_cast<uint32_t>(b);
 }
 
+// The frame a node's children are rounded in: physical pixels at the node's
+// scale, counted from the whole pixel its leading edge is in. What rounding
+// writes below the node does not depend on which pixel that is, unless a node
+// there has another scale. At scale 0 nothing is rounded: the pixels are points
+// and the whole pixel is 0.
+struct PixelFrame {
+  double scale;
+  double wholeLeft;
+  double wholeTop;
+  // The unrounded leading edge, from that pixel
+  double left;
+  double top;
+  // The public leading edge, from that pixel
+  double publicLeft;
+  double publicTop;
+
+  // A coordinate counted from the frame's pixel, in points from the origin
+  double points(const double whole, const double edge) const {
+    return scale == 0 ? edge : (whole + edge) / scale;
+  }
+};
+
+struct RoundingPass {
+  uint32_t epoch;
+  int& roundedNodes;
+  // A node that another tree may hold was written below
+  bool wroteShared = false;
+};
+
+struct Rounded {
+  // Without writing: some public value is not the one this pass writes
+  bool differs;
+  // The subtree comes out the same wherever a whole number of pixels takes it
+  bool uniform;
+};
+
+// Splits a coordinate into its whole pixel and the part in [0, 1) above it
+void splitPixel(const double value, double& whole, double& part) {
+  whole = std::floor(value);
+  part = value - whole;
+  // A value just below a whole pixel
+  if (part >= 1.0) {
+    whole += 1.0;
+    part -= 1.0;
+  }
+}
+
 // Writes the public layout of a node and, withSubtree, of the nodes below it.
 // With write false it changes nothing and returns whether any value would
-// change. One function for both, so that the two cannot differ and the write
-// pass pays nothing for the check.
-template <bool withSubtree, bool write>
-bool roundLayoutResults(
+// change. With skip, a subtree that already holds what the pass would write is
+// not visited. One function for all, so that they cannot differ.
+template <bool withSubtree, bool write, bool skip>
+Rounded roundLayoutResults(
     yoga::Node* const node,
-    const double absoluteLeft,
-    const double absoluteTop,
-    const double roundedAbsoluteLeft,
-    const double roundedAbsoluteTop,
-    int& roundedNodes) {
-  roundedNodes++;
-  const auto pointScaleFactor =
+    const PixelFrame& parent,
+    RoundingPass& pass);
+
+template <bool write, bool skip>
+Rounded roundChildren(
+    yoga::Node* const node,
+    const PixelFrame& frame,
+    RoundingPass& pass) {
+  Rounded result{false, true};
+  size_t nextIndex = 0;
+  for (yoga::Node* child : node->getChildren()) {
+    const size_t index = nextIndex++;
+    // A display: none subtree is zeroed out and stays so.
+    if (child->style().display() == Display::None) {
+      continue;
+    }
+    if constexpr (write) {
+      if (child->getOwner() != node) {
+        // The subtree is shared with another tree, which must not change.
+        // Clone it only if its rounding differs here.
+        const Rounded shared =
+            roundLayoutResults<true, false, skip>(child, frame, pass);
+        if (!shared.differs) {
+          result.uniform &= shared.uniform;
+          continue;
+        }
+        node->cloneChildIfNeeded(index);
+        child = node->getChild(index);
+        child->setHasNewLayout(true);
+      }
+    }
+    const Rounded rounded =
+        roundLayoutResults<true, write, skip>(child, frame, pass);
+    result.uniform &= rounded.uniform;
+    if constexpr (!write) {
+      if (rounded.differs) {
+        return {true, false};
+      }
+    }
+  }
+  return result;
+}
+
+template <bool withSubtree, bool write, bool skip>
+Rounded roundLayoutResults(
+    yoga::Node* const node,
+    const PixelFrame& parent,
+    RoundingPass& pass) {
+  pass.roundedNodes++;
+
+  // A display: contents node has no box to round: its children are rounded in
+  // its parent's frame
+  if (node->style().display() == Display::Contents &&
+      node->getOwner() != nullptr) {
+    if constexpr (withSubtree) {
+      return roundChildren<write, skip>(node, parent, pass);
+    } else {
+      return {false, true};
+    }
+  }
+
+  auto& layout = node->getLayout();
+  const auto scale =
       static_cast<double>(node->getConfig()->getPointScaleFactor());
+  const bool sameScale = scale == parent.scale;
+  const double factor = scale == 0 ? 1 : scale;
 
-  const double nodeLeft =
-      node->getLayout().unroundedPosition(PhysicalEdge::Left);
-  const double nodeTop = node->getLayout().unroundedPosition(PhysicalEdge::Top);
+  const double nodeLeft = layout.unroundedPosition(PhysicalEdge::Left);
+  const double nodeTop = layout.unroundedPosition(PhysicalEdge::Top);
+  const double nodeWidth = layout.rawDimension(Dimension::Width);
+  const double nodeHeight = layout.rawDimension(Dimension::Height);
 
-  const double nodeWidth =
-      node->getLayout().unroundedDimension(Dimension::Width);
-  const double nodeHeight =
-      node->getLayout().unroundedDimension(Dimension::Height);
+  // The leading edges of this node, and its parent's public ones, in this
+  // node's pixels from the parent's whole pixel
+  double wholeLeft = parent.wholeLeft;
+  double wholeTop = parent.wholeTop;
+  double x = 0;
+  double y = 0;
+  double originLeft = parent.publicLeft;
+  double originTop = parent.publicTop;
+  if (sameScale) [[likely]] {
+    x = parent.left + nodeLeft * factor;
+    y = parent.top + nodeTop * factor;
+  } else {
+    // Another scale has other pixels: count from the origin again
+    x = (parent.points(parent.wholeLeft, parent.left) + nodeLeft) * factor;
+    y = (parent.points(parent.wholeTop, parent.top) + nodeTop) * factor;
+    originLeft = parent.points(parent.wholeLeft, parent.publicLeft) * factor;
+    originTop = parent.points(parent.wholeTop, parent.publicTop) * factor;
+    wholeLeft = 0;
+    wholeTop = 0;
+  }
 
-  const double absoluteNodeLeft = absoluteLeft + nodeLeft;
-  const double absoluteNodeTop = absoluteTop + nodeTop;
+  // The public leading edges of this node. Its children's public relative
+  // positions are measured from them, so each must be the edge that this node's
+  // public position implies: an unscaled node keeps its unrounded edge, a text
+  // node its parent's edge plus its floored position.
+  double edgeLeft = originLeft + nodeLeft * factor;
+  double edgeTop = originTop + nodeTop * factor;
 
-  const double absoluteNodeRight = absoluteNodeLeft + nodeWidth;
-  const double absoluteNodeBottom = absoluteNodeTop + nodeHeight;
+  // If a node has a custom measure function we never want to round down its
+  // size as this could lead to unwanted text truncation.
+  const bool textRounding = node->getNodeType() == NodeType::Text;
 
-  // The public absolute leading edges of this node. Its children's public
-  // relative positions are measured from them, so each must be the edge that
-  // this node's public position implies: an unscaled node keeps its unrounded
-  // edge, a text node its parent's edge plus its floored position.
-  double publicNodeLeft = roundedAbsoluteLeft + nodeLeft;
-  double publicNodeTop = roundedAbsoluteTop + nodeTop;
-
-  // A display: contents node has no box to round, so it passes its parent's
-  // public edge on to its children.
-  if (pointScaleFactor != 0.0 &&
-      (node->style().display() != Display::Contents ||
-       node->getOwner() == nullptr)) {
-    // If a node has a custom measure function we never want to round down its
-    // size as this could lead to unwanted text truncation.
-    const bool textRounding = node->getNodeType() == NodeType::Text;
+  if (scale != 0.0) {
     float left = 0;
     float top = 0;
     float width = 0;
@@ -133,66 +253,63 @@ bool roundLayoutResults(
     if (textRounding) {
       // A text node keeps its floored relative position, which stays put across
       // relayouts.
-      left = static_cast<float>(
-          roundValueToPixelGrid(nodeLeft, pointScaleFactor, false, true));
-      top = static_cast<float>(
-          roundValueToPixelGrid(nodeTop, pointScaleFactor, false, true));
-      publicNodeLeft = roundedAbsoluteLeft + left;
-      publicNodeTop = roundedAbsoluteTop + top;
+      const double flooredLeft = roundPixel(nodeLeft * scale, false, true);
+      const double flooredTop = roundPixel(nodeTop * scale, false, true);
+      left = static_cast<float>(flooredLeft / scale);
+      top = static_cast<float>(flooredTop / scale);
+      edgeLeft = originLeft + flooredLeft;
+      edgeTop = originTop + flooredTop;
 
       // A size is whole if it scales to a whole number of pixels, or is the
       // float nearest to one: its float error can exceed the tolerance once
       // scaled (128.03 at a scale of 100).
-      const double scaledNodeWidth = nodeWidth * pointScaleFactor;
+      const double scaledNodeWidth = nodeWidth * scale;
       const double wholeNodeWidth = round(scaledNodeWidth);
       const bool hasFractionalWidth =
           !yoga::inexactEquals(wholeNodeWidth, scaledNodeWidth) &&
-          static_cast<float>(wholeNodeWidth / pointScaleFactor) !=
+          static_cast<float>(wholeNodeWidth / scale) !=
               static_cast<float>(nodeWidth);
 
-      const double scaledNodeHeight = nodeHeight * pointScaleFactor;
+      const double scaledNodeHeight = nodeHeight * scale;
       const double wholeNodeHeight = round(scaledNodeHeight);
       const bool hasFractionalHeight =
           !yoga::inexactEquals(wholeNodeHeight, scaledNodeHeight) &&
-          static_cast<float>(wholeNodeHeight / pointScaleFactor) !=
+          static_cast<float>(wholeNodeHeight / scale) !=
               static_cast<float>(nodeHeight);
 
-      width = !hasFractionalWidth
-          ? static_cast<float>(wholeNodeWidth / pointScaleFactor)
-          : static_cast<float>(
-                roundValueToPixelGridDouble(
-                    absoluteNodeRight, pointScaleFactor, true, false) -
-                roundValueToPixelGridDouble(
-                    absoluteNodeLeft, pointScaleFactor, false, true));
-
-      height = !hasFractionalHeight
-          ? static_cast<float>(wholeNodeHeight / pointScaleFactor)
-          : static_cast<float>(
-                roundValueToPixelGridDouble(
-                    absoluteNodeBottom, pointScaleFactor, true, false) -
-                roundValueToPixelGridDouble(
-                    absoluteNodeTop, pointScaleFactor, false, true));
+      width = static_cast<float>(
+          (!hasFractionalWidth ? wholeNodeWidth
+                               : roundPixel(x + scaledNodeWidth, true, false) -
+                   roundPixel(x, false, true)) /
+          scale);
+      height = static_cast<float>(
+          (!hasFractionalHeight
+               ? wholeNodeHeight
+               : roundPixel(y + scaledNodeHeight, true, false) -
+                   roundPixel(y, false, true)) /
+          scale);
     } else {
       // A node's size runs between its rounded absolute edges, and its position
       // is its rounded leading edge relative to its parent's, so a child that
       // shares an edge with its parent keeps sharing it once rounded.
-      const double roundedNodeLeft = roundValueToPixelGridDouble(
-          absoluteNodeLeft, pointScaleFactor, false, false);
-      const double roundedNodeTop = roundValueToPixelGridDouble(
-          absoluteNodeTop, pointScaleFactor, false, false);
-      const double roundedNodeRight = roundValueToPixelGridDouble(
-          absoluteNodeRight, pointScaleFactor, false, false);
-      const double roundedNodeBottom = roundValueToPixelGridDouble(
-          absoluteNodeBottom, pointScaleFactor, false, false);
-      publicNodeLeft = roundedNodeLeft;
-      publicNodeTop = roundedNodeTop;
-      left = static_cast<float>(roundedNodeLeft - roundedAbsoluteLeft);
-      top = static_cast<float>(roundedNodeTop - roundedAbsoluteTop);
-      width = static_cast<float>(roundedNodeRight - roundedNodeLeft);
-      height = static_cast<float>(roundedNodeBottom - roundedNodeTop);
+      edgeLeft = roundPixel(x, false, false);
+      edgeTop = roundPixel(y, false, false);
+      const double right = roundPixel(x + nodeWidth * scale, false, false);
+      const double bottom = roundPixel(y + nodeHeight * scale, false, false);
+      if (sameScale) [[likely]] {
+        left = static_cast<float>((edgeLeft - originLeft) / scale);
+        top = static_cast<float>((edgeTop - originTop) / scale);
+      } else {
+        left = static_cast<float>(
+            edgeLeft / scale -
+            parent.points(parent.wholeLeft, parent.publicLeft));
+        top = static_cast<float>(
+            edgeTop / scale - parent.points(parent.wholeTop, parent.publicTop));
+      }
+      width = static_cast<float>((right - edgeLeft) / scale);
+      height = static_cast<float>((bottom - edgeTop) / scale);
     }
 
-    auto& layout = node->getLayout();
     if constexpr (write) {
       layout.setRoundedPosition(left, PhysicalEdge::Left);
       layout.setRoundedPosition(top, PhysicalEdge::Top);
@@ -203,55 +320,68 @@ bool roundLayoutResults(
         !isSameValue(top, layout.position(PhysicalEdge::Top)) ||
         !isSameValue(width, layout.dimension(Dimension::Width)) ||
         !isSameValue(height, layout.dimension(Dimension::Height))) {
-      return true;
+      return {true, false};
     }
   }
 
-  if constexpr (withSubtree) {
-    size_t nextIndex = 0;
-    for (yoga::Node* child : node->getChildren()) {
-      const size_t index = nextIndex++;
-      // A display: none subtree is zeroed out and stays so.
-      if (child->style().display() == Display::None) {
-        continue;
-      }
-      if constexpr (write) {
-        if (child->getOwner() != node) {
-          // The subtree is shared with another tree, which must not change.
-          // Clone it only if its rounding differs here.
-          if (!roundLayoutResults<true, false>(
-                  child,
-                  absoluteNodeLeft,
-                  absoluteNodeTop,
-                  publicNodeLeft,
-                  publicNodeTop,
-                  roundedNodes)) {
-            continue;
-          }
-          node->cloneChildIfNeeded(index);
-          child = node->getChild(index);
-          child->setHasNewLayout(true);
-        }
-        roundLayoutResults<true, true>(
-            child,
-            absoluteNodeLeft,
-            absoluteNodeTop,
-            publicNodeLeft,
-            publicNodeTop,
-            roundedNodes);
-      } else if (
-          roundLayoutResults<true, false>(
-              child,
-              absoluteNodeLeft,
-              absoluteNodeTop,
-              publicNodeLeft,
-              publicNodeTop,
-              roundedNodes)) {
-        return true;
+  if constexpr (!withSubtree) {
+    return {false, true};
+  } else {
+    if (node->getChildren().empty()) {
+      return {false, sameScale};
+    }
+
+    PixelFrame frame{scale, 0, 0, x, y, edgeLeft, edgeTop};
+    if (scale != 0) {
+      double whole = 0;
+      splitPixel(x, whole, frame.left);
+      frame.wholeLeft = wholeLeft + whole;
+      frame.publicLeft -= whole;
+      splitPixel(y, whole, frame.top);
+      frame.wholeTop = wholeTop + whole;
+      frame.publicTop -= whole;
+    }
+    // Nothing is written at scale 0, so there the frame changes nothing
+    const double phaseLeft = scale == 0 ? 0 : frame.left;
+    const double phaseTop = scale == 0 ? 0 : frame.top;
+    const bool samePhase = layout.hasRoundingPhase(phaseLeft, phaseTop);
+    const uint32_t roundedAt = layout.roundingEpoch();
+    if constexpr (skip) {
+      if (roundedAt == pass.epoch && samePhase) {
+        return {false, sameScale};
       }
     }
+    if constexpr (write) {
+      // Writing below a node another tree may hold changes that tree too
+      if ((roundedAt == 0 || !samePhase) && node->isMarkedShared()) {
+        pass.wroteShared = true;
+      }
+    }
+
+    Rounded result = roundChildren<write, skip>(node, frame, pass);
+    // A Text node's children are measured from an edge that its own floored
+    // position gives, which its phase does not say
+    result.uniform &= !(textRounding && scale != 0);
+    if constexpr (write) {
+      layout.setRounded(
+          phaseLeft,
+          phaseTop,
+          result.uniform ? pass.epoch : LayoutResults::kRoundedInPlace);
+    }
+    return {result.differs, sameScale && result.uniform};
   }
-  return false;
+}
+
+// The frame the layout root is placed in: the origin
+PixelFrame rootFrame(const yoga::Node* const node) {
+  return {
+      static_cast<double>(node->getConfig()->getPointScaleFactor()),
+      0,
+      0,
+      0,
+      0,
+      0,
+      0};
 }
 
 // The pass as it was before the fix: it reads the layout the previous pass
@@ -368,22 +498,40 @@ float roundValueToPixelGrid(
 void roundNodeToPixelGrid(yoga::Node* const node, int& roundedNodes) {
   // A root that was just given its position and size again: the two passes
   // round it alike, so no erratum applies.
-  roundLayoutResults<false, true>(node, 0.0, 0.0, 0.0, 0.0, roundedNodes);
+  RoundingPass pass{roundingEpoch(), roundedNodes};
+  roundLayoutResults<false, true, false>(node, rootFrame(node), pass);
 }
 
-void roundLayoutResultsToPixelGrid(
-    yoga::Node* const node,
-    int& roundedNodes) {
+void roundLayoutResultsToPixelGrid(yoga::Node* const node, int& roundedNodes) {
   if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
     roundLayoutResultsLegacy(node, 0.0, 0.0, roundedNodes);
+    // It wrote values that no phase describes
+    invalidateRounding();
     return;
   }
-  roundLayoutResults<true, true>(node, 0.0, 0.0, 0.0, 0.0, roundedNodes);
+  RoundingPass pass{roundingEpoch(), roundedNodes};
+  roundLayoutResults<true, true, true>(node, rootFrame(node), pass);
+  if (pass.wroteShared) {
+    invalidateRounding();
+  }
+}
+
+void markRoundingStaleUpwards(yoga::Node* node) {
+  bool shared = false;
+  for (; node != nullptr; node = node->getOwner()) {
+    node->getLayout().markRoundingStale();
+    shared = shared || node->isMarkedShared();
+  }
+  if (shared) {
+    invalidateRounding();
+  }
 }
 
 bool isRoundedAsByFullPass(yoga::Node* const root) {
   int visited = 0;
-  return !roundLayoutResults<true, false>(root, 0.0, 0.0, 0.0, 0.0, visited);
+  RoundingPass pass{roundingEpoch(), visited};
+  return !roundLayoutResults<true, false, false>(root, rootFrame(root), pass)
+              .differs;
 }
 
 } // namespace facebook::yoga

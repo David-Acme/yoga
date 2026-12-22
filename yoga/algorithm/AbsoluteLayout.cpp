@@ -644,19 +644,24 @@ bool layoutAbsoluteDescendants(
           currentNodeTopOffsetFromContainingBlock +
           child->layoutPosition(PhysicalEdge::Top);
 
-      hasNewLayout = layoutAbsoluteDescendants(
-                         containingNode,
-                         child,
-                         widthSizingMode,
-                         childDirection,
-                         layoutMarkerData,
-                         currentDepth + 1,
-                         generationCount,
-                         childLeftOffsetFromContainingBlock,
-                         childTopOffsetFromContainingBlock,
-                         containingNodeAvailableInnerWidth,
-                         containingNodeAvailableInnerHeight) ||
-          hasNewLayout;
+      const bool hasNewDescendant = layoutAbsoluteDescendants(
+          containingNode,
+          child,
+          widthSizingMode,
+          childDirection,
+          layoutMarkerData,
+          currentDepth + 1,
+          generationCount,
+          childLeftOffsetFromContainingBlock,
+          childTopOffsetFromContainingBlock,
+          containingNodeAvailableInnerWidth,
+          containingNodeAvailableInnerHeight);
+      hasNewLayout = hasNewDescendant || hasNewLayout;
+      // The child was not laid out, so nothing else says its subtree was
+      // written
+      if (hasNewDescendant) {
+        child->getLayout().markRoundingStale();
+      }
 
       cleanupContentsNodesRecursively(
           child, /* didPerformLayout */ hasNewLayout);

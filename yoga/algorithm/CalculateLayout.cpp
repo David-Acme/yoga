@@ -3170,6 +3170,10 @@ bool calculateLayoutInternal(
 
     node->setHasNewLayout(true);
     node->setDirty(false);
+    // Laying out a node writes its children, which rounding must see
+    if (cachedResults == nullptr) {
+      layout->markRoundingStale();
+    }
   }
 
   layout->generationCount = generationCount;
@@ -3351,24 +3355,23 @@ void calculateLayout(
   if (didLayout) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
     roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
+    // A layout started below the root writes nodes that the root's next
+    // rounding must visit
+    if (node->getOwner() != nullptr) {
+      if (node->isMarkedShared()) {
+        invalidateRounding();
+      }
+      markRoundingStaleUpwards(node->getOwner());
+    }
   } else if (node->getOwner() == nullptr) {
-    // A root answered from its cache keeps its subtree's rounding, which is
-    // taken from the root's position. Only a moved root re-rounds the subtree.
     // A node with an owner that was answered from its cache keeps the position
     // its owner's layout gave it.
-    const float previousLeft =
-        node->getLayout().unroundedPosition(PhysicalEdge::Left);
-    const float previousTop =
-        node->getLayout().unroundedPosition(PhysicalEdge::Top);
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
-    if (!node->hasErrata(Errata::PixelGridRoundingFeedsLayout) &&
-        (previousLeft !=
-             node->getLayout().unroundedPosition(PhysicalEdge::Left) ||
-         previousTop !=
-             node->getLayout().unroundedPosition(PhysicalEdge::Top))) {
-      roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
-    } else {
+    // The earlier pass rounds only what it laid out
+    if (node->hasErrata(Errata::PixelGridRoundingFeedsLayout)) {
       roundNodeToPixelGrid(node, markerData.roundedNodes);
+    } else {
+      roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
     }
   }
 

@@ -16,7 +16,7 @@ bool LayoutResults::operator==(LayoutResults layout) const {
   bool isEqual = yoga::inexactEquals(position_, layout.position_) &&
       yoga::inexactEquals(dimensions_, layout.dimensions_) &&
       yoga::inexactEquals(unroundedPosition_, layout.unroundedPosition_) &&
-      yoga::inexactEquals(unroundedDimensions_, layout.unroundedDimensions_) &&
+      yoga::inexactEquals(rawDimensions_, layout.rawDimensions_) &&
       yoga::inexactEquals(margin_, layout.margin_) &&
       yoga::inexactEquals(border_, layout.border_) &&
       yoga::inexactEquals(padding_, layout.padding_) &&

@@ -41,6 +41,7 @@ void Config::setErrata(Errata errata) {
   if (errata_ != errata) {
     errata_ = errata;
     version_++;
+    invalidateRounding();
   }
 }
 
@@ -48,6 +49,7 @@ void Config::addErrata(Errata errata) {
   if (!hasErrata(errata)) {
     errata_ |= errata;
     version_++;
+    invalidateRounding();
   }
 }
 
@@ -55,6 +57,7 @@ void Config::removeErrata(Errata errata) {
   if (hasErrata(errata)) {
     errata_ &= (~errata);
     version_++;
+    invalidateRounding();
   }
 }
 
@@ -62,6 +65,7 @@ void Config::setPointScaleFactor(float pointScaleFactor) {
   if (pointScaleFactor_ != pointScaleFactor) {
     pointScaleFactor_ = pointScaleFactor;
     version_++;
+    invalidateRounding();
   }
 }
 

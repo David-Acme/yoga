@@ -34,6 +34,7 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
+      sharedMark_(std::move(node.sharedMark_)),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
       rareData_(std::move(node.rareData_)),
@@ -192,6 +193,9 @@ void Node::setConfig(yoga::Config* config) {
   if (yoga::configUpdateInvalidatesLayout(*config_, *config)) {
     markDirtyAndPropagate();
     layout_.configVersion = 0;
+    if (layout_.generationCount != 0) {
+      invalidateRounding();
+    }
   } else {
     // If the config is functionally the same, then align the configVersion so
     // that we can reuse the layout cache
@@ -302,7 +306,6 @@ void Node::setDepthStyle(const DepthStyle& style) {
 
 void Node::setLayoutDimension(float lengthValue, Dimension dimension) {
   layout_.setDimension(dimension, lengthValue);
-  layout_.setRawDimension(dimension, lengthValue);
 }
 
 // If both left and right are defined, then use left. Otherwise return +left or
