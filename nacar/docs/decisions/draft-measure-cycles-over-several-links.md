@@ -26,8 +26,16 @@ the noise. A published figure taken from one link was wrong the same way
 
 - It needs Linux, hardware counters and lld.
 - A comparison takes about a minute.
-- About one row in twenty of unchanged code can cross two standard errors.
-  Confirm a small change with more links.
+- The rows share their programs, so they move together. Several rows with one
+  sign are not extra evidence.
+- A change under about 1% does not show with 8 orders. Confirm a small change
+  with more links: the interval shrinks with their square root.
+- A control with the same library on both sides, run with a prototype on an
+  idle machine, gave all seven rows between +0.1% and +0.8%, each within two
+  standard errors of 1.1% to 3.0%. A test with 12 identical copies of one
+  program found no effect of the file (16 rounds, two scenarios, loaded machine,
+  so an effect under about 0.5% would not be seen). The tool runs every
+  measurement from a new copy at one path all the same, which costs nothing.
 
 ## Options considered
 

@@ -65,7 +65,10 @@ python3 nacar/bench/run_scenarios.py cycles \
 ```
 
 The first command must report no significant change. In the second, a change
-counts only if the `Significant` column says so. Never compare the cycles of two
+counts only if the `Significant` column says so. Several rows with the same sign
+are not extra evidence, as they share their programs. A change under about 1% is
+not visible with the default run: raise `--links` (four times the orders halve
+the interval). Never compare the cycles of two
 binaries linked once each: where the linker puts the functions alone moves them
 by up to 5% ([tool](../reference/benchmark.md#cycles-on-hardware)).
 

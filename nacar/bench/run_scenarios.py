@@ -15,7 +15,7 @@ cycles compares two build directories on the hardware counters. One linked
 binary is not enough, because cycles change with where the linker puts each
 function. So it links the program of Counters.cpp against each build's library
 several times, in a random function order each time (lld --shuffle-sections),
-runs base and head interleaved, and prints the change of each counter with two
+runs base and head interleaved from a fresh copy at one path, and prints the change of each counter with two
 standard errors over the orders. Linux only.
 
 Usage:
@@ -449,6 +449,15 @@ def link_orders(
     return programs
 
 
+def fresh_copy(program: Path, slot: Path) -> None:
+    """Puts a new copy of the program at the slot, the one path every run uses.
+
+    Base and head then have the same path, so the same initial stack, and no
+    side keeps the same pages of memory for a whole comparison."""
+    slot.unlink(missing_ok=True)
+    shutil.copy(program, slot)
+
+
 def cycles_mode(args: argparse.Namespace) -> int:
     if not sys.platform.startswith("linux"):
         sys.exit("cycles needs Linux perf events and runs nowhere else")
@@ -486,8 +495,10 @@ def cycles_mode(args: argparse.Namespace) -> int:
                 order = (0, 1) if (round_index + link) % 2 == 0 else (1, 0)
                 for scenario in scenarios:
                     for side in order:
+                        slot = directory / "run"
+                        fresh_copy(Path(programs[side][link]), slot)
                         result = subprocess.run(
-                            [programs[side][link], *scenario.split()],
+                            [str(slot), *scenario.split()],
                             capture_output=True,
                             text=True,
                         )
@@ -513,6 +524,12 @@ def cycles_mode(args: argparse.Namespace) -> int:
     for scenario in scenarios:
         if len(hashes[scenario]) > 1:
             print(f"\n{scenario}: base and head do not give the same layout")
+    print(
+        f"\nAll rows come from the same {args.links} programs a side, so rows that "
+        "move the same way are not separate evidence. A change smaller than its "
+        "2 SE % does not show. The interval shrinks with the square root of "
+        "--links: 4 times the orders take 4 times as long and halve it."
+    )
     print(f"\n{significant} significant changes")
     return 1 if args.self_check and significant else 0
 
