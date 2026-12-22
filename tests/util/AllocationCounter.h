@@ -22,6 +22,10 @@ struct AllocationCount {
 // program started. The counters are not atomic: the tests run on one thread.
 AllocationCount totalAllocationCount() noexcept;
 
+// Makes the global operator new throw std::bad_alloc once, after it has served
+// `count` more calls.
+void failAllocationAfter(std::size_t count) noexcept;
+
 // The allocations, requested bytes and deallocations made while `operation`
 // runs. `operation` must not use the test assertions, which allocate.
 template <typename Operation>
