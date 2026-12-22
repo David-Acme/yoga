@@ -16,6 +16,7 @@
 #include <cmath>
 #include <iterator>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -265,7 +266,10 @@ TEST(YGFlexGrowAllFrozen, factors_that_add_up_to_zero) {
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
-  EXPECT_TRUE(isFiniteLayout(root));
+  // The item without a maximum takes the space that the two leave
+  EXPECT_EQ(YGNodeLayoutGetWidth(YGNodeGetChild(root, 0)), 1);
+  EXPECT_EQ(YGNodeLayoutGetWidth(YGNodeGetChild(root, 1)), 1);
+  EXPECT_EQ(YGNodeLayoutGetWidth(YGNodeGetChild(root, 2)), 98);
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
@@ -273,25 +277,33 @@ TEST(YGFlexGrowAllFrozen, factors_that_add_up_to_zero) {
 // An item that starts frozen takes its factor out of the line's total, which
 // takes the other factor with it
 TEST(YGFlexGrowAllFrozen, factor_lost_when_a_frozen_item_leaves_the_total) {
-  YGConfigRef config = newConfig(YGErrataNone);
-  YGNodeRef root = YGNodeNewWithConfig(config);
-  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
-  YGNodeStyleSetWidth(root, 100);
-  YGNodeRef frozen = YGNodeNewWithConfig(config);
-  YGNodeStyleSetFlexGrow(frozen, 1e20f);
-  YGNodeStyleSetFlexBasis(frozen, 50);
-  YGNodeStyleSetMaxWidth(frozen, 10);
-  YGNodeRef other = YGNodeNewWithConfig(config);
-  YGNodeStyleSetFlexGrow(other, 1);
-  YGNodeInsertChild(root, frozen, 0);
-  YGNodeInsertChild(root, other, 1);
+  // Factors that sum below one take that fraction of the space
+  for (const auto& [grow, expected] : {std::pair{1.0f, 90.0f}, {0.5f, 45.0f}}) {
+    YGConfigRef config = newConfig(YGErrataNone);
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetWidth(root, 100);
+    YGNodeRef frozen = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexGrow(frozen, 1e20f);
+    YGNodeStyleSetFlexBasis(frozen, 50);
+    YGNodeStyleSetMaxWidth(frozen, 10);
+    YGNodeRef other = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexGrow(other, grow);
+    YGNodeInsertChild(root, frozen, 0);
+    YGNodeInsertChild(root, other, 1);
 
-  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
-  EXPECT_EQ(YGNodeLayoutGetWidth(frozen), 10);
-  EXPECT_EQ(YGNodeLayoutGetWidth(other), 90);
-  YGNodeFreeRecursive(root);
-  YGConfigFree(config);
+    EXPECT_EQ(YGNodeLayoutGetWidth(frozen), 10);
+    EXPECT_EQ(YGNodeLayoutGetWidth(other), expected);
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
+
+// The space divided by a factor this near 0 is past the float range
+TEST(YGFlexGrowAllFrozen, factor_near_zero_left_to_flex) {
+  expectSizes({{1e-45f, 75, YGUndefined, 75}, {1, YGUndefined, 1, 1}});
 }
 
 // Both items that the free space goes back to take 49.5, and one of them is
@@ -301,6 +313,34 @@ TEST(YGFlexGrowAllFrozen, released_item_below_its_minimum_again) {
       {{1, 40, YGUndefined, 44},
        {1, 55, YGUndefined, 55},
        {1, YGUndefined, 1, 1}});
+}
+
+// Every growing item has a maximum, so dividing by 0 takes each to it. Chrome
+// gives 99 and 1: the finite result stays, as no erratum keeps it
+TEST(YGFlexGrowAllFrozen, line_with_every_maximum_keeps_its_finite_result) {
+  for (const YGErrata errata : {kDefaultErrata, YGErrataClassic}) {
+    YGConfigRef config = newConfig(errata);
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignSelf(root, YGAlignFlexStart);
+    YGNodeStyleSetMinWidth(root, 100);
+    YGNodeRef first = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexGrow(first, 1);
+    YGNodeStyleSetMinWidthPercent(first, 75);
+    YGNodeStyleSetMaxWidth(first, 200);
+    YGNodeRef second = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexGrow(second, 0.5f);
+    YGNodeStyleSetMaxWidth(second, 1);
+    YGNodeInsertChild(root, first, 0);
+    YGNodeInsertChild(root, second, 1);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_EQ(YGNodeLayoutGetWidth(first), 200);
+    EXPECT_EQ(YGNodeLayoutGetWidth(second), 1);
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
 }
 
 // Reduced from seed 11939 of the history fuzzer
