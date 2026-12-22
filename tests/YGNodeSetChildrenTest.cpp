@@ -131,6 +131,24 @@ TEST(YogaTest, set_children_with_clones_of_the_children_keeps_the_cache) {
   YGNodeFreeRecursive(clone);
 }
 
+// Dropping the originals dirties them, after they were compared
+TEST(YogaTest, set_children_with_clones_of_its_own_children_keeps_the_cache) {
+  const Tree tree;
+  std::array<YGNodeRef, 2> copies{
+      YGNodeClone(tree.children[0]), YGNodeClone(tree.children[1])};
+  YGNodeSetChildren(tree.root, copies.data(), copies.size());
+
+  EXPECT_FALSE(YGNodeIsDirty(tree.root));
+  tree.layout();
+  for (size_t i = 0; i < copies.size(); i++) {
+    EXPECT_EQ(YGNodeGetOwner(copies[i]), tree.root);
+    EXPECT_EQ(YGNodeLayoutGetHeight(copies[i]), 10);
+    EXPECT_EQ(YGNodeGetOwner(tree.children[i]), nullptr);
+    EXPECT_TRUE(YGNodeIsDirty(tree.children[i]));
+    YGNodeFree(tree.children[i]);
+  }
+}
+
 TEST(YogaTest, set_children_dirties_the_parent_of_a_reordered_list) {
   const Tree tree;
   const std::array<YGNodeRef, 2> reversed{tree.children[1], tree.children[0]};
@@ -168,9 +186,11 @@ TEST(YogaTest, set_children_dirties_the_parent_of_a_changed_child) {
   YGNodeSetChildren(clone, tree.children.data(), tree.children.size());
 
   EXPECT_TRUE(YGNodeIsDirty(clone));
-  YGNodeFreeRecursive(clone);
-  // The clone took and freed them
-  YGNodeRemoveAllChildren(tree.root);
+  YGNodeFree(clone);
+  // Given back, so that the tree frees them
+  for (size_t i = 0; i < tree.children.size(); i++) {
+    YGNodeSwapChild(tree.root, tree.children[i], i);
+  }
 }
 
 TEST(YogaTest, set_children_dirties_the_parent_of_a_clone_kept_over_a_layout) {
