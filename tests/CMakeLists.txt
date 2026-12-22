@@ -37,4 +37,4 @@ enable_testing()
 add_executable(yogatests ${SOURCES})
 target_link_libraries(yogatests yogacore GTest::gtest_main)
 
-gtest_discover_tests(yogatests)
+gtest_discover_tests(yogatests DISCOVERY_TIMEOUT 120)
