@@ -263,8 +263,9 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   child `YGNodeSetChildren` had given to another, kept the old count: its layout
   ended the process (`availableWidth is indefinite ...`), and in a release
   build the flex line was sized from the old count.
-- **Changed:** each such change takes a new number, and a node with an older one
-  counts again before the count is read. `yoga/node/Node.{h,cpp}`,
+- **Changed:** each such change takes a new number, also one made by
+  `Node::setStyle`, and a node with an older number counts again before it lays
+  out. `yoga/node/Node.{h,cpp}`,
   `yoga/YGNodeStyle.cpp` and `yoga/algorithm/CalculateLayout.cpp`.
 - **Commits:** `588ad26f`, tests `19502775`, `dbf463cd` and `c2340692`.
 - **Upstream:** `314274da` does the same; no issue or pull request recorded.

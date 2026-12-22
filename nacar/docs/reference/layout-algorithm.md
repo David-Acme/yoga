@@ -113,8 +113,14 @@ change to a child it still shares:
 Each node counts its `display: contents` children. A change to or from
 `contents` counts again for the owner of the changed node only, and takes a new
 global change number. A clone, or a tree whose child another tree took, sees
-that its count is older and counts again before a walk reads it
-(`Node::countContentsChildrenIfStale`).
+that its count is older and counts again before it lays out
+(`Node::countContentsChildrenIfStale`). `getLayoutChildren` reads the style of
+each child and not the count. A baseline walk can read the count of a node that
+answers from its cache: it walks the children that the cached positions are for.
+
+`YGNodeStyleSetDisplay`, `YGNodeCopyStyle` and `Node::setStyle` report such a
+change. A display written through the reference that `Node::style()` returns is
+not reported.
 
 ## Flex-line storage
 

@@ -41,8 +41,10 @@ For the cached layout of a clone:
 
 ## Decision
 
-A node counts its `display: contents` children again, before the count is read,
-when any display has changed to or from `contents` since it last counted. A
+A node counts its `display: contents` children again, before it lays out, when
+any display has changed to or from `contents` since it last counted. A baseline
+walk of a node that answers from its cache does not count again, so that it
+matches the cached positions. A
 change to a shared child does not dirty a clone. The rule for users is in the
 [layout algorithm](../reference/layout-algorithm.md#clones-and-shared-children).
 
