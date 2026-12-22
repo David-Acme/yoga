@@ -20,7 +20,7 @@ change of each counter with two standard errors over the orders. Linux only.
 
 Usage:
   run_scenarios.py scenarios --bench <nacar-bench> [--valgrind <valgrind>]
-      [--repeat N] [--out <dir>]
+      [--repeat N] [--allow-unknown] [--out <dir>]
   run_scenarios.py compare --base <dir> --head <dir> [--margin-percent P]
   run_scenarios.py captures --bench <upstream benchmark> --captures <dir>
       [--valgrind <valgrind>] [--repeat N] [--out <dir>]
@@ -35,6 +35,9 @@ compare reads two output directories written by the scenarios mode and prints
 one row per scenario. It fails if a head instruction count is above the base by
 more than the margin (0.1 % by default), or if a head allocation count (region
 or build) is above the base at all. Improvements are reported and never fail.
+A base older than a scenario does not know it: with --allow-unknown the scenarios
+mode records that, and compare lists the scenario as new. A scenario without a
+record on either side is always an error.
 """
 
 import argparse
@@ -88,7 +91,8 @@ CALLGRIND_TOTALS = re.compile(r"^totals: (\d+)", re.M)
 
 def run_cachegrind(
     valgrind: str, bench: str, shape: str, nodes: int, operation: str, out: Path
-) -> Dict[str, object]:
+) -> Optional[Dict[str, object]]:
+    """The counts of one run, or None if the benchmark does not know the scenario."""
     command = [
         valgrind,
         "--tool=cachegrind",
@@ -100,7 +104,10 @@ def run_cachegrind(
         str(nodes),
         operation,
     ]
-    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode == 2 and "usage: nacar-bench" in result.stderr:
+        return None
+    result.check_returncode()
     refs = I_REFS.search(result.stderr)
     fields = SCENARIO_FIELDS.search(result.stdout)
     hash_match = HASH_FIELD.search(result.stdout)
@@ -150,8 +157,8 @@ def run_callgrind(
 
 
 def run_matrix(
-    valgrind: str, bench: str, out_dir: Path, repeat: int
-) -> Iterator[Tuple[str, int, str, List[Dict[str, object]]]]:
+    valgrind: str, bench: str, out_dir: Path, repeat: int, allow_unknown: bool
+) -> Iterator[Tuple[str, int, str, List[Optional[Dict[str, object]]]]]:
     out_dir.mkdir(parents=True, exist_ok=True)
     for shape, nodes, operation in MATRIX:
         name = f"{shape}-{nodes}-{operation}"
@@ -161,6 +168,8 @@ def run_matrix(
             runs.append(
                 run_cachegrind(valgrind, bench, shape, nodes, operation, out)
             )
+        if None in runs and not allow_unknown:
+            raise RuntimeError(f"{bench} does not know {shape} {nodes} {operation}")
         (out_dir / f"{name}.json").write_text(json.dumps(runs))
         yield shape, nodes, operation, runs
 
@@ -173,9 +182,12 @@ def scenarios_mode(args: argparse.Namespace) -> int:
     print("| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |")
     stable = True
     for shape, nodes, operation, runs in run_matrix(
-        args.valgrind, args.bench, Path(args.out), args.repeat
+        args.valgrind, args.bench, Path(args.out), args.repeat, args.allow_unknown
     ):
         first = runs[0]
+        if first is None:
+            print(f"| {shape} | {nodes} | {operation} | unknown | | | | | |", flush=True)
+            continue
         deterministic = all(run == first for run in runs)
         print(
             f"| {shape} | {nodes} | {operation} | "
@@ -191,7 +203,7 @@ def scenarios_mode(args: argparse.Namespace) -> int:
     return 0 if stable else 1
 
 
-def load_records(directory: str) -> Dict[str, Dict[str, object]]:
+def load_records(directory: str) -> Dict[str, Optional[Dict[str, object]]]:
     records = {}
     for path in sorted(Path(directory).glob("*.json")):
         runs = json.loads(path.read_text())
@@ -211,6 +223,12 @@ def compare_mode(args: argparse.Namespace) -> int:
             f"scenarios differ: only in base {sorted(base.keys() - head.keys())}, "
             f"only in head {sorted(head.keys() - base.keys())}"
         )
+    unknown = sorted(name for name in head if head[name] is None)
+    if unknown:
+        sys.exit(f"the head does not know {unknown}")
+    new = sum(record is None for record in base.values())
+    if new == len(base):
+        sys.exit("the base knows none of the scenarios")
     factor = 1 + args.margin_percent / 100
     print("| Scenario | Base | Head | Delta % | Limit | Result |")
     print("| --- | ---: | ---: | ---: | ---: | --- |")
@@ -219,6 +237,9 @@ def compare_mode(args: argparse.Namespace) -> int:
     for name in sorted(base):
         b = base[name]
         h = head[name]
+        if b is None:
+            print(f"| {name} | | {h['instructions']:,} | | | new |")
+            continue
         limit = b["instructions"] * factor
         results = []
         if h["instructions"] > limit:
@@ -242,7 +263,7 @@ def compare_mode(args: argparse.Namespace) -> int:
             f"{delta:+.3f} | {math.floor(limit):,} | {'; '.join(results)} |"
         )
     print(
-        f"\n{len(base)} scenarios, {failed} failed, {improved} improved "
+        f"\n{len(base)} scenarios, {failed} failed, {improved} improved, {new} new "
         f"(margin {float(args.margin_percent)}% on instructions, "
         "no rise in allocations)"
     )
@@ -559,6 +580,11 @@ def main() -> int:
     scenarios.add_argument("--bench", required=True, type=os.path.abspath)
     scenarios.add_argument("--valgrind", default="valgrind")
     scenarios.add_argument("--repeat", type=int, default=1)
+    scenarios.add_argument(
+        "--allow-unknown",
+        action="store_true",
+        help="record the scenarios that an older benchmark does not know",
+    )
     scenarios.add_argument("--out", required=True)
     scenarios.set_defaults(run=scenarios_mode)
 

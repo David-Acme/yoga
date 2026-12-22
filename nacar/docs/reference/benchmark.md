@@ -20,7 +20,8 @@ every other node shared with the tree before. `list` runs `full`, `clone-leaf`,
 `grow-whole` and `grow-fraction`: the last two make a leaf taller by 20 and by
 20.5 points, so the rows below move by a whole number of pixels or not.
 
-That is 66 scenarios. `run_scenarios.py` runs them under cachegrind:
+That is 66 scenarios, and `percent 200 owner-noise` makes 67.
+`run_scenarios.py` runs them under cachegrind:
 
 ```sh
 python3 nacar/bench/run_scenarios.py scenarios \
@@ -40,6 +41,11 @@ python3 nacar/bench/run_scenarios.py compare \
 
 A row fails if head instructions are above base by more than the margin, or if
 an allocation count rises.
+
+A base older than a scenario does not know it. Run that base with
+`--allow-unknown`: it records the scenario as unknown, and `compare` lists it as
+new, with nothing to compare. A scenario that has no record on one side, or that
+the head does not know, is an error.
 
 ## Upstream captures
 
