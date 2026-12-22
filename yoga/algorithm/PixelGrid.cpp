@@ -109,19 +109,31 @@ void roundLayoutResults(
     // We multiply dimension by scale factor and if the result is close to the
     // whole number, we don't have any fraction To verify if the result is close
     // to whole number we want to check both floor and ceil numbers
+    //
+    // A size that is the float nearest to a whole pixel is whole too. Its float
+    // error can exceed the tolerance once scaled (128.03 at a scale of 100),
+    // and a size rounded on an earlier pass, as in a cached subtree, has to
+    // keep its value when it's rounded again.
 
     const double scaledNodeWidth = nodeWidth * pointScaleFactor;
-    const bool hasFractionalWidth =
-        !yoga::inexactEquals(round(scaledNodeWidth), scaledNodeWidth);
+    const double roundedNodeWidth = textRounding ? round(scaledNodeWidth) : 0.0;
+    const bool hasFractionalWidth = textRounding &&
+        !yoga::inexactEquals(roundedNodeWidth, scaledNodeWidth) &&
+        static_cast<float>(roundedNodeWidth / pointScaleFactor) !=
+            static_cast<float>(nodeWidth);
 
     const double scaledNodeHeight = nodeHeight * pointScaleFactor;
-    const bool hasFractionalHeight =
-        !yoga::inexactEquals(round(scaledNodeHeight), scaledNodeHeight);
+    const double roundedNodeHeight =
+        textRounding ? round(scaledNodeHeight) : 0.0;
+    const bool hasFractionalHeight = textRounding &&
+        !yoga::inexactEquals(roundedNodeHeight, scaledNodeHeight) &&
+        static_cast<float>(roundedNodeHeight / pointScaleFactor) !=
+            static_cast<float>(nodeHeight);
 
     node->getLayout().setDimension(
         Dimension::Width,
         textRounding && !hasFractionalWidth
-            ? static_cast<float>(round(scaledNodeWidth) / pointScaleFactor)
+            ? static_cast<float>(roundedNodeWidth / pointScaleFactor)
             : static_cast<float>(
                   roundValueToPixelGridDouble(
                       absoluteNodeRight,
@@ -137,7 +149,7 @@ void roundLayoutResults(
     node->getLayout().setDimension(
         Dimension::Height,
         textRounding && !hasFractionalHeight
-            ? static_cast<float>(round(scaledNodeHeight) / pointScaleFactor)
+            ? static_cast<float>(roundedNodeHeight / pointScaleFactor)
             : static_cast<float>(
                   roundValueToPixelGridDouble(
                       absoluteNodeBottom,

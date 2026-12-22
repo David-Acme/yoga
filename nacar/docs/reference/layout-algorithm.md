@@ -31,8 +31,9 @@ though a computed one does write the direction, margin, border and padding.
 
 1. It resolves the direction, margin, border and padding.
 2. A node with a measure function is measured, and returns.
-3. A node without children is sized from its style, and returns. A grid
-   container without children goes on, because its tracks give it a size.
+3. A node without children is sized from its style, and returns. A grid or
+   [grid lanes](grid-lanes.md) container without children goes on, because its
+   tracks give it a size.
 4. A measurement of a node whose size is already fixed returns here.
 5. It clones shared children before it changes them (copy-on-write).
 6. It dispatches by `display`: grid lanes (only with the experimental feature),

@@ -16,11 +16,18 @@ upstream `b38f9324`.
 - An optional depth axis for C and C++, experimental: depth styles,
   `YGNodeCalculateLayout3D`, and the depth and z of each node
   ([depth](docs/reference/depth.md)). Trees that do not use it lay out as before.
+- `width`, `height` and `flex-basis` honour
+  [`max-content`](docs/reference/max-content.md)
+  ([react/yoga#2228](https://github.com/react/yoga/pull/2228)). A minimum or
+  maximum of `max-content` on its own still changes nothing.
 
 ### Changed
 
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- An out-of-range child or grid track index is a fatal error
+  ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
+  [react/yoga#1973](https://github.com/react/yoga/pull/1973)).
 - The library's build turns floating-point contraction off itself, so an app
   gets the same layout bits on arm64 and x86-64 without passing a flag.
 
@@ -32,6 +39,15 @@ upstream `b38f9324`.
   library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
+- Without the `ContentSizedPercentWidthUnresolved` erratum, percentage flex
+  bases follow the current size of the container
+  ([react/yoga#2188](https://github.com/react/yoga/pull/2188)).
+- Grid lanes items align in the stacking axis
+  ([react/yoga#2136](https://github.com/react/yoga/pull/2136)).
+- Measured text nodes no longer grow by a pixel on relayout
+  ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
+- Flex lines no longer report overflow caused by float rounding
+  ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
 
 ### Performance
 
