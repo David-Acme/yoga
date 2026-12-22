@@ -49,6 +49,27 @@ must hold:
 - the request is `FitContent`, the entry was measured with no bound or a larger
   one, and the computed size still fits.
 
+## A child replaced by `YGNodeSwapChild`
+
+The parent is marked dirty unless the new child lays out as the replaced one
+(`Node::laysOutAs`), which means all of this:
+
+- both are clean;
+- both carry the same stamp. A layout gives a node a new stamp when it cleans it,
+  and a clone takes the stamp of its original;
+- the same layout visited both last;
+- both have the same node type, context, measure, min-content measure and
+  baseline functions and `alwaysFormsContainingBlock`, which can be set without
+  dirtying a node;
+- their 2D results are the same;
+- for `display: contents` nodes, whose results every layout resets, their
+  children meet these conditions too.
+
+So a tree cloned child by child, as `YogaNode.cloneWithChildren` does in the Java
+binding, keeps its cache. Below the new child, a changed context or function must
+be followed by `YGNodeMarkDirty`, as after changing it in place. Why this
+condition: [decision record](../decisions/draft-swap-child.md).
+
 ## Other values kept between layouts
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise

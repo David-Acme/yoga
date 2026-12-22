@@ -497,6 +497,15 @@ bool Node::laysOutAs(const Node& other) const {
           other.rareData_.get(&NodeRareData::minContentMeasureFunc)) {
     return false;
   }
+  // A layout resets a display: contents node, its generation too, and lays out
+  // its children for its owner
+  if (style_.display() == Display::Contents &&
+      !std::ranges::equal(
+          children_, other.children_, [](const Node* a, const Node* b) {
+            return a->laysOutAs(*b);
+          })) {
+    return false;
+  }
   LayoutResults results = layout_;
   // Where depth is read from, which the 2D results do not depend on
   results.setDepthSource(other.layout_.depthSource());
