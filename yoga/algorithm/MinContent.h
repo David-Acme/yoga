@@ -35,9 +35,10 @@ inline bool hasMemoizedMinContent(
            node, ownerDirection, generationCount, configEpoch(), false));
 }
 
-// A min-content size, and whether the walk behind it resolved a percentage
-// against the owner's width: the node's padding, on either axis, or, for a
-// height, a padding or margin below it.
+// A min-content size, and whether the walk behind it read the owner's width:
+// for a height, a measured leaf or a percentage padding or margin below the
+// node. The node's own percentage padding is not counted:
+// computeChildMinContentContribution(), the only reader of the flag, adds it.
 struct MinContentSize {
   float size;
   bool resolvesAgainstOwnerWidth;
@@ -60,8 +61,7 @@ inline MinContentSize memoizedMinContentSize(
   const Dimension axisDimension = dimension(requestedAxis);
   return {
       layout.minContent[yoga::to_underlying(axisDimension)] + paddingAndBorder,
-      node->style().hasPercentPadding() ||
-          layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
+      layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
 }
 
 // The min-content of `node` that reading it gives, without writing to it: a
@@ -266,8 +266,13 @@ inline MinContentSize measureOrWalkMinContentMainSize(
   layout.setMinContentResolvesAgainstOwnerWidth(
       dimension(requestedAxis), resolvesAgainstOwnerWidth);
   layout.minContentGeneration[axisIndex] = generationCount;
-  return memoizedMinContentSize(
-      node, requestedAxis, ownerDirection, ownerWidth);
+  // As memoizedMinContentSize() reads it. Calling it here made GCC outline
+  // other functions of the layout pass: 2 % more instructions in flat trees.
+  minContent += node->style().computeFlexStartPaddingAndBorder(
+                    requestedAxis, direction, ownerWidth) +
+      node->style().computeFlexEndPaddingAndBorder(
+          requestedAxis, direction, ownerWidth);
+  return {minContent, resolvesAgainstOwnerWidth};
 }
 
 inline MinContentSize computeChildMinContentMainSize(
