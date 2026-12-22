@@ -60,8 +60,32 @@ A reused layout also sets the node's margins, borders and paddings, as
 A node's cache is stale when one of these is true (`isCacheStale`):
 
 - the node is dirty and has not been visited in this generation;
-- the configuration's version changed;
-- the direction inherited from the owner changed.
+- the direction inherited from the owner changed;
+- the configuration of the node, or of a node below it, changed after the cache
+  was computed, see [changed configurations](#changed-configurations).
+
+## Changed configurations
+
+A setter that changes what layout reads counts once in a count of the process,
+if a layout has read that configuration since its last count: errata, point
+scale factor, experimental features and web defaults. The context, the logger
+and the clone function are not read by layout. A configuration set up before its
+first use, as for a new node, counts nothing.
+
+Each cached layout keeps the count at which it was computed or checked
+(`LayoutResults::configVersion`). While it is the current count, there is
+nothing to check. After another count, the cache answers only if no
+configuration at or below the node changed since: the check reads the subtree,
+and the nodes that the tree owns keep its answer, so a tree is checked once per
+change. A node shared with another tree is only read. A `display: contents`
+node below another has no layout, so its configuration is not read, and a
+hidden subtree keeps no cache. A layout that starts below the root and finds a
+change clears the stamps of the nodes above, which have not seen it.
+
+`YGNodeSetConfig` with an equal configuration keeps the cache, unless the old
+one changed after the cache was computed. The web defaults that a node takes
+when it is made, its flex direction and align content, stay. Why:
+[decision record](../decisions/0036-config-changes.md).
 
 ## Matching
 
@@ -166,6 +190,15 @@ binding, keeps its cache. Below the new child, a changed context or function mus
 be followed by `YGNodeMarkDirty`, as after changing it in place. Why this
 condition: [decision record](../decisions/0018-swap-child-and-the-cache.md).
 
+## The list set by `YGNodeSetChildren`
+
+The parent is marked dirty unless the new list has as many children as the old
+one and each child lays out as the one at its index, with the conditions above.
+So setting the same clean list again, or a clone of each child, keeps the cache.
+A child of the list that this node owns stays as it is. A child that only this
+node owned and that is not in the list is taken out as by `YGNodeRemoveChild`.
+Why: [decision record](../decisions/0037-set-children.md).
+
 ## Other values kept between layouts
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
@@ -184,8 +217,6 @@ A reused result can differ from what a fresh layout computes:
 - the two rules assume a measure function that gives the same result for any
   bound that result fits, and the same result for a size whatever the mode. One
   that does not gets the cached answer;
-- changing the errata of a child's own configuration does not dirty its parent,
-  which keeps what it computed with the old ones;
 - some values outlive the input they came from.
 
 The [oracle](../../oracle/README.md) counts these cases. The causes found so far

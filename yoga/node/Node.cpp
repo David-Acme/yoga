@@ -229,10 +229,15 @@ void Node::setConfig(yoga::Config* config) {
     if (layout_.generationCount != 0) {
       invalidateRounding();
     }
-  } else {
-    // If the config is functionally the same, then align the configVersion so
-    // that we can reuse the layout cache
-    layout_.configVersion = config->getVersion();
+  } else if (layout_.configVersion != 0) {
+    // The configs are functionally the same, so the layout cache stays, unless
+    // the old one changed after it was computed
+    if (isConfigChangeAfter(config_->changedAt(), layout_.configVersion)) {
+      layout_.configVersion = 0;
+    } else {
+      // A later change of the new config has to reach the cache
+      config->markReadByLayout();
+    }
   }
 
   config_ = config;

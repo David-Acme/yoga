@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "nacar/oracle/src/Layout.h"
@@ -149,6 +150,20 @@ void resizeTracks(
   }
 }
 
+/** A random value of one slot. A grid lanes tree draws displays that are
+ * mostly lanes, and its root always is one, so that the trees reach that
+ * layout. */
+Value styleValue(
+    const Model& model,
+    std::size_t node,
+    Prop prop,
+    Random& random) {
+  if (model.lanes() && prop == Prop::Display) {
+    return node == 0 ? lanesDisplay() : randomLanesDisplay(random);
+  }
+  return randomValue(prop, model.grid(), random);
+}
+
 /** Gives a new node its style: flex properties sparsely, grid properties and
  * track lists explicitly, so a live node never depends on a Yoga default that
  * the model does not know. */
@@ -164,11 +179,12 @@ void initialStyle(
       continue;
     }
     for (std::size_t sub = 0; sub < subCount(prop); ++sub) {
-      if (isAlwaysApplied(prop) || random.below(3) == 0) {
+      if (isAlwaysApplied(prop) || (model.lanes() && prop == Prop::Display) ||
+          random.below(3) == 0) {
         emit(
             model,
             out,
-            makeSet(node, prop, sub, randomValue(prop, grid, random)));
+            makeSet(node, prop, sub, styleValue(model, node, prop, random)));
       }
     }
   }
@@ -219,7 +235,11 @@ std::string restyle(
   if (subCount(prop) > 1) {
     sub = random.below(static_cast<std::uint32_t>(subCount(prop)));
   }
-  emit(model, out, makeSet(node, prop, sub, randomValue(prop, grid, random)));
+  // Restyling keeps the root's display random in a lanes tree too
+  const auto value = model.lanes() && prop == Prop::Display
+      ? randomLanesDisplay(random)
+      : randomValue(prop, grid, random);
+  emit(model, out, makeSet(node, prop, sub, value));
   return label;
 }
 
@@ -406,14 +426,16 @@ std::string configMutate(
             .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())]});
     return "configscale";
   }
+  std::uint64_t draw = 0;
   emit(
       model,
       out,
       Edit{
           .kind = EditKind::ConfigErrata,
           .config = config,
-          .errata =
-              static_cast<std::uint32_t>(random.next()) & CONFIG_ERRATA_MASK});
+          .errata = static_cast<std::uint32_t>(draw = random.next()) &
+              model.errataDrawn(),
+          .features = static_cast<std::uint32_t>(draw >> 32U) & 3U});
   return "configerrata";
 }
 
@@ -478,15 +500,26 @@ Edit extendedLayout(const Step& step, bool inClone) {
 
 } // namespace
 
-Model::Model(
-    std::uint8_t scaleIndex,
-    bool grid,
-    std::vector<std::size_t> dropped,
-    bool extended)
-    : scaleIndex_{scaleIndex},
-      grid_{grid},
-      dropped_{std::move(dropped)},
-      extended_{extended} {
+std::uint32_t errataMask(bool history) {
+  std::uint32_t mask = 0;
+  for (std::uint32_t bit = 0; bit < 31; ++bit) {
+    const std::uint32_t flag = 1U << bit;
+    // A value that is no flag of the enum has no name
+    if (std::string_view{YGErrataToString(static_cast<YGErrata>(flag))} !=
+        "unknown") {
+      mask |= flag;
+    }
+  }
+  return history ? mask : mask & ~HISTORY_ERRATA;
+}
+
+Model::Model(const Scenario& scenario)
+    : scaleIndex_{scenario.scale},
+      grid_{scenario.grid},
+      lanes_{scenario.lanes},
+      errataDrawn_{errataMask(scenario.historyErrata)},
+      dropped_{scenario.dropped},
+      extended_{scenario.extended} {
   nodes_.reserve(MAX_NODES);
 }
 
@@ -554,14 +587,17 @@ void Model::apply(const Edit& edit) {
       nodes_[edit.node].config = edit.config;
       return;
     case EditKind::ConfigNew:
-      configs_[edit.config] =
-          ConfigState{.scale = edit.scale, .errata = edit.errata};
+      configs_[edit.config] = ConfigState{
+          .scale = edit.scale,
+          .errata = edit.errata,
+          .features = edit.features};
       return;
     case EditKind::ConfigScale:
       configs_[edit.config].scale = edit.scale;
       return;
     case EditKind::ConfigErrata:
       configs_[edit.config].errata = edit.errata;
+      configs_[edit.config].features = edit.features;
       return;
     case EditKind::SetNodeType:
       nodes_[edit.node].text = edit.text;
@@ -650,13 +686,13 @@ std::string planStep(Model& model, const Step& step, std::vector<Edit>& out) {
 }
 
 ExtPlanner::ExtPlanner(const Scenario& scenario)
-    : original_{scenario.scale, scenario.grid, scenario.dropped, true},
-      rootEntropy_{scenario.rootEntropy} {}
+    : original_{scenario}, rootEntropy_{scenario.rootEntropy} {}
 
 void ExtPlanner::planRoot(std::vector<Edit>& out) {
   Random random{rootEntropy_};
   original_.configs().resize(CONFIG_POOL);
   for (std::size_t index = 0; index < CONFIG_POOL; ++index) {
+    std::uint64_t draw = 0;
     emit(
         original_,
         out,
@@ -664,8 +700,9 @@ void ExtPlanner::planRoot(std::vector<Edit>& out) {
             .kind = EditKind::ConfigNew,
             .config = index,
             .scale = CONFIG_SCALES[random.below(CONFIG_SCALES.size())],
-            .errata = static_cast<std::uint32_t>(random.next()) &
-                CONFIG_ERRATA_MASK});
+            .errata = static_cast<std::uint32_t>(draw = random.next()) &
+                original_.errataDrawn(),
+            .features = static_cast<std::uint32_t>(draw >> 32U) & 3U});
   }
   emit(
       original_,

@@ -7,10 +7,11 @@
 # file builds the C++ core and runs the upstream suite on every platform, runs
 # the tests with threads under ThreadSanitizer, builds and hashes the
 # determinism program on each platform, and compares the hashes with the
-# recorded ones. The docs job checks the fork's documentation.
-# The oracle job runs the nacar/oracle tests labelled oracle, whose flex and
-# grid passes must match exact baselines, under GCC and Clang. The bench job
-# runs the cachegrind scenarios twice and fails if their counts differ.
+# recorded ones. The docs job checks the fork's documentation. The android and
+# javascript jobs build those bindings over the changed core.
+# The oracle job runs the nacar/oracle tests labelled oracle, whose flex, grid
+# and grid lanes passes must match exact baselines, under GCC and Clang. The
+# bench job runs the cachegrind scenarios twice and fails if their counts differ.
 # On a pull request it also builds the base and fails if any scenario's
 # instructions rise above the base by more than 0.1 %, or if an allocation count
 # rises at all.
@@ -52,6 +53,9 @@ jobs:
 
       - name: Check links, the decision index and private data
         run: python3 nacar/docs/check_docs.py
+
+      - name: Test the checker
+        run: python3 -m unittest discover -s nacar/docs
 
   core:
     name: Core [${{ matrix.name }}]
@@ -308,6 +312,57 @@ jobs:
         env:
           TSAN_OPTIONS: halt_on_error=1
         run: build/tsan/tests/yogathreadtests
+
+  android:
+    name: Android binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the binding for every ABI
+        run: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew assembleDebug --stacktrace
+
+  javascript:
+    name: JavaScript binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Install the locked packages
+        run: yarn install --frozen-lockfile
+
+      - name: Build
+        run: yarn build
+        working-directory: javascript
+
+      - name: Test
+        run: yarn test
+        working-directory: javascript
+
+      - name: Check the types
+        run: yarn tsc
+        working-directory: javascript
+
+      - name: Lint every package
+        run: yarn lint
+
+      - name: Check that the generated tests belong to their fixtures
+        run: |
+          yarn workspace gentest test
+          yarn gentest-validate
 
   determinism:
     name: Compare determinism hashes

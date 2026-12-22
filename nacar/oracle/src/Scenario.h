@@ -47,6 +47,11 @@ struct Scenario {
   std::vector<std::size_t> dropped;
   /** Extended pass: configs, node types, display and clone sessions. */
   bool extended = false;
+  /** Extended pass: the configs may draw the errata that keep results that
+   * depend on the history (HISTORY_ERRATA). */
+  bool historyErrata = false;
+  /** Grid pass: grid lanes trees (see Model::lanes). */
+  bool lanes = false;
 
   bool operator==(const Scenario& other) const = default;
 };
@@ -55,9 +60,16 @@ struct Scenario {
  * 3-4, remeasure 5, move 6-7, remove 8, none 9. */
 Scenario generate(std::uint64_t seed, bool grid, std::size_t steps);
 
+/** The grid scenario of a seed, planned as a grid lanes tree. */
+Scenario generateLanes(std::uint64_t seed, std::size_t steps);
+
 /** Seeded generator of the extended pass. Flex only. Its configs come from
- * rootEntropy, so `scale` is left at zero and unused. */
-Scenario generateExtended(std::uint64_t seed, std::size_t steps);
+ * rootEntropy, so `scale` is left at zero and unused. With `historyErrata`,
+ * the same trees draw every erratum. */
+Scenario generateExtended(
+    std::uint64_t seed,
+    std::size_t steps,
+    bool historyErrata = false);
 
 /** Decodes fuzzer bytes into a scenario. Any byte string is valid input. */
 Scenario decode(const std::uint8_t* data, std::size_t size);

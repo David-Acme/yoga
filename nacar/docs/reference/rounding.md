@@ -56,7 +56,7 @@ A change that alters rounding without a layout makes the next pass visit again:
 
 | Change                                                              | What is visited again |
 | ------------------------------------------------------------------- | --------------------- |
-| Point scale factor of a config                                      | Every tree, once      |
+| Point scale factor of a config that a layout has read               | Every tree, once      |
 | `YGNodeSetConfig` or `YGNodeSetNodeType` on a node already laid out | Every tree, once      |
 | A child that another tree may hold is removed or replaced           | Every tree, once      |
 | A layout started on a node that has an owner, when it writes        | Its owners            |
@@ -97,8 +97,10 @@ A node remembers that another tree may hold it or its children: copying a node
 marks the source. When the pass writes below such a node, every tree is visited
 again once, since the other tree sees the write.
 
-The count that makes every tree visit again is shared by the process and
-atomic. A config change on one thread costs a tree on another thread one full
+A new point scale factor of a configuration that no layout has read since its
+[last counted change](measurement-cache.md#changed-configurations) makes no tree
+visit again. The count that makes every tree visit again is shared by the
+process and atomic. A config change on one thread costs a tree on another thread one full
 pass, never a wrong value.
 
 ## Memory
