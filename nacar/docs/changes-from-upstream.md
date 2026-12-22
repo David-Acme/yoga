@@ -75,6 +75,20 @@ None of them adds an [erratum](reference/errata.md).
   and `Node` stays at 688.
 - **Decision:** [0010](decisions/0010-processed-dimensions-in-style.md).
 
+### Floating-point contraction off in the library's build
+
+- **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
+  rounds once. On arm64, where FMA is always present, an app that built the
+  library without `-ffp-contract=off` got different layout bits.
+- **Changed:** `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt` and
+  `Package.swift` turn contraction off for the library's sources
+  ([build](reference/build.md#floating-point-contraction)).
+- **Upstream:** none recorded.
+- **Effect:** GCC, `-march=x86-64-v3` and no user flag: the determinism hash
+  goes from `0ab51582...` to the recorded one. The default x86-64 build compiles
+  to the same code, so instruction counts do not change.
+- **Decision:** [library sets contraction off](decisions/draft-library-sets-fp-contract.md).
+
 ## Other upstream files the fork edits
 
 These can conflict on an upstream merge.
@@ -82,6 +96,7 @@ These can conflict on an upstream merge.
 | Files                                                         | Change                                                             | Commits                                        |
 | ------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- |
 | `CMakeLists.txt`                                              | The [fork options](reference/build.md#fork-options)                | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d` |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                              | this change                                    |
 | `gentest/src/cli.ts`                                          | Scratch HTML goes to the system temporary directory                | `504fa966`                                     |
 | `gentest/src/emitters/CppEmitter.ts`, one generated grid test | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts | `7f6534cb`                                     |
 | Several files in `tests/`                                     | Tests free what they allocate                                      | `a3d817ba`                                     |

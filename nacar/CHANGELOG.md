@@ -18,6 +18,8 @@ upstream `b38f9324`.
 
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- The library's build turns floating-point contraction off itself, so an app
+  gets the same layout bits on arm64 and x86-64 without passing a flag.
 
 ### Fixed
 

@@ -10,7 +10,6 @@ options:
 
 ```sh
 cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
   -DNACAR_BENCH=ON
 cmake --build build/bench --target nacar-bench nacar-footprint
 ```

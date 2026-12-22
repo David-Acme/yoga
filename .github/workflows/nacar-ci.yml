@@ -12,6 +12,9 @@
 # On a pull request it also builds the base and fails if any scenario's
 # instructions rise above the base by more than 0.1 %, or if an allocation count
 # rises at all.
+#
+# No job passes a floating-point flag: the library's build turns contraction off
+# itself, so the arm64 builds fail the determinism job if it stops doing so.
 
 name: nacar CI
 
@@ -33,13 +36,6 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  # The floating-point contract of every build here, in one place. Contraction
-  # (fused multiply-add) is off, so each compiler rounds every operation the
-  # same way. See nacar/determinism/README.md.
-  NACAR_FP_GNU: -ffp-contract=off
-  NACAR_FP_MSVC: /fp:precise
 
 jobs:
   core:
@@ -225,15 +221,15 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DCMAKE_C_COMPILER=${{ matrix.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
-            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU} ${{ matrix.flags }}" \
-            "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU} ${{ matrix.flags }} ${{ matrix.cxxlib }}" \
+            "-DCMAKE_C_FLAGS=${{ matrix.flags }}" \
+            "-DCMAKE_CXX_FLAGS=${{ matrix.flags }} ${{ matrix.cxxlib }}" \
             "-DCMAKE_EXE_LINKER_FLAGS=${{ matrix.flags }} ${{ matrix.cxxlib }}" \
             -DNACAR_DETERMINISM=ON
 
       - name: Configure (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cmake -S . -B build/core -A ${{ matrix.arch }} "-DCMAKE_C_FLAGS=$env:NACAR_FP_MSVC" "-DCMAKE_CXX_FLAGS=$env:NACAR_FP_MSVC" -DNACAR_DETERMINISM=ON
+        run: cmake -S . -B build/core -A ${{ matrix.arch }} -DNACAR_DETERMINISM=ON
 
       - name: Build
         run: cmake --build build/core --config ${{ matrix.build_type }}
@@ -333,7 +329,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DCMAKE_C_COMPILER=${{ matrix.cc }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
-            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_ORACLE=ON
           cmake --build build/oracle
 
@@ -381,7 +376,6 @@ jobs:
       - name: Build the scenario benchmark
         run: |
           cmake -S . -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_BENCH=ON
           cmake --build build/bench --target nacar-bench
 
@@ -402,7 +396,6 @@ jobs:
         if: steps.base.outputs.bench == 'true'
         run: |
           cmake -S base -B build/base-bench -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            "-DCMAKE_C_FLAGS=${NACAR_FP_GNU}" "-DCMAKE_CXX_FLAGS=${NACAR_FP_GNU}" \
             -DNACAR_BENCH=ON
           cmake --build build/base-bench --target nacar-bench
 

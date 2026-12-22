@@ -44,14 +44,12 @@ and `add_subdirectory(nacar/oracle)`), and configure it the same way.
 
 ## CI gate
 
-CI builds the gate under GCC and under Clang, both in Debug, with the same
-flags as the upstream build (`-ffp-contract=off`), then selects the oracle
-label:
+CI builds the gate under GCC and under Clang, both in Debug, then selects the
+oracle label:
 
 ```sh
 cmake -S . -B build/oracle -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-  "-DCMAKE_C_FLAGS=-ffp-contract=off" "-DCMAKE_CXX_FLAGS=-ffp-contract=off" \
   -DNACAR_ORACLE=ON
 cmake --build build/oracle
 ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
