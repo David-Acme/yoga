@@ -320,22 +320,83 @@ TEST(YogaTest, rounding_of_a_clone_sees_the_cell_of_a_freed_row_move) {
   }
 }
 
-// The original removes a row, which resets it, and a clone still holds it: its
-// cells are now rounded from the origin.
-TEST(YogaTest, rounding_of_a_clone_sees_a_shared_row_removed) {
+// The original removes a row, or all of them, which resets them, and a clone
+// still holds them: their cells are now rounded from the origin.
+TEST(YogaTest, rounding_of_a_clone_sees_shared_rows_removed) {
+  for (const bool all : {false, true}) {
+    SCOPED_TRACE(all);
+    const Config config;
+    YGNodeRef original = list(config);
+    YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
+    layout(original);
+    YGNodeRef clone = YGNodeClone(original);
+    layout(clone);
+    std::vector<YGNodeRef> removed;
+    if (all) {
+      for (size_t i = 0; i < YGNodeGetChildCount(original); i++) {
+        removed.push_back(child(original, i));
+      }
+      YGNodeRemoveAllChildren(original);
+    } else {
+      removed.push_back(child(original, 2));
+      YGNodeRemoveChild(original, removed.front());
+    }
+    layout(clone);
+    EXPECT_TRUE(roundedInFull(clone));
+    YGNodeFreeRecursive(clone);
+    YGNodeFreeRecursive(original);
+    for (YGNodeRef row : removed) {
+      YGNodeFreeRecursive(row);
+    }
+  }
+}
+
+// A clone that sets other children, or none, takes a shared one from its owner,
+// which still holds it, and another tree may then round it elsewhere.
+TEST(YogaTest, rounding_sees_a_child_that_a_clone_let_go) {
+  for (const size_t others : {0, 1}) {
+    SCOPED_TRACE(others);
+    const Config config;
+    YGNodeRef root = newBox(config);
+    YGNodeRef box = addChild(root, config, 20);
+    YGNodeStyleSetWidth(box, 20.3F);
+    YGNodeStyleSetWidth(addChild(box, config, 5), 10.4F);
+    layout(root);
+    YGNodeRef clone = YGNodeClone(root);
+    YGNodeRef other = newBox(config);
+    YGNodeSetChildren(clone, &other, others);
+    YGNodeRef third = newBox(config);
+    YGNodeRef shifted = addChild(third, config);
+    YGNodeStyleSetMargin(shifted, YGEdgeLeft, 0.3F);
+    YGNodeInsertChild(shifted, box, 0);
+    layout(third);
+    layout(root);
+    EXPECT_TRUE(roundedInFull(root));
+    YGNodeFreeRecursive(clone);
+    if (others == 0) {
+      YGNodeFree(other);
+    }
+    YGNodeFreeRecursive(third);
+    YGNodeFreeRecursive(root);
+  }
+}
+
+// A copy of a box holds a shared one with another scale inside it, so a whole
+// pixel does not leave the copy alone.
+TEST(YogaTest, rounding_of_a_clone_visits_a_shared_box_of_another_scale) {
   const Config config;
-  YGNodeRef original = list(config);
-  YGNodeStyleSetPadding(original, YGEdgeTop, 0.5F);
+  const Config other{1.5F};
+  YGNodeRef original = newBox(config);
+  YGNodeRef box = addChild(addChild(original, config, 20), config, 12);
+  YGNodeStyleSetMargin(addChild(box, other, 10.25F), YGEdgeTop, 0.25F);
   layout(original);
   YGNodeRef clone = YGNodeClone(original);
-  layout(clone);
-  YGNodeRef row = child(original, 2);
-  YGNodeRemoveChild(original, row);
+  settle(clone, 1);
+  YGNodeStyleSetPadding(clone, YGEdgeTop, 1);
   layout(clone);
   EXPECT_TRUE(roundedInFull(clone));
   YGNodeFreeRecursive(clone);
   YGNodeFreeRecursive(original);
-  YGNodeFreeRecursive(row);
 }
 
 // A change of config or type marks the original's path dirty, not the clone
@@ -552,6 +613,22 @@ TEST(YogaTest, rounding_visits_boxes_that_hold_another_scale) {
   YGNodeRef row = addChild(addChild(root, config, 20), other, 12);
   YGNodeStyleSetMargin(row, YGEdgeTop, 0.25F);
   addChild(row, other, 10.25F);
+  layout(root);
+  YGNodeStyleSetHeight(above, 11);
+  layout(root);
+  EXPECT_TRUE(roundedInFull(root));
+  YGNodeFreeRecursive(root);
+}
+
+// A node without a box passes on that its child has another scale.
+TEST(YogaTest, rounding_visits_a_contents_node_that_holds_another_scale) {
+  const Config config;
+  const Config other{1.5F};
+  YGNodeRef root = newBox(config);
+  YGNodeRef above = addChild(root, config, 10);
+  YGNodeRef contents = addChild(addChild(root, config, 20), config);
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeStyleSetMargin(addChild(contents, other, 10.25F), YGEdgeTop, 0.25F);
   layout(root);
   YGNodeStyleSetHeight(above, 11);
   layout(root);
