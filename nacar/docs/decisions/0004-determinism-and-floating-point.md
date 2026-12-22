@@ -1,6 +1,8 @@
 # 0004. The same bits everywhere, with contraction off
 
 Status: Accepted, 2026-12-17 (`NACAR.md`; merge `2b4aea3f`).
+[0012](0012-library-sets-fp-contract.md) replaces its first consequence and the
+flags that CI passes.
 
 ## Context
 

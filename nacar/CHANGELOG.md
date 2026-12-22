@@ -11,7 +11,7 @@ upstream `b38f9324`.
 ### Added
 
 - Tools to check the engine: a history-independence test, a cross-platform
-  determinism hash, an instruction benchmark and allocation tests. They are off
+  determinism hash, instruction and cycle benchmarks and allocation tests. They are off
   by default and add nothing to the library.
 
 ### Changed
@@ -21,6 +21,8 @@ upstream `b38f9324`.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
   touching. A rounding pass can call the clone callback. The erratum
   `PixelGridRoundingFeedsLayout` restores the old results.
+- The library's build turns floating-point contraction off itself, so an app
+  gets the same layout bits on arm64 and x86-64 without passing a flag.
 
 ### Fixed
 
@@ -28,6 +30,8 @@ upstream `b38f9324`.
   shown, and a child inserted there no longer gets a NaN size.
 - A cached or cloned subtree is rounded like a new tree, and a node type change
   is applied by the next layout.
+- An app built with `-ffast-math` gets the right layout. Before, GCC built a
+  library that gave NaN sizes.
 - Taking the complement of an errata flag is no longer undefined behaviour in
   C++.
 

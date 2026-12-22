@@ -15,20 +15,49 @@
 - GCC and Clang build with `-Wall -Werror`. MSVC builds with `/W4 /WX`.
 - A `Release` build is `-O2`. `project-defaults.cmake` adds `-O2` after CMake's
   `-O3`, and the last flag wins.
-- The library's CMake files do **not** set `-ffp-contract=off`. CI and the fork's
-  build commands pass it in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`. A consumer
-  that wants [the same bits](../decisions/0004-determinism-and-floating-point.md)
-  must pass it too.
+
+## Floating-point contraction
+
+The library's build turns contraction off for its own sources, so that every
+compiler gives [the same bits](../decisions/0004-determinism-and-floating-point.md).
+No user flag is needed, and the library's options follow `CMAKE_CXX_FLAGS`.
+
+It turns fast math off in the same places: `-ffast-math` assumes there is no NaN,
+and Yoga's undefined value is one. With GCC and Clang the option is
+`-fno-fast-math`, before the one in the table. An app may still use
+`-ffast-math` for its own code, but then `YGFloatIsUndefined` is the way to test
+a value, not a comparison compiled there.
+
+| Build                                                  | Option of the library's sources                         |
+| ------------------------------------------------------ | ------------------------------------------------------- |
+| CMake (also `java/` and Android Gradle), GCC and Clang | `-ffp-contract=off` (`yoga/CMakeLists.txt`)             |
+| CMake, MSVC 19.30 (Visual Studio 2022) and newer       | `/fp:precise`, which no longer contracts                |
+| CMake, MSVC older than 19.30                           | `/fp:strict`                                            |
+| CMake, clang-cl                                        | also `/clang:-ffp-contract=off`                         |
+| `javascript/` (WebAssembly)                            | `-ffp-contract=off`                                     |
+| Swift package                                          | `-ffp-contract=off` as an unsafe flag (`Package.swift`) |
+
+Microsoft documents the change of `/fp:precise` in Visual Studio 2022 under
+[/fp](https://learn.microsoft.com/en-us/cpp/build/reference/fp-specify-floating-point-behavior),
+for every architecture. SwiftPM refuses unsafe flags only in a dependency taken
+by version number (or from a registry). The fork's tags are not version numbers.
+
+Code that only includes the public headers (`yoga/*.h`) needs no flag: they do
+no layout arithmetic. Code that includes internal headers and calls the layout
+functions defined there (`algorithm/FlexBasis.h`, `algorithm/MinContent.h`)
+compiles its own copy of them, and must pass the flag itself.
+
+`ctest -L determinism` fails if a library source loses either option.
 
 ## A build for the fork's checks
 
 ```sh
 cmake -S . -B build/check -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_C_FLAGS=-ffp-contract=off -DCMAKE_CXX_FLAGS=-ffp-contract=off \
   -DNACAR_ORACLE=ON -DNACAR_DETERMINISM=ON -DNACAR_BENCH=ON
 cmake --build build/check
 ctest --test-dir build/check/tests -j 2
 ctest --test-dir build/check -L oracle -j 2
+ctest --test-dir build/check -L determinism
 ```
 
 The upstream instructions for tests, fixtures and formatting are in
