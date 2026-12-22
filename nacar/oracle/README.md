@@ -30,13 +30,13 @@ Targets:
 
 CMake detects what the Yoga being built provides, by grepping its headers:
 
-| Macro                         | Detected from               | Effect when absent                                                                             |
-| ----------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `NACAR_ORACLE_HAS_GRID`       | `YGNodeStyleSetGridArea`    | Grid properties are not generated. `--grid` and `GridPass` are unavailable (`GridPass` skips). |
-| `NACAR_ORACLE_HAS_ORDER`      | `YGNodeStyleSetOrder`       | `Order` is not generated.                                                                      |
-| `NACAR_ORACLE_HAS_CSS_NORMAL` | `YGJustifyAuto`             | Defaults of `JustifyContent` and `AlignContent` are `FlexStart`, as in v3.2.2.                 |
-| `NACAR_ORACLE_HAS_GAP_VALUE`  | `YGValue YGNodeStyleGetGap` | Gap is set but not read back, because the older getter returns a float.                        |
-| `NACAR_ORACLE_HAS_EXTENDED`   | `YGNodeClone`, `YGNodeSetNodeType`, `YGConfigSetErrata` | `--pass extended` exits 2 and `ExtendedPass` skips. |
+| Macro                         | Detected from                                           | Effect when absent                                                                             |
+| ----------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `NACAR_ORACLE_HAS_GRID`       | `YGNodeStyleSetGridArea`                                | Grid properties are not generated. `--grid` and `GridPass` are unavailable (`GridPass` skips). |
+| `NACAR_ORACLE_HAS_ORDER`      | `YGNodeStyleSetOrder`                                   | `Order` is not generated.                                                                      |
+| `NACAR_ORACLE_HAS_CSS_NORMAL` | `YGJustifyAuto`                                         | Defaults of `JustifyContent` and `AlignContent` are `FlexStart`, as in v3.2.2.                 |
+| `NACAR_ORACLE_HAS_GAP_VALUE`  | `YGValue YGNodeStyleGetGap`                             | Gap is set but not read back, because the older getter returns a float.                        |
+| `NACAR_ORACLE_HAS_EXTENDED`   | `YGNodeClone`, `YGNodeSetNodeType`, `YGConfigSetErrata` | `--pass extended` exits 2 and `ExtendedPass` skips.                                            |
 
 The same oracle runs unchanged on the v3.2.2 tag. Copy `nacar/oracle` into a
 checkout of that tag, add the same top-level lines (`option(NACAR_ORACLE ...)`
@@ -44,14 +44,12 @@ and `add_subdirectory(nacar/oracle)`), and configure it the same way.
 
 ## CI gate
 
-CI builds the gate under GCC and under Clang, both in Debug, with the same
-flags as the upstream build (`-ffp-contract=off`), then selects the oracle
-label:
+CI builds the gate under GCC and under Clang, both in Debug, then selects the
+oracle label:
 
 ```sh
 cmake -S . -B build/oracle -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-  "-DCMAKE_C_FLAGS=-ffp-contract=off" "-DCMAKE_CXX_FLAGS=-ffp-contract=off" \
   -DNACAR_ORACLE=ON
 cmake --build build/oracle
 ctest --test-dir build/oracle -L oracle -j 2 --output-on-failure --no-tests=error
@@ -65,15 +63,24 @@ times the slowest Clang Debug time.
 
 ## Test suite
 
-| Test                                       | In the gate | What it checks                                                                      | Seeds                                  |
-| ------------------------------------------ | ----------- | ----------------------------------------------------------------------------------- | -------------------------------------- |
-| `HistoryOracle.DefaultsMatchYoga`          | yes         | The oracle's defaults equal the defaults Yoga reports.                              | none                                   |
-| `HistoryOracle.ModelAgreesWithYogaGetters` | yes         | The model's expected style equals what Yoga reads back.                             | `NACAR_ORACLE_CHECK_SEEDS` (200)       |
-| `HistoryOracle.SameSeedSameResult`         | yes         | Running a seed twice gives the same fingerprint.                                    | `NACAR_ORACLE_DETERMINISM_SEEDS` (300) |
-| `HistoryOracle.FlexPass`                   | yes         | The flex counts equal the committed baseline exactly.                               | 10000, from `flex-baseline.txt`        |
-| `HistoryOracle.GridPass`                   | yes         | The grid counts equal the committed baseline exactly. Skipped without the grid API. | 10000, from `grid-baseline.txt`        |
-| `HistoryOracle.ExtendedPass`               | yes         | Each extended class's steps and seeds do not rise above the baseline. Skipped without the extended APIs. | 10000, from `extended-baseline.txt` |
-| `HistoryOracle.ExtendedScenarioRoundTripsThroughText` | yes | An extended scenario survives serialize and deserialize. | none |
+Every test of the suite carries the `oracle` label and runs in the gate. List
+them with:
+
+```sh
+ctest --test-dir build/oracle -N -L oracle
+```
+
+They are in [`test/HistoryTest.cpp`](test/HistoryTest.cpp). Most check the
+oracle itself. `FlexPass`, `GridPass` and `ExtendedPass` check the layout engine
+against the baselines below. A test skips when the Yoga being built lacks the
+API it needs.
+
+`DepthPass` edits depth styles and lays out in 3D, on 1000 seeds of each pass,
+and no depth or z of the live tree may differ from a fresh tree.
+`nacar_oracle_run --depth` adds the same to a run of any pass: it prints
+`depth_steps <n> seeds <m>` and exits with an error when `n` is not 0. The 2D
+counts and fingerprints of a run without it do not change. CMake detects the API
+by looking for `yoga/YGNodeDepth.h`.
 
 ### The ratchets
 
@@ -143,14 +150,14 @@ form ends in ` x`. On top of the flex edits it adds:
 
 After every layout the oracle checks, and counts each class separately:
 
-| Class                                      | Check                                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `mismatch`                                 | Live against fresh, bit for bit, every field of every node under the root.            |
-| `nonfinite`                                | A non-finite field on either tree.                                                    |
-| `dirty`                                    | A node under the root still dirty after the layout.                                   |
-| `grid`                                     | The public-position rule below.                                                       |
-| `clone-mismatch`, `clone-nonfinite`, `clone-dirty`, `clone-grid` | The same four checks on the clone session's tree.                |
-| `clone-original-layout`, `clone-original-dirty` | The original tree's layout or dirty flags change during a session.              |
+| Class                                                            | Check                                                                      |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `mismatch`                                                       | Live against fresh, bit for bit, every field of every node under the root. |
+| `nonfinite`                                                      | A non-finite field on either tree.                                         |
+| `dirty`                                                          | A node under the root still dirty after the layout.                        |
+| `grid`                                                           | The public-position rule below.                                            |
+| `clone-mismatch`, `clone-nonfinite`, `clone-dirty`, `clone-grid` | The same four checks on the clone session's tree.                          |
+| `clone-original-layout`, `clone-original-dirty`                  | The original tree's layout or dirty flags change during a session.         |
 
 The public-position rule (`src/Invariants.h`, `gridCheck`) checks each node
 against its own config's point scale `s`. Let `P` be the node's public absolute
@@ -184,18 +191,18 @@ it.
 Base `1959db36` (integrate with the grid rule above), 10000 seeds, 30 steps,
 `--no-isolate`. These are the `extended-baseline.txt` values:
 
-| Class                    | Steps  | Seeds |
-| ------------------------ | ------ | ----- |
-| `mismatch`               | 7256   | 2150  |
-| `nonfinite`              | 14     | 5     |
-| `dirty`                  | 0      | 0     |
-| `grid`                   | 48916  | 6008  |
-| `clone-mismatch`         | 909    | 579   |
-| `clone-nonfinite`        | 3      | 2     |
-| `clone-dirty`            | 0      | 0     |
-| `clone-grid`             | 6181   | 2849  |
-| `clone-original-layout`  | 0      | 0     |
-| `clone-original-dirty`   | 0      | 0     |
+| Class                   | Steps | Seeds |
+| ----------------------- | ----- | ----- |
+| `mismatch`              | 7256  | 2150  |
+| `nonfinite`             | 14    | 5     |
+| `dirty`                 | 0     | 0     |
+| `grid`                  | 48916 | 6008  |
+| `clone-mismatch`        | 909   | 579   |
+| `clone-nonfinite`       | 3     | 2     |
+| `clone-dirty`           | 0     | 0     |
+| `clone-grid`            | 6181  | 2849  |
+| `clone-original-layout` | 0     | 0     |
+| `clone-original-dirty`  | 0     | 0     |
 
 No seed asserted, crashed, disagreed with the model or was nondeterministic.
 Fingerprint `b5cfc598d6b6ec4d`.

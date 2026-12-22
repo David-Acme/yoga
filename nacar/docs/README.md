@@ -35,6 +35,12 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How do I run the determinism check?   | [Determinism](../determinism/README.md)             |
 | How do I run the benchmark?           | [Benchmark and footprint](reference/benchmark.md)   |
 | How do I compare with a browser?      | [Browser parity](../browser-parity/README.md)       |
+| How does depth lay out?               | [Depth](reference/depth.md)                                 |
+| How does `max-content` size a box?    | [`max-content` sizes](reference/max-content.md)             |
+| When is a flex basis resolved again?  | [Percentage flex bases](reference/percentage-flex-basis.md) |
+| How do grid lanes items align?        | [Grid lanes](reference/grid-lanes.md)                       |
+| When is overflow reported?            | [Flex line overflow](reference/had-overflow.md)             |
+| What happens to a bad index?          | [Index checks](reference/index-checks.md)                   |
 
 ## How to: guides
 
@@ -44,6 +50,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | The oracle reports a seed            | [Investigate a failing seed](guides/investigate-a-failing-seed.md)     |
 | Show what a change costs             | [Measure a performance change](guides/measure-a-performance-change.md) |
 | Take upstream's changes              | [Merge upstream](guides/merge-upstream.md)                             |
+| Give a tree a third axis             | [Lay out depth](guides/lay-out-depth.md)                               |
 
 ## Past: studies
 

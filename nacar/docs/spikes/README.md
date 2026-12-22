@@ -17,6 +17,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [Fewer visits](2026-12-21-fewer-visits.md)                   | Why is a node visited so often, and what do other engines do?       |
 | 2026-12-21 | [Cached edges](2026-12-21-cached-edge-designs.md)            | Which write rule keeps margins and paddings independent of history? |
 | 2026-12-21 | [Subtree after padding](2026-12-21-subtree-after-padding.md) | Which histories still differ after the edge fix?                    |
+| 2026-12-21 | [`max-content` hot path](2026-12-21-max-content-hot-path.md) | Can layouts without the new features keep their cost?         |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in

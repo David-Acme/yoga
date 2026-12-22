@@ -12,24 +12,26 @@ Values that few nodes set live in one block of their own,
 | `YGNodeSetDirtiedFunc`                                     |
 | `YGNodeSetMinContentMeasureFunc`                           |
 | `YGNodeSetMinContentWidth` and `YGNodeSetMinContentHeight` |
+| The [depth](depth.md) record, through a pointer of its own |
 
 The measure function and the context stay in the node, because every text leaf
 sets them.
 
 ## The block
 
-- A new node has no block. A node without one reports no callbacks and undefined
-  min-content sizes, after one null check.
+- A new node has no block. A node without one reports no callbacks, undefined
+  min-content sizes and the default depth style, after one null check.
 - The first value that is not the default allocates the block. Setting a default
   on a node without a block allocates nothing.
 - The block stays until the node is reset or freed, even if every value returns
   to its default.
-- Layout never allocates it.
+- Layout never allocates it, except for a root without one, the first time
+  `YGNodeCalculateLayout3D` is given a depth.
 - `YGNodeClone`, and so the copy of a shared child, gives the copy a block of
   its own.
 - A moved `Node` (C++) takes the block, so the node moved from reports the
   defaults.
-- `YGNodeCopyStyle` copies no value of the block.
+- `YGNodeCopyStyle` copies the depth style and no other value of the block.
 
 A callback is called with the node that holds it: the copy calls its own.
 

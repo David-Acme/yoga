@@ -65,6 +65,26 @@ cache misses rose 25.7% and estimated cycles fell 2.7%. With
 `-falign-functions=64` on both sides, misses rose 5.1% and estimated cycles fell
 2.9%. Code placement moves the miss count a lot. These are not hardware figures.
 
+## Cycles on hardware
+
+Added 2026-12-21. Base `effeb346`, head `5c672834`, user-mode counters, 8
+function orders
+([why](../decisions/0013-measure-cycles-over-several-links.md)). Change of the
+mean, and two standard errors, in percent.
+
+| Scenario                     | Change | 2 SE | Significant |
+| ---------------------------- | -----: | ---: | ----------- |
+| `nested` 10000, first layout |   -7.1 |  1.1 | yes         |
+| `nested` 10000, leaf resized |   -7.7 |  0.7 | yes         |
+| `nested` 200, root resized   |   -6.1 |  1.1 | yes         |
+| `flat` 10000, first layout   |   -5.5 |  2.7 | yes         |
+| `flat` 10000, leaf resized   |   -3.7 |  2.4 | yes         |
+| `text` 10000, first layout   |   -2.3 |  1.9 | yes         |
+| `text` 10000, leaf resized   |   -2.2 |  2.8 | no          |
+
+An earlier figure from one link said 2.4% fewer on average, with flat relayouts
+and first layouts of text unchanged. It is withdrawn.
+
 ## Try again
 
 - v0: when the flat-tree cost is found and removed, and a larger `Node` is

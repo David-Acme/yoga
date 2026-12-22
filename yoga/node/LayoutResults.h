@@ -24,6 +24,20 @@ namespace facebook::yoga {
 // "Freeze over-flexed items")
 enum class FlexFreeze : uint8_t { None, AtMinimum, AtMaximum };
 
+// Where the depth and z of a node come from, as its last 3D layout set it. A 2D
+// layout that zeroes a node, and a removal, reset it with the other results.
+enum class DepthSource : uint8_t {
+  // Both are 0
+  None,
+  // Its own depth record
+  Record,
+  // Its parent's depth record, for a node without one: in flow, or absolute
+  ParentInFlow,
+  ParentAbsolute,
+  // Both are 0, and children take the record of the parent: display: contents
+  PassThrough
+};
+
 struct LayoutResults {
   // This value was chosen based on empirical data:
   // 98% of analyzed layouts require less than 8 entries.
@@ -86,6 +100,14 @@ struct LayoutResults {
 
   void setComputedAutoMinMainSizeResolved(bool resolved) {
     computedAutoMinMainSizeResolved_ = resolved;
+  }
+
+  DepthSource depthSource() const {
+    return depthSource_;
+  }
+
+  void setDepthSource(DepthSource depthSource) {
+    depthSource_ = depthSource;
   }
 
   // Set by the first pass of a flex distribution and reset for each line
@@ -194,6 +216,7 @@ struct LayoutResults {
   bool minContentWidthResolvesAgainstOwnerWidth_ : 1 = false;
   bool minContentHeightResolvesAgainstOwnerWidth_ : 1 = false;
   FlexFreeze flexFreeze_ : 2 = FlexFreeze::None;
+  DepthSource depthSource_ : 3 = DepthSource::None;
 
   std::array<float, 2> dimensions_ = {{YGUndefined, YGUndefined}};
   std::array<float, 2> measuredDimensions_ = {{YGUndefined, YGUndefined}};
