@@ -708,7 +708,11 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Commits:** `ee889962`, `1dc8eee2`, `974cc29b`, `52a6d91c` and `a7a7fe34`, tests
   `575adb44`, `beb31076`, `a1824df1` and `d886d2f8`.
 - **Upstream:** none recorded.
-- **Effect:** fresh layouts change.
+- **Effect:** fresh layouts change. One 2D determinism tree changes, through
+  the margin, and returns with the bit. The flex and grid oracle seeds do not
+  change. In the extended pass, seed 1015 now passes and seed 5047 fails: it
+  changes the errata of a configuration in place below a node that answers from
+  its cache.
 - **Decision:**
   [aspect ratio sizes](decisions/draft-aspect-ratio-transfer-sizes.md).
 
