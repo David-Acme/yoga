@@ -781,6 +781,37 @@ TEST(YogaTest, edge_stamp_cached_measure_of_baseline_node_empties_owner_cache) {
   YGNodeFreeRecursive(fresh);
 }
 
+// The min-content walk also reaches a display: contents node. The second call
+// probes it again and answers its parent from the layout cache, so no visit
+// would write its layout again.
+TEST(YogaTest, edge_stamp_min_content_probe_leaves_a_contents_node_zeroed) {
+  const auto config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  std::deque<Leaf> leaves;
+  const auto root = newRoot(config, 20.0F);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  const auto box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexBasis(box, 300.0F);
+  YGNodeStyleSetFlexShrink(box, 1.0F);
+  const auto text = newLeaf(config, leaves, 30.0F, 20.0F);
+  YGNodeStyleSetDisplay(text, YGDisplayContents);
+  YGNodeStyleSetBorder(text, YGEdgeLeft, 1.0F);
+  YGNodeInsertChild(box, text, 0);
+  // A percentage padding below the box makes a new owner width walk it again.
+  const auto sibling = newLeaf(config, leaves, 30.0F, 20.0F);
+  YGNodeStyleSetPaddingPercent(sibling, YGEdgeTop, 10.0F);
+  YGNodeInsertChild(box, sibling, 1);
+  YGNodeInsertChild(root, box, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  YGNodeStyleSetWidth(root, 25.0F);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+  EXPECT_FLOAT_EQ(YGNodeLayoutGetBorder(text, YGEdgeLeft), 0.0F);
+  EXPECT_EQ(YGNodeLayoutGetDirection(text), YGDirectionInherit);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
 TEST(YogaTest, edge_stamp_baseline_node_under_cached_owner_matches_fresh) {
   const auto build = [] {
     const auto root = YGNodeNew();
