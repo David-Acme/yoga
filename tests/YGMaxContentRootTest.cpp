@@ -529,11 +529,10 @@ TEST(MaxContent, clearing_bases_clones_below_display_contents) {
   EXPECT_NE(YGNodeGetChild(copy, 0), shared);
   EXPECT_TRUE(hasFlexBasisResult(shared));
 
-  // The copy shares nodes with the original, so it is freed first
-  YGNodeRemoveChild(box, copy);
-  YGNodeFreeRecursive(copy);
-  YGNodeFreeRecursive(contents);
+  // The swap let go of `contents`, which no longer names the box as its owner,
+  // so it may outlive the tree
   YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(contents);
 }
 
 // Without the basis being resolved on every computation, the one stored while

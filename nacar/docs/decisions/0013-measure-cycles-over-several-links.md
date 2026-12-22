@@ -2,7 +2,7 @@
 
 Status: Accepted, 2026-12-21 (auditor). It complements
 [0006](0006-instruction-counts-as-the-performance-gate.md), which stays the
-gate.
+gate. [0019](0019-a-fix-may-cost.md) adds the case of a fix for a wrong result.
 
 ## Context
 
