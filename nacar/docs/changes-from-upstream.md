@@ -608,6 +608,21 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
 
+### A changed configuration below a node
+
+- **Wrong:** a node answered from its layout cache when its own configuration
+  had not changed, so a setter on the configuration of a node further down, with
+  a configuration of its own, did not show.
+- **Changed:** a setter counts the change if a layout has read the
+  configuration, `LayoutResults::configVersion` holds the count a cached layout
+  is current at, and the cache is asked below a node where the two differ. A new
+  point scale factor invalidates rounding under the same condition.
+  `yoga/config/Config.{h,cpp}`, `yoga/algorithm/Cache.{h,cpp}`,
+  `yoga/node/Node.cpp`.
+- **Effect:** a tree lays out like a new one after any configuration change. No
+  erratum, because no layout of a new tree changes.
+- **Decision:** [a changed configuration](decisions/draft-config-changes.md).
+
 ## Tools
 
 `nacar/bench/` also measures
@@ -632,6 +647,8 @@ These can conflict on an upstream merge.
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
+| new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
+| `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |
 | new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                     |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                         |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                     |
