@@ -51,10 +51,11 @@ void YGNodeCopyStyle(YGNodeRef dstNode, YGNodeConstRef srcNode) {
 
     // Recount the owner's display: contents children when the copy switches
     // this node to or from it, as YGNodeStyleSetDisplay does
-    auto owner = dst->getOwner();
-    if (owner != nullptr &&
-        wasContents != (dst->style().display() == Display::Contents)) {
-      owner->setChildren(owner->getChildren());
+    if (wasContents != (dst->style().display() == Display::Contents)) {
+      yoga::Node::noteContentsChange();
+      if (auto owner = dst->getOwner()) {
+        owner->setChildren(owner->getChildren());
+      }
     }
   }
 }
@@ -172,9 +173,12 @@ void YGNodeStyleSetDisplay(const YGNodeRef node, const YGDisplay display) {
 
   // The owner caches how many of its children use display: contents, so it
   // has to be recomputed when an attached child switches to or from it.
-  auto owner = resolveRef(node)->getOwner();
-  if (owner != nullptr && wasContents != (display == YGDisplayContents)) {
-    owner->setChildren(owner->getChildren());
+  // Its other holders, such as a clone, count when they lay out
+  if (wasContents != (display == YGDisplayContents)) {
+    yoga::Node::noteContentsChange();
+    if (auto owner = resolveRef(node)->getOwner()) {
+      owner->setChildren(owner->getChildren());
+    }
   }
 }
 

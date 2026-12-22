@@ -208,6 +208,21 @@ class YG_EXPORT Node : public ::YGNode {
   // numbered, while it runs
   static void expireCloneStamps();
 
+  // Called when a display changes to or from contents, on any tree
+  static void noteContentsChange() {
+    contentsChanges_.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  // A change of display counts the display: contents children again for the
+  // owner of the node only. A clone, or a tree whose child another one took,
+  // counts here before a walk reads the count
+  void countContentsChildrenIfStale() {
+    if (contentsCountedAt_ != contentsChanges_.load(std::memory_order_relaxed))
+        [[unlikely]] {
+      countContentsChildren();
+    }
+  }
+
   // 0, or the number of this node and of its clean copies
   uint32_t cloneStamp() const {
     return cloneStamp_.load();
@@ -418,6 +433,11 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
+  void countContentsChildren();
+
+  // Changes of a display to or from contents, in every tree
+  static inline std::atomic<uint32_t> contentsChanges_{0};
+
   /**
    * A value with relaxed atomic loads and stores. A node shared between trees
    * can have its owner read by a layout pass on one thread while a clone of its
@@ -475,7 +495,9 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  size_t contentsChildrenCount_ = 0;
+  uint32_t contentsChildrenCount_ = 0;
+  // The number of the last display change when the children were counted
+  uint32_t contentsCountedAt_ = 0;
   RelaxedAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;

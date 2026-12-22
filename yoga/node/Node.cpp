@@ -57,6 +57,7 @@ Node::Node(Node&& node) noexcept
       layout_(node.layout_),
       lineIndex_(node.lineIndex_),
       contentsChildrenCount_(node.contentsChildrenCount_),
+      contentsCountedAt_(node.contentsCountedAt_),
       owner_(node.owner_),
       children_(std::move(node.children_)),
       config_(node.config_) {
@@ -255,9 +256,13 @@ void Node::expireCloneStamps() {
 
 void Node::setChildren(const std::vector<Node*>& children) {
   children_ = children;
+  countContentsChildren();
+}
 
+void Node::countContentsChildren() {
+  contentsCountedAt_ = contentsChanges_.load(std::memory_order_relaxed);
   contentsChildrenCount_ = 0;
-  for (const auto& child : children) {
+  for (const auto& child : children_) {
     if (child->style().display() == Display::Contents) {
       contentsChildrenCount_++;
     }
@@ -476,6 +481,7 @@ void Node::clearChildren() {
 // Other Methods
 
 void Node::cloneChildrenIfNeeded() {
+  countContentsChildrenIfStale();
   for (size_t i = 0; i < children_.size(); i++) {
     cloneChildIfNeeded(i);
   }
