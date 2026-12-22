@@ -23,8 +23,15 @@ which open branch, if any, already fixes it?
 - No branch fixes what is left: two float residues (B2, B3), stale baselines
   (E), errata changed in place (F), a scale set to 0 in place (G), and one case
   of C under an erratum that a branch adds.
-- All of what is left was fixed in scratch without changing one fresh box in
-  30000 random seeds, so no erratum bit is needed.
+- All of it can be fixed without changing a fresh tree in this oracle's 30000
+  seeds. But [a second generator](#a-second-generator) finds seeds that this
+  leaves. In them float residue decides whether a text breaks, or a baseline is
+  read from an older size, in some also in the fresh tree.
+- What closes both generators changes some fresh trees: a text no longer breaks
+  when its box has exactly its own width, and a baseline is read from the last
+  layout. With that the oracle is at 0, and a live tree, a fresh one and an
+  engine that never reuses a result give the same bits in the 640000 layouts of
+  the second generator.
 
 ## Base
 
@@ -74,10 +81,10 @@ Lines are those of the base.
 | **B3.** A leaf answers a request with a computed size up to 0.0001 away, taken in an earlier layout                                                        | `Cache.cpp:63`, `72`                                                    |    0 |    2 |        1 | Live       | None                                       |
 | **C.** The leaf cache always adds a leaf's margins as in LTR, while its layout uses the real direction                                                     | `CalculateLayout.cpp:3071`; `Style.h:847`                               |    5 |    5 |        5 | Both       | `margins`, except under its own bit 20     |
 | **D.** A leaf whose width a minimum or maximum moved answers a request for the moved width with the height measured at the old one                         | `Cache.cpp:60-63`                                                       |   15 |   21 |       12 | Fresh      | `percent-bounds-cache`, `limits-remeasure` |
-| **E1.** A clean container that is only measured does not lay its baseline items out, and reads the baselines of an earlier layout                          | `CalculateLayout.cpp:1235`                                              |    2 |    1 |        1 | Live       | None                                       |
-| **E2.** The baseline of an item reads the measured height of its descendant, which a later measurement overwrote                                           | `Baseline.cpp:58`                                                       |    1 |    1 |        0 | Live       | None                                       |
-| **E3.** A grid that is only measured lays its baseline items out, but its cached layout stays valid, so a later layout keeps the items as measured         | `grid/TrackSizing.cpp:252`                                              |    0 |    1 |        0 | Live       | None                                       |
-| **F.** Errata changed in place on a config: a node compares only its own config's version, so an ancestor with another config answers from its cache       | `Cache.h:69` (`isCacheStale`)                                           |    0 |    0 |        9 | Live       | None                                       |
+| **E1.** A clean container that is only measured does not lay its baseline items out, and reads the baselines of an earlier layout                          | `CalculateLayout.cpp:1235`                                              |    2 |    1 |        1 | Live       | Tests in `baseline`, no fix yet            |
+| **E2.** The baseline of an item reads the measured height of its descendant, which a later measurement overwrote                                           | `Baseline.cpp:58`                                                       |    1 |    1 |        0 | Live       | Tests in `baseline`, no fix yet            |
+| **E3.** A grid that is only measured lays its baseline items out, but its cached layout stays valid, so a later layout keeps the items as measured         | `grid/TrackSizing.cpp:252`                                              |    0 |    1 |        0 | Live       | Tests in `baseline`, no fix yet            |
+| **F.** Errata changed in place on a config: a node compares only its own config's version, so an ancestor with another config answers from its cache       | `Cache.h:69` (`isCacheStale`)                                           |    0 |    0 |        9 | Live       | Tests in `config-changes`, no fix yet      |
 | **G.** A scale set to 0 in place: rounding writes public values only when the scale is not 0, so the node keeps the ones rounded at the old scale          | `PixelGrid.cpp:280`                                                     |    0 |    0 |        8 | Live       | None                                       |
 
 A seed can fail for two causes, so the columns do not add up to the totals: two
@@ -119,24 +126,28 @@ the extended pass are 0 too, and so is the pass that draws no errata at all.
 Yoga's live and fresh results at the base, and Chrome 159.0.8154.112 on the same
 boxes. A leaf is written as its text's width and line height.
 
-| Cause | Tree and history                                                                                                                  | Live                | Fresh     | Chrome    |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------- | --------- | --------- |
-| A     | root{height 43} > {min-height 88%}; owner height 436, then none                                                                   | height 384          | 38        | 37.83     |
-| A     | root{width 40} > {content-box, min-height 20, padding-top 50%}; owner width 400, then 200                                         | height 220          | 120       | 40        |
-| B1    | root{height 65} > {flex-shrink 1, aspect-ratio 1} > {flex-basis 69, padding-top 11%}; no size, then width 314                     | padding 7.1499996   | 7.1500015 | -         |
-| C     | row-reverse > leaf 50x13{margin-right 0, margin-start 1, margin-horizontal 7, margin-top auto}; LTR, RTL, then RTL with height 77 | root 51, leaf 50x13 | 44, 43x26 | 58, 50x13 |
-| D     | row > leaf 44x13{min-width 47}; no width, then 40                                                                                 | height 13           | 26        | 13        |
-| D     | row{max-width 16} > leaf 44x7{min-width 33}; height 325, then none                                                                | height 14           | 21        | 14        |
-| E1    | column > row-reverse{padding-top 4} > {align-self baseline} > {margin-right 5, padding-top 58%}; owner height none, then 3        | row 4 high          | 7         | 6.89      |
-| E2    | row{align-items baseline, padding-top 67%} > {} > leaf 74x3{padding-top 18%}, and an empty item; 412x69, then 394x155             | top of the item 335 | 277       | 277.28    |
-| F     | root{height 40} > {height 20} > {min-height 50%}, with errata none; then bit 7 set on the config of the two inner nodes           | height 10           | 20        | -         |
-| G     | root{scale 0, border-left 1} > {scale 1.25}; then that scale set to 0                                                             | left 0.8            | 1         | -         |
+| Cause | Tree and history                                                                                                                  | Live                     | Fresh     | Chrome    |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------- | --------- |
+| A     | root{height 43} > {min-height 88%}; owner height 436, then none                                                                   | height 384               | 38        | 37.83     |
+| A     | root{width 40} > {content-box, min-height 20, padding-top 50%}; owner width 400, then 200                                         | height 220               | 120       | 40        |
+| B1    | root{height 65} > {flex-shrink 1, aspect-ratio 1} > {flex-basis 69, padding-top 11%}; no size, then width 314                     | padding 7.1499996        | 7.1500015 | -         |
+| C     | row-reverse > leaf 50x13{margin-right 0, margin-start 1, margin-horizontal 7, margin-top auto}; LTR, RTL, then RTL with height 77 | root 51, leaf 50x13      | 44, 43x26 | 58, 50x13 |
+| D     | row > leaf 44x13{min-width 47}; no width, then 40                                                                                 | height 13                | 26        | 13        |
+| D     | row{max-width 16} > leaf 44x7{min-width 33}; height 325, then none                                                                | height 14                | 21        | 14        |
+| E1    | column > row{align-items baseline} > {} > {width 20, padding-top 10%}, and an empty item beside {}; owner width none, then 400    | top of the empty item 40 | 2         | 2         |
+| E2    | row{align-items baseline} > {} > {width 20, padding-top 10%}, and an empty item beside {}; owner width none, then 400             | row 40 high              | 2         | 2         |
+| F     | root{height 40} > {height 20} > {min-height 50%}, with errata none; then bit 7 set on the config of the two inner nodes           | height 10                | 20        | -         |
+| G     | root{scale 0, border-left 1} > {scale 1.25}; then that scale set to 0                                                             | left 0.8                 | 1         | -         |
 
 - In the second A tree the fresh 120 is the old behaviour that bit 7 keeps on
   purpose. The defect is only that the live tree gives 220.
-- D is the one cause where only the fresh tree is wrong. The reuse happens inside
-  one layout, so a fix changes fresh layouts. The two branches that fix it keep
-  the old result under errata of their own, 22 and 28.
+- D is the one cause where only the fresh tree is wrong. The reuse happens
+  inside one layout, so a fix changes fresh layouts. The two branches that fix
+  it keep the old result under errata of their own, 22 and 28.
+- The trees of E1 and E2 are the same row, with and without a column around it.
+  A sweep of 33792 such histories without any text differs in 3155, with a
+  percentage padding, height or minimum height, an aspect ratio, or
+  `flex-grow`, and in none with fixed sizes. The final rules leave 0.
 - C is wrong on both sides at the base. With `margins` both give Chrome's 58.
 - B2, B3 and E3 have no hand-written tree. Their shrunk histories (extended
   1162, grid 2050, grid 9531) were run on the branches instead.
@@ -218,11 +229,19 @@ The 0.0001 of the two leaf rules cannot simply go. An exact comparison was tried
 and changed 6 flex and 5 grid seeds in a fresh tree, by up to 22 points: a text
 one float narrower than its line wraps again.
 
-Look first among the entries of this layout, with the tolerance. Then look among
-the older ones without it. For the older ones, add the margins in the direction
-in which the leaf is laid out. `Node::marginForAxis` of `margins` gives the
-left-to-right sum when `LogicalMarginsUseContainerDirection` (bit 20) is set.
-Using the right sum for every entry changed 178 fresh seeds that draw bit 20.
+The rule in the table looks first among the entries of this layout, with the
+tolerance, and then among the older ones without it. For the older ones it adds
+the margins in the direction in which the leaf is laid out:
+`Node::marginForAxis` of `margins` gives the left-to-right sum when
+`LogicalMarginsUseContainerDirection` (bit 20) is set, and using the right sum
+for every entry changed 178 fresh seeds that draw bit 20.
+
+It is enough for this oracle and not in general. When a container answers from
+its cache, its text gets no entry of this layout, so a request one float too
+narrow measures it again and it wraps. [The second
+generator](#a-text-that-breaks-in-its-own-width) finds 14 and 6 such seeds, and
+has a rule that covers B3 without this gap. The margins of the older entries are
+still needed for C.
 
 ### E1 and E3
 
@@ -253,11 +272,16 @@ calls do not change.
 
 ### E2, F and G
 
-- **E2.** When an entry of an earlier layout answers a node, mark the node.
-  `calculateBaseline` then reads the laid out height, not the measured one, of
-  the nodes below it. Reading the laid out height everywhere is simpler and
-  changed one fresh grid seed (4008) by 80 points. In its small tree a text goes
-  from 4 to 6, and Chrome puts it at 2.31, so neither is right.
+- **E2.** Two rules were tried, and both leave 0 seeds here.
+  - The one in the table marks a node that an entry of an earlier layout
+    answered. `calculateBaseline` then reads the laid out height, not the
+    measured one, of the nodes below it. It changes no fresh tree.
+  - Reading the laid out height of every node below the item is simpler. It
+    changed one fresh seed here (grid 4008), and there it is worse: a text that
+    its measure function cut to the height offered moves from 4 to 6, and the
+    two bottoms no longer meet. In [the second generator](#baselines) it is the
+    better one: the first rule leaves 3 seeds there in which the fresh tree is
+    wrong.
 - **F.** Count changes of errata as `RoundingEpoch.h` counts those of the scale.
   When the count moved, walk the tree once and mark dirty each node whose
   config changed. The walk runs only after such a change.
@@ -272,8 +296,8 @@ defects. With every cause above fixed:
 
 | Errata drawn                                         | Seeds that fail |
 | ---------------------------------------------------- | --------------: |
-| As today                                             |             189 |
-| Without bit 22                                       |             134 |
+| As today                                             |             188 |
+| Without bit 22                                       |             133 |
 | Without bit 16                                       |              55 |
 | Without both                                         |               0 |
 | Without both, with every bit that the branches add   |               0 |
@@ -281,7 +305,7 @@ defects. With every cause above fixed:
 | Bit 16 alone                                         |             149 |
 | Bit 22 alone                                         |              43 |
 | Bit 24 alone                                         |             734 |
-| Each other bit alone, 0 to 30                        |               0 |
+| Each other bit alone, 0 to 30 (earlier fixes)        |               0 |
 | No bit                                               |               0 |
 
 So at the base the 220 failing `mismatch` seeds hold 69 real ones, and a new
@@ -324,8 +348,165 @@ The cost is one more extended run.
 - The figures of `nan-fixes` in the second and third set depend on conflicts
   resolved by hand.
 - The branches as they are now. The commits in the table are those tested; some
-  have moved since.
+  have moved since. The small trees and shrunk histories, not the full passes,
+  also ran on `integrate` `fbe4245b`, which holds `percent-bounds-cache` and
+  `bounds`: A, B1 and D are fixed there and the rest is not. Of the newer
+  commits, `baseline` `e0131f3c` still fixes none, `margins` `aabf9ed9` fixes C,
+  and `limits-remeasure` `9ec8b43f` now also A and B1, as it holds
+  `percent-bounds-cache`.
 - Chrome has no counterpart for F and G, which change settings of the engine.
+
+## A second generator
+
+A second program draws random trees of up to 9 nodes and lays each out 8 times.
+It draws other mixes than the oracle, such as owner sizes that move by 0.00005,
+and it compares the right and bottom edges too. All its figures here are from
+40000 seeds, 320000 layouts, for each set of errata.
+
+The engine is not the base of the first part. It is `percent-bounds-cache` with
+`bounds`, where a text asked for an exact size also answers with that size. That
+trial removes the largest cause: its author measured 2421 and 2397 differing
+layouts without it. What it leaves is studied here:
+
+| Compared                          | No errata              | Default errata         |
+| --------------------------------- | ---------------------- | ---------------------- |
+| A live tree against a fresh one   | 341 layouts, 101 seeds | 305 layouts, 91 seeds  |
+| A fresh one against never reusing | 522 layouts, 152 seeds | 378 layouts, 110 seeds |
+
+### Causes
+
+Lines are those of the base. The largest difference is in points, over every
+printed field of the seeds of the group.
+
+| Cause                                                                                                                                      | Place                         | No errata | Default | Largest difference | Fixed by            |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- | --------: | ------: | -----------------: | ------------------- |
+| **H.** An item of a node that turns from flex into grid keeps the right and bottom edges of its flex layout. Grid writes only left and top | `grid/GridLayout.cpp:543-590` |        45 |      44 |                277 | `grid-item-edges`   |
+| **E1**                                                                                                                                     | `CalculateLayout.cpp:1235`    |         4 |       8 |                411 | Tests in `baseline` |
+| **E2**                                                                                                                                     | `Baseline.cpp:58`             |        14 |      17 |                134 | Tests in `baseline` |
+| **E1** or **E2**: fixing either is enough                                                                                                  |                               |         4 |       2 |                 97 | Tests in `baseline` |
+| **E1** and **E2**: it needs both                                                                                                           |                               |         1 |       0 |                185 | Tests in `baseline` |
+| **E3**                                                                                                                                     | `grid/TrackSizing.cpp:252`    |         3 |      11 |                 65 | Tests in `baseline` |
+| **B2**                                                                                                                                     | `MinContent.h:97`             |        21 |       0 |            0.00002 | None                |
+| **B3**                                                                                                                                     | `Cache.cpp:63`, `72`          |         8 |       9 |                 10 | None                |
+| **I.** A text breaks although its box has its own width, because padding was added and taken away again                                    | `CalculateLayout.cpp:212`     |         1 |       0 |                9.7 | None                |
+
+- **Only residue:** all of B2, 7 and 8 of the seeds of B3, and 13079 and 10365
+  of E3. None is above 0.00003.
+- **Above 0.01:** all the others. In B3 those are 27452 and 4208, and both are I
+  underneath: one text broke by residue and the cache kept or hid it.
+- The first oracle cannot see H. It compares left, top, width and height, but
+  not right and bottom. Turning every reuse off does not remove it either: it is
+  not a cache defect.
+
+| Group     | No errata                                                                                                                | Default errata                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| E1        | 5891 12677 21133 24472                                                                                                   | 5891 12677 17172 18763 21133 24472 35497 38610                                                   |
+| E2        | 2077 3604 8092 11440 13991 14668 18763 19345 23441 26718 33868 34096 39367 39954                                         | 992 3604 8265 9031 11440 13991 19345 22457 23441 26718 32090 33271 33781 34096 37590 39367 39954 |
+| E1 or E2  | 1973 6583 9177 36745                                                                                                     | 2319 33559                                                                                       |
+| E1 and E2 | 11369                                                                                                                    |                                                                                                  |
+| E3        | 13079 26846 28655                                                                                                        | 68 5337 5706 10365 13079 17311 18199 26846 28655 30954 34024                                     |
+| B2        | 1823 2139 3071 4774 6985 13326 14513 17500 18303 21226 23779 23887 24437 28793 30452 30547 32097 32511 35541 37631 37984 |                                                                                                  |
+| B3        | 122 4870 5265 6968 19929 27452 30469 35286                                                                               | 4208 4870 5265 10128 15249 17545 22181 30469 35286                                               |
+| I         | 35107                                                                                                                    |                                                                                                  |
+| H         | The other 45                                                                                                             | The other 44                                                                                     |
+
+Small trees, with point scale 0:
+
+| Cause | Tree and history                                            | Live        | Fresh | Chrome |
+| ----- | ----------------------------------------------------------- | ----------- | ----- | ------ |
+| H     | row > {margin-right 14%}, 188x112; then the row is a grid   | right 26.32 | 0     | -      |
+| I     | row{width 200} > row{flex-wrap} > text 14.6x10{padding 1.4} | height 22.8 | 22.8  | 12.8   |
+
+The trees of E1 and E2 are [above](#small-trees). E3 has no tree of its own
+here.
+
+### A text that breaks in its own width
+
+`measureNodeWithMeasureFunc` gives the text the size of its box less its
+padding. A shrink-to-fit box is the text's width plus that padding, rounded to a
+float, so the difference can be one float less than the text needs. The text
+then breaks, and overflows a box that is one line high.
+
+It happens in a fresh tree, at the base and on every engine of this study. In
+the tree of the table, 41 of 356 pairs of text width and padding break. Chrome
+breaks none. It needs `flex-wrap` there, because a wrapping line asks for the
+stretched size again. An embedder whose measure function rounds its widths up
+sees it less.
+
+The tolerance of the leaf cache hides it when an earlier answer happens to fit.
+So whether a text breaks depends on which answers are still in the cache, and
+that is why B3 and D look like cache defects.
+
+The rule tried: a leaf remembers its own width, the one it measures with no
+limit on it, until it is dirty. A request less than 0.0001 below that width is
+measured at that width. The box keeps the size asked for. `MinContent.h:196`
+measures the text too and needs the same rule. The leaf cache can then compare
+exactly.
+
+### Baselines
+
+The rule that reads laid out heights only below a kept layout leaves 18763 and
+23441 with no errata and 22457 with the default ones. In the three the live tree
+is right and the fresh one wrong: the item was laid out, then measured again at
+another size, and its baseline was read after that. Chrome, with texts whose
+baseline is their bottom, agrees with the live tree in all three.
+
+Reading laid out heights everywhere fixes them. It changes 15 of the 640000
+fresh layouts, in 3 seeds of each set of errata.
+
+### All rules together
+
+The last three rows use the first set of [merged branches](#branches) for the
+first oracle, and the trial engine with `grid-item-edges` for the second one.
+"Broken" counts the texts that a fresh tree breaks in their own width.
+
+| Rules                                                                                                                 | First oracle, seeds: flex, grid, extended | Second, differing layouts: none, default | Broken: none, default | Measure calls |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------- | --------------------- | ------------- |
+| None of this study                                                                                                    | -                                         | 341, 305                                 | 542, 374              |               |
+| Those of the first part                                                                                               | 0, 0, 0                                   | 31, 8                                    | 542, 374              | +0.02%        |
+| Baselines read laid out heights everywhere, the leaf cache compares exactly, and the own width is used if it is known | 1, 1, 0                                   | 0, 0                                     | 1, 7                  | +0.3%         |
+| The same, and the own width is always measured first                                                                  | 0, 0, 0                                   | 0, 0                                     | 0, 0                  | +42%          |
+
+- With the last row, a fresh tree also gives the same bits as an engine that
+  never reuses a result, in all 640000 layouts. So there the cache only saves
+  work.
+- The two seeds of the third row are flex 5601 and grid 7187. The live tree is
+  right in both: it knows the text's width from an earlier layout, and the fresh
+  tree never measured it, so there the text breaks.
+- Fresh trees change. In the second generator that is 368 and 189 layouts, in
+  110 and 62 seeds. For the text rule, each change above 0.01 is in a seed where
+  a text broke by residue before. The rest are at most 0.000006.
+- In the first oracle 6 flex, 15 grid and 80 extended seeds change, 21 of the
+  extended by more than 0.001. The 6 flex ones and 4 of the grid ones were
+  reduced: in each, one text in a box of exactly its own width goes from two
+  lines to one.
+
+### Recommendation
+
+1. Merge `grid-item-edges`, and compare right and bottom in the oracle.
+2. In `baseline`: the fix of E1 and E3 above, and laid out heights everywhere
+   for E2. The live trees need no erratum. The few fresh trees that change are a
+   decision to take.
+3. Give the work on exact text answers the rule of the own width. Without it, an
+   exact comparison breaks texts, and the tolerance keeps results that depend on
+   the history. Start with the variant that uses the width only if it is known.
+   It changes fresh trees, always towards one line, so whether it needs an
+   erratum is a decision too. No bit is free.
+4. B2 is one comparison: a kept min-content size holds for exactly its owner
+   width.
+5. Turn the trees of E1, E2, H and I into tests, and run the second generator
+   beside the oracle.
+
+### Not confirmed in this part
+
+- The 11 other grid seeds and the 80 extended ones whose fresh trees change were
+  not reduced.
+- The cost was counted in measure calls of random trees, not in cycles or in the
+  bench scenarios. One more float per leaf may not fit in `LayoutResults`.
+- Chrome was asked about three of the five different seeds that the baseline
+  rule changes. Its text does not break where the generator's does, so only the
+  alignment was compared.
+- `Classic` keeps differing on purpose: 36221 layouts with the third row.
 
 ## Seeds
 
