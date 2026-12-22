@@ -760,6 +760,26 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   million before. No erratum: fresh layouts do not change.
 - **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
+### A line whose growing items all freeze
+
+- **Wrong:** where the first pass froze every growing item and left free space,
+  the second divided it by a flex factor total of 0, or of what rounding left of
+  it: an item without a maximum got an infinite size, and its container NaN, or
+  a size in the hundreds of millions. It took a percentage minimum beside a
+  maximum, under the default errata or `Classic`.
+- **Changed:** such a line freezes and shares the space as css-flexbox-1 §9.7
+  does, until no item is violated
+  ([reference](reference/layout-algorithm.md#free-space-with-no-grow-factor-left)).
+- **Commits:** `a70474e3` and `43ea400c`, tests `a9bcbcea`, `bcf6065f`,
+  `833ef47a` and `2088e833`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** only those lines change, and Chrome 159 agrees with the new sizes.
+  Where rounding left a total below 0, an item was held at its minimum; it now
+  takes the free space. A line where every growing item has a maximum keeps its
+  finite result, even where Chrome gives another. Of 40000 histories of the
+  fuzzer only the one that was not finite changes. No erratum
+  ([errata policy](decisions/0003-errata-policy.md)).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results

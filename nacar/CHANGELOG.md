@@ -46,6 +46,8 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A line whose growing items all reach a limit at once gives the space left to
+  the items held at a minimum, as browsers do, not an infinite or huge size.
 - An item of a grid, or of grid lanes with their experimental feature on, with
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
