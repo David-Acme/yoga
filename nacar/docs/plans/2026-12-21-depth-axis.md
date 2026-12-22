@@ -42,8 +42,8 @@ pointer shows a cost that the table would not have.
 | #   | Part                                                   | State                                                                                                              |
 | --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 0   | The block for rarely used data                         | Done                                                                                                               |
-| 1   | Depth record, style setters and getters                | Next                                                                                                               |
-| 2   | Depth size, padding, insets and alignment              | Next                                                                                                               |
+| 1   | Depth record, style setters and getters                | Done                                                                                                               |
+| 2   | Depth size, padding, insets and alignment              | Done                                                                                                               |
 | 3   | Depth limits and the 3D measure function               | After the rounded cache comparison is fixed: it is the likely cause of the extra history differences the study saw |
 | 4   | Containers along z: grow, shrink and gap               | After 3                                                                                                            |
 | 5   | A rotated box that changes layout, quarter turns first | After 4                                                                                                            |

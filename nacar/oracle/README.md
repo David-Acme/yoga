@@ -74,6 +74,13 @@ times the slowest Clang Debug time.
 | `HistoryOracle.GridPass`                   | yes         | The grid counts equal the committed baseline exactly. Skipped without the grid API. | 10000, from `grid-baseline.txt`        |
 | `HistoryOracle.ExtendedPass`               | yes         | Each extended class's steps and seeds do not rise above the baseline. Skipped without the extended APIs. | 10000, from `extended-baseline.txt` |
 | `HistoryOracle.ExtendedScenarioRoundTripsThroughText` | yes | An extended scenario survives serialize and deserialize. | none |
+| `HistoryOracle.DepthPass` | yes | With depth edits and 3D layouts, no depth or z of the live tree differs from a fresh tree. Skipped without the depth API. | 1000 each of flex, grid and extended |
+
+`nacar_oracle_run --depth` adds the same to a run of any pass: it edits depth
+styles, lays out in 3D, compares depth and z, prints
+`depth_steps <n> seeds <m>` and exits with an error when `n` is not 0. The 2D
+counts and fingerprints of a run without it do not change. CMake detects the API
+by looking for `yoga/YGNodeDepth.h`.
 
 ### The ratchets
 
