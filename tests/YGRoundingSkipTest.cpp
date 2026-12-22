@@ -351,9 +351,9 @@ TEST(YogaTest, rounding_of_a_clone_sees_shared_rows_removed) {
   }
 }
 
-// A clone that sets other children, or none, takes a shared one from its owner,
-// which still holds it, and another tree may then round it elsewhere.
-TEST(YogaTest, rounding_sees_a_child_that_a_clone_let_go) {
+// A clone that sets other children, or none, leaves a shared one with its owner.
+// Another tree may take it from there and round it elsewhere.
+TEST(YogaTest, rounding_sees_a_child_that_another_tree_takes) {
   for (const size_t others : {0, 1}) {
     SCOPED_TRACE(others);
     const Config config;
@@ -368,7 +368,7 @@ TEST(YogaTest, rounding_sees_a_child_that_a_clone_let_go) {
     YGNodeRef third = newBox(config);
     YGNodeRef shifted = addChild(third, config);
     YGNodeStyleSetMargin(shifted, YGEdgeLeft, 0.3F);
-    YGNodeInsertChild(shifted, box, 0);
+    YGNodeSetChildren(shifted, &box, 1);
     layout(third);
     layout(root);
     EXPECT_TRUE(roundedInFull(root));

@@ -731,6 +731,21 @@ TEST(YogaTest, depth_of_a_node_given_another_parent) {
   YGNodeRemoveChild(source, moved);
 }
 
+// A node with a depth style holds its own results, which another parent does
+// not change
+TEST(YogaTest, depth_of_a_node_with_a_depth_style_given_another_parent) {
+  Tree tree;
+  YGNodeRef front = Tree::add(tree.root);
+  YGNodeRef source = Tree::add(tree.root);
+  YGNodeRef own = Tree::add(source);
+  YGNodeStyleSetDepth(own, 20);
+  tree.layout();
+
+  YGNodeRef copy = YGNodeClone(own);
+  YGNodeInsertChild(front, copy, 0);
+  EXPECT_DEPTH(copy, 20, 0);
+}
+
 // A box that becomes display: contents is a box no more, also for its children
 // once it is taken out of the tree
 TEST(YogaTest, depth_of_a_box_that_becomes_contents) {

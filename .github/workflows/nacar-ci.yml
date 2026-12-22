@@ -4,9 +4,10 @@
 # LICENSE file in the root directory of this source tree.
 #
 # nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
-# file builds the C++ core and runs the upstream suite on every platform, builds
-# and hashes the determinism program on each of them, and compares the hashes
-# with the recorded ones. The docs job checks the fork's documentation.
+# file builds the C++ core and runs the upstream suite on every platform, runs
+# the tests with threads under ThreadSanitizer, builds and hashes the
+# determinism program on each platform, and compares the hashes with the
+# recorded ones. The docs job checks the fork's documentation.
 # The oracle job runs the nacar/oracle tests labelled oracle, whose flex and
 # grid passes must match exact baselines, under GCC and Clang. The bench job
 # runs the cachegrind scenarios twice and fails if their counts differ.
@@ -276,6 +277,37 @@ jobs:
           name: determinism-${{ matrix.name }}
           path: determinism.txt
           if-no-files-found: error
+
+  tsan:
+    name: Thread tests [ThreadSanitizer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Build the tests that run threads
+        run: |
+          cmake -S . -B build/tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            "-DCMAKE_C_FLAGS=-fsanitize=thread -O1" \
+            "-DCMAKE_CXX_FLAGS=-fsanitize=thread -O1" \
+            -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread
+          cmake --build build/tsan --target yogathreadtests
+
+      - name: Run them
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: build/tsan/tests/yogathreadtests
 
   determinism:
     name: Compare determinism hashes

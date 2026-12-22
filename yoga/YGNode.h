@@ -40,6 +40,11 @@ YG_EXPORT YGNodeRef YGNodeNewWithConfig(YGConfigConstRef config);
  * Returns a mutable copy of an existing node, with the same context and
  * children, but no owner set. Does not call the function set by
  * YGConfigSetCloneNodeFunc().
+ *
+ * Clones of a tree that no thread writes may be laid out on several threads at
+ * once. Once another tree has taken one of its nodes, with YGNodeSwapChild,
+ * YGNodeSetChildren or YGNodeInsertChild, a tree may only be cloned or freed.
+ * See nacar/docs/reference/threads.md.
  */
 YG_EXPORT YGNodeRef YGNodeClone(YGNodeConstRef node);
 
@@ -127,6 +132,9 @@ YG_EXPORT void YGNodeInsertChild(YGNodeRef node, YGNodeRef child, size_t index);
  * of the replaced one, neither has been changed since and no layout of any tree
  * has run since. After changing the context or a function of a node below the
  * new child, call YGNodeMarkDirty, as after changing it in place.
+ *
+ * A new child taken from another tree belongs to this one: the other tree may
+ * then only be cloned or freed.
  */
 YG_EXPORT void YGNodeSwapChild(YGNodeRef node, YGNodeRef child, size_t index);
 
@@ -142,6 +150,10 @@ YG_EXPORT void YGNodeRemoveAllChildren(YGNodeRef node);
 
 /**
  * Sets children according to the given list of nodes.
+ *
+ * A child that is dropped is reset and released if this node owns it, and left
+ * as it is if another node does. A child taken from another tree belongs to
+ * this one: the other tree may then only be cloned or freed.
  */
 YG_EXPORT void
 YGNodeSetChildren(YGNodeRef owner, const YGNodeRef* children, size_t count);

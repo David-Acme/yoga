@@ -84,7 +84,7 @@ void cloneDepthChildren(Node* node) {
   if (node->hasContentsChildren()) [[unlikely]] {
     for (Node* child : node->getChildren()) {
       if (child->style().display() == Display::Contents) {
-        child->getLayout().setDepthSource(DepthSource::PassThrough);
+        child->setDepthSource(DepthSource::PassThrough);
         // It is no box: nothing may be read from the layout of one it had
         if (NodeDepth* const record = child->getDepth()) {
           record->layout = {};
@@ -207,7 +207,7 @@ void placeChildren(Node* node, bool definite, Containing containing) {
     NodeDepth* const record = child->getDepth();
     const PositionType positionType = child->style().positionType();
     if (record == nullptr) {
-      child->getLayout().setDepthSource(
+      child->setDepthSource(
           positionType == PositionType::Absolute ? DepthSource::ParentAbsolute
                                                  : DepthSource::ParentInFlow);
       continue;
@@ -220,7 +220,7 @@ void placeChildren(Node* node, bool definite, Containing containing) {
         definite,
         containing);
     record->layout = placement.layout;
-    child->getLayout().setDepthSource(DepthSource::Record);
+    child->setDepthSource(DepthSource::Record);
     placeChildren(
         child,
         placement.definite,
@@ -244,7 +244,7 @@ void calculateDepthLayout(Node* root, float ownerDepth) {
   NodeDepth* const record = root->getDepth();
   if (record == nullptr) {
     // A root that takes no depth and holds no depth style is flat
-    root->getLayout().setDepthSource(DepthSource::None);
+    root->setDepthSource(DepthSource::None);
     return;
   }
   sizeFromContent(root);
@@ -273,12 +273,12 @@ void calculateDepthLayout(Node* root, float ownerDepth) {
         resolvedInset(style.position[YGDepthEdgeFront], ownerDepth);
     layout.z = !std::isnan(back) ? back : !std::isnan(front) ? -front : 0.0f;
   }
-  root->getLayout().setDepthSource(DepthSource::Record);
+  root->setDepthSource(DepthSource::Record);
   placeChildren(root, definite, {layout.depth, 0.0f});
 }
 
 DepthLayout depthLayoutOf(const Node* node) {
-  const DepthSource source = node->getLayout().depthSource();
+  const DepthSource source = node->depthSource();
   if (source == DepthSource::Record) {
     return node->getDepth()->layout;
   }
@@ -287,7 +287,7 @@ DepthLayout depthLayoutOf(const Node* node) {
   }
   const Node* parent = node->getOwner();
   while (parent != nullptr &&
-         parent->getLayout().depthSource() == DepthSource::PassThrough) {
+         parent->depthSource() == DepthSource::PassThrough) {
     parent = parent->getOwner();
   }
   if (parent == nullptr || parent->getDepth() == nullptr) {
