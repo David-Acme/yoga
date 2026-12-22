@@ -57,6 +57,23 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   fewer instructions and none takes more: full layouts 0.14% (flat) to 1.9%
   (lists) fewer.
 
+### Edges of a flex direction
+
+- **Slow:** `flexStartEdge`, `flexEndEdge` and `dimension` ended in a fatal
+  error for a direction that is not one of the four. No style can hold one: it
+  keeps the direction in two bits. The branch kept GCC from inlining these
+  one-line functions in some callers.
+- **Changed:** they choose with `isRow`, without that branch.
+  `yoga/algorithm/FlexDirection.h`.
+- **Upstream:** none.
+- **Effect:** no layout change. Of 67 bench scenarios against `38c85089`, 58 take
+  fewer instructions, 0.7% to 3.9%, and none takes more. Over 30 function orders,
+  cycles of a full layout fall 4.9% (nested) and 2.5% (flat), and those of a
+  changed leaf with text 2.2%.
+- **Tried and left out:** the same change in the four edge functions of
+  `Style.h`. All 67 scenarios took fewer instructions, but the cycles rose again:
+  3.2% below the base for nested trees and none for flat ones.
+
 ### Flex-line items in an inline buffer
 
 - **Slow:** every flex line of every container allocated a list.
@@ -607,6 +624,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/node/NodeAtomic.h`.
 - **Effect:** none on layouts. `Node::setLayout` resets the record.
 - **Decision:** [the depth record's byte](decisions/0033-depth-record-byte.md).
+
 ### Right and bottom edges of a grid item
 
 - **Wrong:** grid and grid lanes place an item by `left` and `top`, so

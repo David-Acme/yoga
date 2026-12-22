@@ -9,7 +9,6 @@
 
 #include <yoga/Yoga.h>
 
-#include <yoga/debug/AssertFatal.h>
 #include <yoga/enums/Dimension.h>
 #include <yoga/enums/Direction.h>
 #include <yoga/enums/Edge.h>
@@ -51,33 +50,21 @@ inline FlexDirection resolveCrossDirection(
 }
 
 inline PhysicalEdge flexStartEdge(FlexDirection flexDirection) {
-  switch (flexDirection) {
-    case FlexDirection::Column:
-      return PhysicalEdge::Top;
-    case FlexDirection::ColumnReverse:
-      return PhysicalEdge::Bottom;
-    case FlexDirection::Row:
-      return PhysicalEdge::Left;
-    case FlexDirection::RowReverse:
-      return PhysicalEdge::Right;
-    default:
-      fatalWithMessage("Invalid FlexDirection");
+  if (isRow(flexDirection)) {
+    return flexDirection == FlexDirection::Row ? PhysicalEdge::Left
+                                               : PhysicalEdge::Right;
   }
+  return flexDirection == FlexDirection::Column ? PhysicalEdge::Top
+                                                : PhysicalEdge::Bottom;
 }
 
 inline PhysicalEdge flexEndEdge(FlexDirection flexDirection) {
-  switch (flexDirection) {
-    case FlexDirection::Column:
-      return PhysicalEdge::Bottom;
-    case FlexDirection::ColumnReverse:
-      return PhysicalEdge::Top;
-    case FlexDirection::Row:
-      return PhysicalEdge::Right;
-    case FlexDirection::RowReverse:
-      return PhysicalEdge::Left;
-    default:
-      fatalWithMessage("Invalid FlexDirection");
+  if (isRow(flexDirection)) {
+    return flexDirection == FlexDirection::Row ? PhysicalEdge::Right
+                                               : PhysicalEdge::Left;
   }
+  return flexDirection == FlexDirection::Column ? PhysicalEdge::Bottom
+                                                : PhysicalEdge::Top;
 }
 
 inline PhysicalEdge inlineStartEdge(
@@ -103,18 +90,7 @@ inline PhysicalEdge inlineEndEdge(
 }
 
 inline Dimension dimension(FlexDirection flexDirection) {
-  switch (flexDirection) {
-    case FlexDirection::Column:
-      return Dimension::Height;
-    case FlexDirection::ColumnReverse:
-      return Dimension::Height;
-    case FlexDirection::Row:
-      return Dimension::Width;
-    case FlexDirection::RowReverse:
-      return Dimension::Width;
-    default:
-      fatalWithMessage("Invalid FlexDirection");
-  }
+  return isRow(flexDirection) ? Dimension::Width : Dimension::Height;
 }
 
 } // namespace facebook::yoga
