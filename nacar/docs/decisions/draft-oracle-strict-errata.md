@@ -24,8 +24,9 @@ The grid pass drew no grid lanes, so no history check ran
   is drawn without an edit.
 - The extended pass draws the mask without the three and compares as before.
 - A second test runs the same seeds with every erratum. It fails on a throw, a
-  crash, a non-finite value, a dirty node, a changed original of a clone or a
-  rounding failure. It prints its mismatches and grid rule steps and does not
+  crash, a non-finite value, a dirty node, a changed original of a clone, a
+  container that misses the overflow of an item or a rounding failure. It
+  prints its mismatches, grid rule steps and overflow steps and does not
   compare them.
 - Grid lanes are a share of the grid pass with seeds, a test and an exact
   baseline of their own, so the plain grid trees do not change.

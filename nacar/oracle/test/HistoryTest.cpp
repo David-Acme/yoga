@@ -385,6 +385,11 @@ void expectExtendedHistoryPass(const char* path) {
   EXPECT_EQ(totals.roundingSteps, 0U)
       << "layouts with a value a full rounding pass changes, or with a changed "
          "box that hasNewLayout does not lead to";
+  EXPECT_EQ(totals.silentSteps, 0U)
+      << "extended layouts with a container that does not report the overflow "
+         "of an item";
+  std::cout << "expected overflow_steps " << totals.overflowSteps << " seeds "
+            << totals.overflowSeeds << "\n";
   for (std::size_t index = 0; index < nacar::oracle::FAILURE_KIND_COUNT;
        ++index) {
     const auto kind = static_cast<FailureKind>(index);
