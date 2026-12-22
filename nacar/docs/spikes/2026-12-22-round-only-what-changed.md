@@ -18,7 +18,7 @@ still write, bit for bit, what a pass over the whole tree writes?
 
 Only a performed layout of a node writes the positions of its children, so a
 performed layout clears the node's stamp, and its owners are being laid out too.
-Four cases break the second half of that sentence, and each clears the stamps
+Three cases break the second half of that sentence, and each clears the stamps
 itself:
 
 | Case | Why the owners do not know |
@@ -26,7 +26,9 @@ itself:
 | Absolute child of a static box | The containing block higher up positions it |
 | Baseline aligned grid item | Track sizing lays it out in every run, also while the grid is only measured, and the grid may then keep its layout |
 | Layout started on a node with an owner | The owner takes no part |
-| Child moved between trees without a layout (`YGNodeSwapChild`) | Nothing is laid out |
+
+`YGNodeSwapChild` needs nothing of its own: it marks the parent dirty, unless the
+new child is a clean clone of the replaced one, which holds the same values.
 
 The second case was not found by reading the code. The history oracle found it,
 in one of 3000 grid seeds at a scale of 1.

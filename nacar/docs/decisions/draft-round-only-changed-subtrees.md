@@ -21,8 +21,20 @@ stamp is the current one and the part of a pixel is the same. The rules are in
 
 The stamp is cleared by what writes a layout: a performed layout of the node, an
 absolute child placed below static boxes, a grid item laid out while its grid is
-only measured, and a change of parent. A count shared by the process makes every
-tree visit again after a change that alters rounding with no layout.
+only measured, and a layout started on a node with an owner. A count shared by
+the process makes every tree visit again after a change that alters rounding
+with no layout.
+
+A pass that can change a node without a layout of it must tell the embedder. It
+compares the public values it is about to write with those there, wherever the
+node or a node above it does not already have `hasNewLayout`, and sets the flag
+on what differs and on the way to it
+([reference](../reference/layout-algorithm.md#the-new-layout-flag)).
+
+A layout of a node with an owner that is answered from the cache leaves its
+public size as it was. Before, it wrote the unrounded size there, and only a
+root was rounded again, so the second of two equal calls gave another result
+than the first. That result depended on the history, so the fix has no erratum.
 
 A full pass over the tree stays as the check: `isRoundedAsByFullPass` runs the
 same code without writing and without skipping.
@@ -33,7 +45,8 @@ same code without writing and without skipping.
   it. A row that grows by whole pixels moves the rows below without visiting
   them. The figures are in the
   [study](../spikes/2026-12-22-round-only-what-changed.md).
-- The public results and the has-new-layout flags are those of a full pass.
+- The public results are those of a full pass. The has-new-layout flags cover
+  what that pass changes, which a pass from unrounded edges did not do before.
 - Always visited: a `Text` node with children, and every node above a descendant
   that has another point scale factor.
 - A `Node` stays 680 bytes: the unrounded size is the raw size, which frees the

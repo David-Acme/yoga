@@ -316,8 +316,8 @@ TEST(YogaTest, rounding_of_a_clone_sees_the_cell_of_a_freed_row_move) {
   }
 }
 
-// A change of config or type marks the original's path dirty, not the clone that
-// shares the node, whose public values it changes all the same.
+// A change of config or type marks the original's path dirty, not the clone
+// that shares the node, whose public values it changes all the same.
 TEST(YogaTest, rounding_of_a_clone_sees_a_config_set_on_a_shared_node) {
   const Config config;
   const Config other{3.0F};

@@ -115,6 +115,9 @@ struct PixelFrame {
   // The public leading edge, from that pixel
   double publicLeft;
   double publicTop;
+  // Whether the node and every node above it have hasNewLayout, so that the
+  // code that embeds Yoga reads its children
+  bool flagged;
 
   // A coordinate counted from the frame's pixel, in points from the origin
   double points(const double whole, const double edge) const {
@@ -130,7 +133,8 @@ struct RoundingPass {
 };
 
 struct Rounded {
-  // Without writing: some public value is not the one this pass writes
+  // Without writing: some public value is not the one this pass writes.
+  // Writing: one was changed below a node that did not have the flag
   bool differs;
   // The subtree comes out the same wherever a whole number of pixels takes it
   bool uniform;
@@ -191,6 +195,7 @@ Rounded roundChildren(
         ? roundLayoutResults<false, write, skip>(child, frame, pass)
         : roundLayoutResults<true, write, skip>(child, frame, pass);
     result.uniform &= rounded.uniform;
+    result.differs |= rounded.differs;
     if constexpr (!write) {
       if (rounded.differs) {
         return {true, false};
@@ -212,7 +217,15 @@ Rounded roundLayoutResults(
   if (node->style().display() == Display::Contents &&
       node->getOwner() != nullptr) {
     if constexpr (withSubtree) {
-      return roundChildren<write, skip>(node, parent, pass);
+      PixelFrame frame = parent;
+      frame.flagged = parent.flagged && node->getHasNewLayout();
+      const Rounded result = roundChildren<write, skip>(node, frame, pass);
+      if constexpr (write) {
+        if (result.differs) {
+          node->setHasNewLayout(true);
+        }
+      }
+      return result;
     } else {
       return {false, true};
     }
@@ -263,6 +276,10 @@ Rounded roundLayoutResults(
   // If a node has a custom measure function we never want to round down its
   // size as this could lead to unwanted text truncation.
   const bool textRounding = node->getNodeType() == NodeType::Text;
+
+  // Whether the code that embeds Yoga reads this node already
+  const bool flagged = parent.flagged && node->getHasNewLayout();
+  bool changed = false;
 
   if (scale != 0.0) {
     float left = 0;
@@ -340,25 +357,40 @@ Rounded roundLayoutResults(
       height = canonical(height);
     }
 
+    const auto differs = [&] {
+      return !isSameValue(left, layout.position(PhysicalEdge::Left)) ||
+          !isSameValue(top, layout.position(PhysicalEdge::Top)) ||
+          !isSameValue(width, layout.dimension(Dimension::Width)) ||
+          !isSameValue(height, layout.dimension(Dimension::Height));
+    };
     if constexpr (write) {
+      // Only a node that is not read already needs to say that it changed
+      if (!flagged) {
+        changed = differs();
+      }
       layout.setRoundedPosition(left, PhysicalEdge::Left);
       layout.setRoundedPosition(top, PhysicalEdge::Top);
       layout.setRoundedDimension(Dimension::Width, width);
       layout.setRoundedDimension(Dimension::Height, height);
-    } else if (
-        !isSameValue(left, layout.position(PhysicalEdge::Left)) ||
-        !isSameValue(top, layout.position(PhysicalEdge::Top)) ||
-        !isSameValue(width, layout.dimension(Dimension::Width)) ||
-        !isSameValue(height, layout.dimension(Dimension::Height))) {
+    } else if (differs()) {
       return {true, false};
     }
   }
 
-  if constexpr (!withSubtree) {
-    return {false, sameScale};
-  } else {
+  // Flags a node whose values, or whose subtree's, this pass changed
+  const auto flagChange = [&](const bool hasChanged) {
+    if constexpr (write) {
+      if (hasChanged) {
+        node->setHasNewLayout(true);
+      }
+    }
+    return hasChanged;
+  };
 
-    PixelFrame frame{scale, 0, 0, x, y, edgeLeft, edgeTop};
+  if constexpr (!withSubtree) {
+    return {flagChange(changed), sameScale};
+  } else {
+    PixelFrame frame{scale, 0, 0, x, y, edgeLeft, edgeTop, flagged};
     if (scale != 0) {
       double whole = 0;
       splitPixel(x, whole, frame.left);
@@ -375,7 +407,7 @@ Rounded roundLayoutResults(
     const uint32_t roundedAt = layout.roundingEpoch();
     if constexpr (skip) {
       if (roundedAt == pass.epoch && samePhase) {
-        return {false, sameScale};
+        return {flagChange(changed), sameScale};
       }
     }
     if constexpr (write) {
@@ -395,7 +427,7 @@ Rounded roundLayoutResults(
           phaseTop,
           result.uniform ? pass.epoch : LayoutResults::kRoundedInPlace);
     }
-    return {result.differs, sameScale && result.uniform};
+    return {flagChange(changed || result.differs), sameScale && result.uniform};
   }
 }
 
@@ -408,7 +440,8 @@ PixelFrame rootFrame(const yoga::Node* const node) {
       0,
       0,
       0,
-      0};
+      0,
+      true};
 }
 
 // The pass as it was before the fix: it reads the layout the previous pass

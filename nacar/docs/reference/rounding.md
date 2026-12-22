@@ -48,6 +48,8 @@ path to what changed and the siblings along it, not the whole tree.
   visiting them. By a fraction of a pixel, they are visited.
 - A root answered from its cache that did not move is rounded alone.
 - The result is bit for bit that of a pass over the whole tree.
+- What the pass changes it flags
+  ([the new-layout flag](layout-algorithm.md#the-new-layout-flag)).
 
 Some subtrees are always visited: a `Text` node with children, and every node
 above a descendant that has another point scale factor.
@@ -65,8 +67,8 @@ A change that alters rounding without a layout makes the next pass visit again:
 Adding and removing children also marks the tree dirty, so it is laid out
 again, and so does `YGNodeSwapChild` unless the new child is a
 [clean clone](measurement-cache.md#a-child-replaced-by-ygnodeswapchild) of the
-replaced one, which holds the same values. `layoutData->roundedNodes` of the `LayoutPassEnd` event counts the nodes
-a pass computed.
+replaced one, which holds the same values. `layoutData->roundedNodes` of the
+`LayoutPassEnd` event counts the nodes a pass computed.
 
 ## How a skip stays exact
 

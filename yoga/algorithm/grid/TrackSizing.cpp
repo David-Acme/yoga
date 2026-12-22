@@ -264,8 +264,13 @@ void TrackSizing::shimBaselineAlignedItems() {
         depth,
         generationCount);
     // This lays out the item even while its grid is only measured, and then no
-    // node above it says that its public layout was written over
+    // node above it says that its public layout was written over, to rounding
+    // or to the code that embeds Yoga
     markRoundingStaleUpwards(item.node->getOwner());
+    for (auto* owner = item.node->getOwner(); owner != nullptr;
+         owner = owner->getOwner()) {
+      owner->setHasNewLayout(true);
+    }
 
     itemBaselines[i] = calculateBaseline(item.node) +
         item.node->style().computeInlineStartMargin(

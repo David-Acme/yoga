@@ -12,8 +12,10 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -269,33 +271,47 @@ TEST(YogaTest, rounding_flags_hold_through_a_layout_of_an_inner_node) {
   EXPECT_EQ(stale(tree.root, view), 0);
 }
 
-// A grid lays out a baseline aligned item even when the grid is only measured:
-// no node above the item says that it was laid out
+// A grid lays out a baseline aligned item even when the grid is only measured.
+// Here the box that holds the grid is then answered from its cache, so nothing
+// says that the grid was laid out.
 TEST(YogaTest, rounding_flags_the_way_to_an_item_of_a_measured_grid) {
   YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetAlignSelf(box, YGAlignFlexStart);
+  YGNodeStyleSetFlexShrink(box, 1);
+  YGNodeInsertChild(root, box, 0);
   YGNodeRef grid = YGNodeNew();
   YGNodeStyleSetDisplay(grid, YGDisplayGrid);
   YGNodeStyleSetGridTemplateColumnsCount(grid, 1);
-  YGNodeStyleSetGridTemplateColumn(grid, 0, YGGridTrackTypePercent, 43);
-  YGNodeInsertChild(root, grid, 0);
+  YGNodeStyleSetGridTemplateColumn(grid, 0, YGGridTrackTypePercent, 50);
+  YGNodeStyleSetHeightPercent(grid, 50);
+  YGNodeInsertChild(box, grid, 0);
   YGNodeRef item = YGNodeNew();
   YGNodeStyleSetAlignSelf(item, YGAlignBaseline);
-  YGNodeStyleSetPaddingPercent(item, YGEdgeTop, 31);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeTop, 10);
+  // Whole numbers, so that rounding does not change what the grid wrote
   YGNodeSetMeasureFunc(
       item,
       [](YGNodeConstRef,
          float width,
          YGMeasureMode widthMode,
-         float,
-         YGMeasureMode) {
-        return widthMode == YGMeasureModeUndefined ? YGSize{60, 7}
-                                                   : YGSize{width, 56};
+         float height,
+         YGMeasureMode heightMode) {
+        return YGSize{
+            widthMode == YGMeasureModeUndefined ? 60
+                : widthMode == YGMeasureModeExactly
+                ? width
+                : std::floor(std::min(width, 60.0F)),
+            heightMode == YGMeasureModeExactly        ? height
+                : widthMode == YGMeasureModeUndefined ? 7
+                                                      : 56};
       });
   YGNodeInsertChild(grid, item, 0);
   View view;
-  layout(root);
+  YGNodeCalculateLayout(root, YGUndefined, 100, YGDirectionLTR);
   read(root, view);
-  YGNodeCalculateLayout(root, YGUndefined, 455, YGDirectionLTR);
+  YGNodeCalculateLayout(root, 80, 100, YGDirectionLTR);
   read(root, view);
   EXPECT_EQ(stale(root, view), 0);
   YGNodeFreeRecursive(root);

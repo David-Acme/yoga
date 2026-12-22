@@ -26,7 +26,8 @@ upstream `b38f9324`.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
-  touching. A rounding pass can call the clone callback. The erratum
+  touching. A rounding pass can call the clone callback, and sets the
+  new-layout flag on the nodes it changes. The erratum
   `PixelGridRoundingFeedsLayout` restores the old results.
 - An out-of-range child or grid track index is a fatal error
   ([react/yoga#1971](https://github.com/react/yoga/pull/1971),
@@ -36,6 +37,8 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A second `YGNodeCalculateLayout` on a node that has a parent no longer gives it
+  an unrounded size.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.

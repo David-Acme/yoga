@@ -185,6 +185,10 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   `gentest/src/buildLayoutTree.ts`, `tests/NodeSizeTest.cpp`,
   `yoga/numeric/Comparison.h` (names the tolerance), and the generated rounding and static-position tests
   in C++, Java and JavaScript.
+- **Flags:** rounding sets `hasNewLayout` on each node whose public values it
+  changes and on the way to it
+  ([reference](reference/layout-algorithm.md#the-new-layout-flag)). A cached
+  subtree that a move rounds differently changes without being laid out.
 - **Commits:** from `e1e4332c` on `rounding-final`.
 - **Upstream:** react/yoga#2067, react/yoga#2215, and the open
   react/yoga#2068.
@@ -196,6 +200,17 @@ Only pixel rounding adds an [erratum](reference/errata.md).
   hide. Extended pass `grid` 14498 / 2294 to 1332 / 394 (against `7a01af0d`, both with the present rule). `Node`
   grows by 16 bytes. The instructions are in the next entry.
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
+
+### A cached layout of a node with a parent
+
+- **Wrong:** `YGNodeCalculateLayout` on a node that has an owner, answered from
+  the cache, wrote the node's unrounded size over its public size, and only a
+  root was rounded again. Two equal calls gave 33 and then 33.4.
+- **Changed:** `calculateLayout` in `CalculateLayout.cpp` keeps the public size
+  of such a node. It has no erratum: the old result depended on what had been
+  laid out before.
+- **Upstream:** `b38f9324` writes the same unrounded size.
+- **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 
 ### Round only the subtrees that changed
 

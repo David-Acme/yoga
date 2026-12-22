@@ -19,6 +19,24 @@ How one call to `YGNodeCalculateLayout` computes a tree today. The code is in
 4. It calls `calculateLayoutInternal` for a full layout.
 5. It positions the root and [rounds](rounding.md) the results.
 
+## The new-layout flag
+
+`hasNewLayout` tells the code that embeds Yoga where to look: it starts at the
+node it laid out, reads each node that has the flag, clears it, and goes on to
+the children. Following the flags that way gives the same public values as
+reading the whole tree under that node.
+
+- A full layout sets the flag on each node it lays out.
+- Rounding sets it on each node whose public position or size it changes, and on
+  every node between the root and that node, `display: contents` ones included.
+  It sets none where neither the node nor anything below it changed. The pass of
+  the erratum [`PixelGridRoundingFeedsLayout`](errata.md) sets none.
+- A grid that lays out a baseline aligned item while the grid is only measured
+  sets it on the nodes above the item.
+
+A layout started on a node that has an owner, and answered from the cache,
+changes no public value.
+
 ## One node
 
 `calculateLayoutInternal` is the entry for every node. It first asks the

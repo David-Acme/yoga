@@ -206,7 +206,8 @@ inline std::string axisProblem(const Axis& axis, double scale, GridKind kind) {
     }
     const auto pixels = axis.unroundedSize * scale;
     const auto whole = std::round(pixels) / scale;
-    const auto size = facebook::yoga::inexactEquals(std::round(pixels), pixels) ||
+    const auto size =
+        facebook::yoga::inexactEquals(std::round(pixels), pixels) ||
             static_cast<float>(whole) == static_cast<float>(axis.unroundedSize)
         ? whole
         : ceilToGrid(axis.unroundedEdge + axis.unroundedSize, scale) -
