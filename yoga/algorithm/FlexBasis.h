@@ -14,6 +14,7 @@
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/SizingMode.h>
@@ -308,9 +309,7 @@ inline float stretchedTransferMargin(
 }
 
 // CSS Sizing §4.1 applies the ratio to the box selected by box-sizing
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -334,9 +333,7 @@ inline float transferContentBoxAspectRatio(
       style.computePaddingAndBorderForDimension(direction, to, ownerWidth);
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -365,9 +362,7 @@ inline float transferBoundedContentBoxCrossSize(
       style, usedCrossSize, crossDimension, direction, ownerWidth);
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif

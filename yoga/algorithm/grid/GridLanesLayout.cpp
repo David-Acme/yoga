@@ -7,6 +7,7 @@
 
 #include <cassert>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/grid/GridLanesLayout.h>
 
 #include <yoga/algorithm/Align.h>
@@ -52,9 +53,7 @@ struct LinePlacements {
 
 // Never inlined: the view of the children by `order` must not be in the frame
 // that recurses into the items.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 LinePlacements placeItemsByLines(
     const yoga::Node* node,
     bool lanesAreColumns,

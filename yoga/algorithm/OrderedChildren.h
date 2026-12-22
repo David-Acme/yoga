@@ -15,6 +15,7 @@
 #include <span>
 #include <vector>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/node/Node.h>
 
 namespace facebook::yoga {
@@ -67,9 +68,7 @@ class OrderedChildren {
 
   // flatten and sortByOrder stay out of line: inlined, the registers they use
   // are saved by every container, including those that need neither.
-#if __has_cpp_attribute(gnu::noinline)
-  [[gnu::noinline]]
-#endif
+  YOGA_NOINLINE
   void flatten(const yoga::Node* node) {
     copy_.emplace(collectLayoutChildren(node, nullptr));
     collectLayoutChildren(node, copy_->data());
@@ -96,9 +95,7 @@ class OrderedChildren {
     return count;
   }
 
-#if __has_cpp_attribute(gnu::noinline)
-  [[gnu::noinline]]
-#endif
+  YOGA_NOINLINE
   void sortByOrder() {
     if (children_.size() <= kInlineCapacity) {
       // Stable insertion sort: equal `order` keeps document order.

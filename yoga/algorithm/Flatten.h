@@ -19,7 +19,7 @@
 #define YOGA_FLATTEN
 #endif
 
-// Keeps a function out of line: where a flattened caller stops
+// Keeps a function out of line, which is also where a flattened caller stops
 #if __has_cpp_attribute(gnu::noinline)
 #define YOGA_NOINLINE [[gnu::noinline]]
 #else
