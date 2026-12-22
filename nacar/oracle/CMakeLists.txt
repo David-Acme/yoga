@@ -23,6 +23,11 @@ nacar_oracle_feature(YGNodeStyle.h YGNodeStyleSetOrder NACAR_ORACLE_HAS_ORDER)
 nacar_oracle_feature(YGNodeStyle.h YGNodeStyleSetGridArea NACAR_ORACLE_HAS_GRID)
 nacar_oracle_feature(YGEnums.h YGJustifyAuto NACAR_ORACLE_HAS_CSS_NORMAL)
 nacar_oracle_feature(YGNodeStyle.h "YGValue +YGNodeStyleGetGap" NACAR_ORACLE_HAS_GAP_VALUE)
+if(EXISTS ${NACAR_ORACLE_SOURCE_ROOT}/yoga/YGNodeDepth.h)
+  set(NACAR_ORACLE_HAS_DEPTH 1)
+else()
+  set(NACAR_ORACLE_HAS_DEPTH 0)
+endif()
 nacar_oracle_feature(YGNode.h YGNodeClone NACAR_ORACLE_HAS_CLONE)
 nacar_oracle_feature(YGNode.h YGNodeSetNodeType NACAR_ORACLE_HAS_NODE_TYPE)
 nacar_oracle_feature(YGConfig.h YGConfigSetErrata NACAR_ORACLE_HAS_ERRATA_SET)
@@ -48,7 +53,8 @@ target_compile_definitions(nacar_oracle PUBLIC
   NACAR_ORACLE_HAS_GRID=${NACAR_ORACLE_HAS_GRID}
   NACAR_ORACLE_HAS_CSS_NORMAL=${NACAR_ORACLE_HAS_CSS_NORMAL}
   NACAR_ORACLE_HAS_GAP_VALUE=${NACAR_ORACLE_HAS_GAP_VALUE}
-  NACAR_ORACLE_HAS_EXTENDED=${NACAR_ORACLE_HAS_EXTENDED})
+  NACAR_ORACLE_HAS_EXTENDED=${NACAR_ORACLE_HAS_EXTENDED}
+  NACAR_ORACLE_HAS_DEPTH=${NACAR_ORACLE_HAS_DEPTH})
 
 add_executable(nacar_oracle_run src/Cli.cpp)
 target_link_libraries(nacar_oracle_run PRIVATE nacar_oracle)

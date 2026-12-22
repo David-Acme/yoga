@@ -41,6 +41,9 @@ void YGNodeCopyStyle(YGNodeRef dstNode, YGNodeConstRef srcNode) {
   auto dst = resolveRef(dstNode);
   auto src = resolveRef(srcNode);
 
+  // Leaves the 2D tree clean, as every depth edit does
+  dst->setDepthStyle(src->getDepthStyle());
+
   if (dst->style() != src->style()) {
     const bool wasContents = dst->style().display() == Display::Contents;
     dst->setStyle(src->style());

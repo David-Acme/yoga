@@ -6,7 +6,7 @@
 # nacar's CI for the Yoga fork. Upstream's workflows are disabled here. This
 # file builds the C++ core and runs the upstream suite on every platform, builds
 # and hashes the determinism program on each of them, and compares the hashes
-# with the recorded one. The docs job checks the fork's documentation.
+# with the recorded ones. The docs job checks the fork's documentation.
 # The oracle job runs the nacar/oracle tests labelled oracle, whose flex and
 # grid passes must match exact baselines, under GCC and Clang. The bench job
 # runs the cachegrind scenarios twice and fails if their counts differ.
@@ -262,8 +262,9 @@ jobs:
         run: |
           set -euo pipefail
           "$PROGRAM" | tr -d '\r' > determinism.txt
+          grep -Eq '^depth sha256 [0-9a-f]{64}$' determinism.txt
           grep -Eq '^total sha256 [0-9a-f]{64}$' determinism.txt
-          tail -n 1 determinism.txt
+          grep -E '^(total|depth) sha256 ' determinism.txt
 
       - name: Upload determinism hash
         if: ${{ !cancelled() }}
@@ -291,11 +292,13 @@ jobs:
           pattern: determinism-*
           path: hashes
 
-      - name: Compare with the recorded hash
+      - name: Compare with the recorded hashes
         shell: bash
         run: |
           set -euo pipefail
-          expected=$(cat nacar/determinism/expected-sha256.txt)
+          # The file records the 2D layout's hash, then the depth axis's
+          names=(total depth)
+          mapfile -t expected < nacar/determinism/expected-sha256.txt
           files=$(find hashes -name determinism.txt | sort)
           if [ -z "$files" ]; then
             echo "::error::no determinism hashes were uploaded"
@@ -304,12 +307,14 @@ jobs:
           status=0
           while read -r file; do
             label=$(basename "$(dirname "$file")")
-            digest=$(sed -n 's/^total sha256 //p' "$file")
-            echo "${digest:-none} ${label#determinism-}"
-            if [ "$digest" != "$expected" ]; then
-              echo "::error::${label#determinism-} does not give the hash in nacar/determinism/expected-sha256.txt"
-              status=1
-            fi
+            for i in "${!names[@]}"; do
+              digest=$(sed -n "s/^${names[i]} sha256 //p" "$file")
+              echo "${digest:-none} ${names[i]} ${label#determinism-}"
+              if [ "$digest" != "${expected[i]}" ]; then
+                echo "::error::${label#determinism-} does not give the ${names[i]} hash in nacar/determinism/expected-sha256.txt"
+                status=1
+              fi
+            done
           done <<< "$files"
           exit "$status"
 

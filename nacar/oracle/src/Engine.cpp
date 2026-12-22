@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "nacar/oracle/src/Depth.h"
 #include "nacar/oracle/src/Extended.h"
 #include "nacar/oracle/src/Layout.h"
 #include "nacar/oracle/src/Model.h"
@@ -264,14 +265,50 @@ void verify(
     std::size_t step,
     const std::string& label,
     Report& report,
-    const RunOptions& options) {
+    const RunOptions& options,
+    std::uint64_t entropy) {
   const auto direction = layout.rtl ? YGDirectionRTL : YGDirectionLTR;
-  YGNodeCalculateLayout(live.ref(0), layout.width, layout.height, direction);
+  const auto calculate = [&](YGNodeRef root) {
+    if (options.depth) {
+      layoutWithDepth(root, layout.width, layout.height, direction, entropy);
+    } else {
+      YGNodeCalculateLayout(root, layout.width, layout.height, direction);
+    }
+  };
+  calculate(live.ref(0));
   if (hasDirtyNode(live.ref(0))) {
     report.dirtySteps += 1;
   }
   FreshTree fresh{model};
-  YGNodeCalculateLayout(fresh.root(), layout.width, layout.height, direction);
+  if (options.depth) {
+    for (const auto node : model.alive()) {
+      copyDepthStyle(live.ref(node), fresh.ref(node));
+    }
+  }
+  calculate(fresh.root());
+
+  if (options.depth) {
+    bool differs = false;
+    for (const auto node : model.alive()) {
+      const auto actual = readDepth(live.ref(node));
+      const auto expected = readDepth(fresh.ref(node));
+      for (const auto word : {actual[0], actual[1], expected[0], expected[1]}) {
+        report.fingerprint = fold(report.fingerprint, word);
+      }
+      if (!differs && (actual != expected || !isFinite(actual))) {
+        differs = true;
+        report.depthSteps += 1;
+        if (report.depthDetail.empty()) {
+          report.depthDetail = "step " + std::to_string(step) + " " + label +
+              " node " + std::to_string(node) + " live depth and z " +
+              describe(std::bit_cast<float>(actual[0])) + " " +
+              describe(std::bit_cast<float>(actual[1])) + " fresh " +
+              describe(std::bit_cast<float>(expected[0])) + " " +
+              describe(std::bit_cast<float>(expected[1]));
+        }
+      }
+    }
+  }
 
   StepFailure failure;
   failure.step = step;
@@ -425,13 +462,21 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
     }
     for (step = 0; step < scenario.steps.size(); ++step) {
       edits.clear();
+      const auto entropy = scenario.steps[step].entropy;
+      if (options.depth) {
+        std::vector<YGNodeRef> nodes;
+        for (const auto node : model.alive()) {
+          nodes.push_back(live.ref(node));
+        }
+        editDepth(entropy, nodes);
+      }
       const auto label = planStep(model, scenario.steps[step], edits);
       const bool laidOut =
           options.layoutEveryStep || step + 1 == scenario.steps.size();
       for (const auto& edit : edits) {
         if (edit.kind == EditKind::Layout) {
           if (laidOut) {
-            verify(model, live, edit, step, label, report, options);
+            verify(model, live, edit, step, label, report, options, entropy);
           }
         } else {
           live.apply(edit);

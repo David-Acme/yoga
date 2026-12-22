@@ -90,6 +90,27 @@ None of them adds an [erratum](reference/errata.md).
   not change beyond the noise. Results are identical.
 - **Decision:** [0011](decisions/0011-rare-node-data.md).
 
+### An optional depth axis
+
+- **Missing:** layout had two axes, so 3D content took no part in it.
+- **Changed:** depth styles and `YGNodeCalculateLayout3D`, which finds the depth
+  and z of each node after the 2D layout ([depth](reference/depth.md)). New
+  files `yoga/YGNodeDepth.{h,cpp}`, `yoga/algorithm/CalculateDepth.{h,cpp}` and
+  `yoga/node/NodeDepth.h`. Edited: `yoga/node/Node.{h,cpp}`, `NodeRareData.h`,
+  `LayoutResults.{h,cpp}`, `yoga/YGNode.cpp`, `YGNodeStyle.cpp`, `Yoga.h` and
+  `module.modulemap`.
+- **Commits:** `3de049db`, `4f649886`, `1b490d08`, `2d871979`, `b89dd71e`,
+  `23e6699b` and `9ad7e1cf`, tests `a423d363`, `11536c84`, `e697525b`,
+  `0c79e701`, `a034e671`, `d14e96ae`, `51d8d292` and `c3925646`, oracle
+  `14c2e7bb`, determinism `547883ff`.
+- **Upstream:** none.
+- **Effect:** a tree without depth keeps its node sizes and the 2D layout
+  algorithm. Inserting, swapping, setting and copying the style of nodes check
+  for depth. A node with a block of rarely used data has 8 more bytes in it.
+- **Checked:** the [determinism program](../determinism/README.md) records a
+  second hash, of depth and z, and CI compares it between platforms.
+- **Decision:** [0015](decisions/0015-depth-after-the-2d-layout.md).
+
 ### Floating-point contraction off in the library's build
 
 - **Wrong:** GCC and Clang may join a multiply and an add into one FMA, which
@@ -124,4 +145,5 @@ These can conflict on an upstream merge.
 | Several files in `tests/`                                           | Tests free what they allocate                                      | `a3d817ba`                                     |
 | Several files in `tests/`                                           | Float literals in errata conditions                                | `e82b6b6b`                                     |
 | `tests/`                                                            | New allocation, leak, enum and hidden-subtree tests                | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86` |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                     | with [its commits](#an-optional-depth-axis)    |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                         |

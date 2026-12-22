@@ -42,8 +42,8 @@ pointer shows a cost that the table would not have.
 | #   | Part                                                   | State                                                                                                              |
 | --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 0   | The block for rarely used data                         | Done                                                                                                               |
-| 1   | Depth record, style setters and getters                | Next                                                                                                               |
-| 2   | Depth size, padding, insets and alignment              | Next                                                                                                               |
+| 1   | Depth record, style setters and getters                | Done                                                                                                               |
+| 2   | Depth size, padding, insets and alignment              | Done                                                                                                               |
 | 3   | Depth limits and the 3D measure function               | After the rounded cache comparison is fixed: it is the likely cause of the extra history differences the study saw |
 | 4   | Containers along z: grow, shrink and gap               | After 3                                                                                                            |
 | 5   | A rotated box that changes layout, quarter turns first | After 4                                                                                                            |
@@ -56,9 +56,10 @@ curved row belong to nacar's scene, not to the engine.
 - For a tree without depth: `sizeof(Node)` not larger, unchanged determinism
   hashes and oracle output, and no benchmark row slower.
 - With depth: the history oracle covers depth edits and compares depth and z. A
-  slow and direct three-axis solver, in the tests only, gives the same numbers on
-  small random trees. A container along z gives the same numbers as a row with x
-  and z exchanged, which links it to results checked against browsers.
+  slow and direct solver of the depth axis, in the tests only, gives the same
+  numbers on small random trees, and x and y equal those of a 2D layout. A
+  container along z gives the same numbers as a row with x and z exchanged, which
+  links it to results checked against browsers.
 - No NaN for zero, negative, infinite or undefined limits, and no allocation
   during a layout.
 - A decision record, reference pages, a guide with one worked example, and the
