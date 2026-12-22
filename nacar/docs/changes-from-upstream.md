@@ -225,7 +225,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   layout, which rounding used to hide. 405 of the 480 2D determinism trees
   change, all through this rounding: with bit 16 forced on, the total is that of
   `a40d0dbd`. The depth and `Classic` totals do not change. `Node` grows by 16
-  bytes. The instructions are in the next entry.
+  bytes. The instructions are in
+  [Round only the subtrees that changed](#round-only-the-subtrees-that-changed).
 - **Decision:** [draft](decisions/draft-pixel-rounding.md).
 
 ### A layout started on a node with a parent
@@ -260,10 +261,11 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
 - **Commits:** from `fb730ba2` on `rounding-final`.
 - **Upstream:** none.
 - **Effect:** same results. `LayoutData::roundedNodes` counts the nodes a pass
-  computed. Bench, 67 scenarios against `45542072`, which has none of the three
-  entries above, GCC: 66 take fewer instructions, down to -78 %
-  (`nested-10000-leaf-style`), and `text-2000-full` takes 0.015 % more
-  ([study](spikes/2026-12-22-round-only-what-changed.md)).
+  computed. Bench, 67 scenarios against `a40d0dbd`, which has none of the three
+  entries above, GCC: 64 take fewer instructions, down to -78 %
+  (`nested-10000-leaf-style`), and the three full text layouts take 0.05 % to
+  0.07 % more ([study](spikes/2026-12-22-round-only-what-changed.md), measured
+  against `45542072`).
 - **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 
 ### An optional depth axis
