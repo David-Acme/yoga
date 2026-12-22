@@ -167,6 +167,11 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Reuse a cached result for a nearby size: compare available sizes after
+        # rounding them to the pixel grid, and owner sizes within 0.0001. Clear
+        # by default, where both must be the same. Set by Classic and All to
+        # keep the legacy reuse.
+        ("CacheReusesNearbySizes", 1 << 22),
         # Keep Yoga's legacy position of an absolutely positioned child of a
         # grid container: it follows flex-direction and flex-wrap, which do not
         # apply to a grid (css-flexbox-1 §5.1, §5.2), so a reverse direction

@@ -2,9 +2,9 @@
 
 > **Dated study.** Date: 2026-12-17. Base: `a0ebde63`, and a scratch merge of nine upstream pull requests that is not in `integrate`. The text is kept as written.
 >
-> **Still valid:** RC-1 (a flex basis kept from an earlier layout) is not fixed on `integrate`, and its reproduction is still disabled in `nacar/oracle/test/HistoryTest.cpp`. RC-3 (the measure cache compares pixel-rounded sizes) is still in `yoga/algorithm/Cache.cpp`.
+> **Still valid:** RC-1 (a flex basis kept from an earlier layout) is not fixed on `integrate`, and its reproduction is still disabled in `nacar/oracle/test/HistoryTest.cpp`.
 >
-> **Overtaken:** the counts, see the baseline files in `nacar/oracle/`. The line numbers refer to `a0ebde63`. RC-2 and RC-4 describe code of the pull requests that are not merged.
+> **Overtaken:** RC-3 (the measure cache compares pixel-rounded sizes) is fixed, see [decision 0022](../decisions/0022-cache-exact-sizes.md). Also the counts, see the baseline files in `nacar/oracle/`. The line numbers refer to `a0ebde63`. RC-2 and RC-4 describe code of the pull requests that are not merged.
 >
 > Names such as `history-apply` and `build/...` paths are local scratch trees that were never published.
 
