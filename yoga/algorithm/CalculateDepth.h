@@ -12,13 +12,12 @@
 
 namespace facebook::yoga {
 
-// The depth passes of a layout, run after the 2D layout of `root`, which they
-// only read. `ownerWidth` and `ownerDepth` are the size of the box around the
-// root, YGUndefined when there is none.
-void calculateDepthLayout(Node* root, float ownerWidth, float ownerDepth);
+// The depth passes of a layout, run after the 2D layout of `root`.
+// `ownerDepth` is the depth of the box around the root, YGUndefined when there
+// is none. The first one with a depth gives the root a record, to keep it.
+void calculateDepthLayout(Node* root, float ownerDepth);
 
-// The depth results of a node. A node without a depth record sets no depth
-// style and has none below it, so its results follow from its parent's.
+// The depth results of a node, as its last 3D layout left them
 DepthLayout depthLayoutOf(const Node* node);
 
 } // namespace facebook::yoga

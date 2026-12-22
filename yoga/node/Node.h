@@ -264,12 +264,8 @@ class YG_EXPORT Node : public ::YGNode {
     style_ = style;
   }
 
-  // Also drops the depth results, which belong to the same layout
   void setLayout(const LayoutResults& layout) {
     layout_ = layout;
-    if (NodeDepth* const depth = getDepth()) {
-      depth->layout = {};
-    }
   }
 
   void setLineIndex(size_t lineIndex) {

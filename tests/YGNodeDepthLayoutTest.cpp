@@ -412,11 +412,11 @@ TEST(YogaTest, depth_follows_edits_and_removal) {
   EXPECT_DEPTH(leaf, 30, 0);
   EXPECT_DEPTH(flat, 0, 30);
 
-  // With its last depth style gone, the tree is flat again
+  // With its last depth style gone, the tree below the root is flat again
   YGNodeStyleSetDepthAuto(leaf);
   YGNodeStyleSetDepthAlignItems(group, YGDepthAlignBack);
   tree.layout(100);
-  EXPECT_DEPTH(tree.root, 0, 0);
+  EXPECT_DEPTH(tree.root, 100, 0);
   EXPECT_DEPTH(flat, 0, 0);
 
   YGNodeStyleSetDepth(leaf, 30);

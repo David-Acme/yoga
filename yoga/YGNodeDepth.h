@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Copyright (c) nacar contributors.
  *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
@@ -83,11 +83,13 @@ YG_EXPORT YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node);
 /**
  * Lays out the tree as YGNodeCalculateLayout does, then finds the depth and z
  * of every node. `availableDepth` is the depth of the box around the root,
- * YGUndefined when there is none; a root with an auto depth takes it, as it
- * takes the height.
+ * YGUndefined when there is none; a root with an auto depth takes it.
  *
  * Depth edits leave the 2D tree clean, so YGNodeIsDirty does not report them:
- * call this after them. YGNodeCalculateLayout leaves depth and z as they are.
+ * call this after them. YGNodeCalculateLayout does not compute depth.
+ *
+ * It allocates nothing, except the record of the root the first time it is
+ * given a depth.
  */
 YG_EXPORT void YGNodeCalculateLayout3D(
     YGNodeRef node,
@@ -96,7 +98,15 @@ YG_EXPORT void YGNodeCalculateLayout3D(
     float availableDepth,
     YGDirection ownerDirection);
 
-/** The depth of the node, along z, not rounded to pixels. */
+/**
+ * The depth of the node, along z, not rounded to pixels. 0 before a 3D layout,
+ * and after YGNodeRemoveChild or a layout under display: none, as the 2D
+ * results are reset then.
+ *
+ * A node that sets no depth style, with none below it, keeps no depth or z of
+ * its own: they are read from its parent's last 3D layout, also once
+ * YGNodeSwapChild has taken it out.
+ */
 YG_EXPORT float YGNodeLayoutGetDepth(YGNodeConstRef node);
 /**
  * The distance from the back face of the parent to that of the node, towards
