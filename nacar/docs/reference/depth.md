@@ -119,11 +119,12 @@ Getters read what the last 3D layout left. A change of style changes none until
 the next one. They read 0:
 
 - before a 3D layout;
-- after `YGNodeRemoveChild` or `YGNodeRemoveAllChildren`, as 2D results are
-  reset then.
+- for a node taken out of its parent by `YGNodeRemoveChild`,
+  `YGNodeRemoveAllChildren` or `YGNodeSetChildren`, as its 2D results are reset
+  then.
 
-A node with no depth style, and none below it, keeps no depth of its own: it is
-read from its parent. Such a node reads 0 from the moment its parent changes
+A node with no depth style, and none below it, keeps no depth or z of its own:
+they are read from its parent. Such a node reads 0 from the moment its parent changes
 until it is laid out again, also where 2D results are kept: after
 `YGNodeSwapChild`, `YGNodeSetChildren`, `YGNodeInsertChild` of a clone, and on a
 clone made by `YGNodeClone`. A node with a depth style, or one below it, keeps
