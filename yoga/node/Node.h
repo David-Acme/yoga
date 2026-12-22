@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -126,8 +127,18 @@ class YG_EXPORT Node : public ::YGNode {
     return config_->hasErrata(errata);
   }
 
+  // False lets a walk take the children as they are. It can be true without a
+  // display: contents child, on a node that may hold a child it does not own
   bool hasContentsChildren() const {
     return contentsChildrenCount_ != 0;
+  }
+
+  // For a caller whose result, not only its walk, depends on such a child
+  bool holdsContentsChild() const {
+    return hasContentsChildren() &&
+        std::ranges::any_of(children_, [](const Node* child) {
+             return child->style().display() == Display::Contents;
+           });
   }
 
   YGDirtiedFunc getDirtiedFunc() const {
@@ -314,8 +325,8 @@ class YG_EXPORT Node : public ::YGNode {
     }
   }
 
-  // Another node took one of the children or cleared its owner: no change of its
-  // display is counted here any more
+  // Another node took one of the children or cleared its owner: no change of
+  // its display is counted here any more
   void markUnownedChild() {
     contentsChildrenCount_.value |= ContentsCount::kUnowned;
   }

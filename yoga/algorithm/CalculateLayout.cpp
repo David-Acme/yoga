@@ -2282,7 +2282,7 @@ std::optional<float> calculateLayoutImpl(
   // its flattened items.
   const bool canTakeRowContributions = node->getConfig()->useWebFlexBasis() &&
       isMainAxisRow && sizingModeMainDim != SizingMode::StretchFit &&
-      !node->hasContentsChildren() &&
+      !node->holdsContentsChild() &&
       !hasConflictingWidthBounds(node, direction, ownerWidth);
   const auto computeBases = [&](auto& compute) {
     return compute(

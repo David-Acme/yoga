@@ -10,8 +10,8 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include <yoga/Yoga.h>
 #include <yoga/YGNodeDepth.h>
+#include <yoga/Yoga.h>
 #include <yoga/node/Node.h>
 
 // A clone shares its children, and a change to the display of one counts the
