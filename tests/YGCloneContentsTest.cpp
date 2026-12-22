@@ -698,3 +698,35 @@ TEST(CloneContents, taken_child_switches_display) {
   }
   YGConfigFree(config);
 }
+
+// A clone answers from its cache without copying its children, and a baseline
+// walk then has only the count to see that one is display: contents
+TEST(CloneContents, cached_clone_keeps_its_baseline) {
+  const auto holder = [] {
+    const YGNodeRef node = sized(20, 50);
+    const YGNodeRef x = YGNodeNew();
+    YGNodeStyleSetDisplay(x, YGDisplayContents);
+    append(node, x);
+    const YGNodeRef item = sized(10, 20);
+    YGNodeStyleSetMargin(item, YGEdgeTop, 5);
+    append(node, item);
+    return node;
+  };
+  const auto row = [](YGNodeRef first) {
+    const YGNodeRef root = sized(100, 100);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignBaseline);
+    append(root, first);
+    append(root, sized(10, 40));
+    return root;
+  };
+  const YGNodeRef original = row(holder());
+  layOut(original, 100);
+  const YGNodeRef copy = row(YGNodeClone(at(original, {0})));
+  layOut(copy, 100);
+  EXPECT_EQ(YGNodeGetOwner(at(copy, {0, 1})), at(original, {0}));
+  expectSameLayout(copy, original);
+
+  YGNodeFreeRecursive(copy);
+  YGNodeFreeRecursive(original);
+}
