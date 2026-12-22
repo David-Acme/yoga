@@ -271,6 +271,21 @@ adds an [erratum](reference/errata.md).
   Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
   3012, and no seed that passed now fails. Flex and extended do not change.
 
+### Right and bottom edges of a grid item
+
+- **Wrong:** grid and grid lanes place an item by `left` and `top`, so
+  `YGNodeLayoutGetRight` and `YGNodeLayoutGetBottom` kept the values of an
+  earlier layout in which the container was not a grid.
+- **Changed:** both are written, as zero, the value of a new tree. They do not
+  report the item's margins, unlike under a flex container. No erratum: only a
+  tree with a history changes.
+- **Commits:** `909a12e0`, `037a5150`, merge of grid-item-edges.
+- **Upstream:** not sent.
+- **Effect:** no new tree changes. Oracle, 10000 seeds, now that it compares
+  these two edges: grid mismatch steps and seeds 13115 / 3156 to 12200 / 3047,
+  and no seed that passed now fails. Flex and extended do not change. No
+  benchmark row rises by 0.1%.
+
 ## Tools
 
 `nacar/bench/` also measures

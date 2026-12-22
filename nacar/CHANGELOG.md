@@ -33,6 +33,8 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A grid item no longer keeps `right` and `bottom` from an earlier flex layout
+  of its container.
 - A child replaced by `YGNodeSwapChild` no longer points at its old parent, which
   used freed memory once that parent was gone. Its results are reset, as after
   `YGNodeRemoveChild`.
