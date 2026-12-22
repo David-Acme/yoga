@@ -419,10 +419,7 @@ void calculateGridLayoutInternal(
         depth,
         generationCount);
 
-    // An item that overflows makes its container overflow, as in flex layout
-    if (item.node->getLayout().hadOverflow()) {
-      node->setLayoutHadOverflow(true);
-    }
+    collectHadOverflow(node, item.node);
   }
 
   layoutGridAbsoluteDescendants(

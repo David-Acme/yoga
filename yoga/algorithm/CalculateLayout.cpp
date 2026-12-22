@@ -1312,9 +1312,6 @@ static float distributeFreeSpaceSecondPass(
         layoutMarkerData,
         depth,
         generationCount);
-    if (currentLineChild->getLayout().hadOverflow()) {
-      node->setLayoutHadOverflow(true);
-    }
   }
   return deltaFreeSpace;
 }
@@ -2174,10 +2171,10 @@ std::optional<float> calculateLayoutImpl(
   // Set the resolved resolution in the node's layout.
   const Direction direction = node->resolveDirection(ownerDirection);
   node->setLayoutDirection(direction);
-  const bool fixFlexBasisFitContent =
-      node->getConfig()->isExperimentalFeatureEnabled(
-          ExperimentalFeature::FixFlexBasisFitContent);
-  if (fixFlexBasisFitContent && performLayout) {
+  // Only the passes that place the node's content write the flag, so that it
+  // goes with the boxes. A measured leaf has no content that can overflow, and
+  // its layout can be answered by a measurement, which no visit follows
+  if (performLayout || node->hasMeasureFunc()) {
     node->setLayoutHadOverflow(false);
   }
 
@@ -2267,9 +2264,6 @@ std::optional<float> calculateLayoutImpl(
         layoutMarkerData,
         depth,
         generationCount);
-  }
-  if (!fixFlexBasisFitContent || !performLayout) {
-    node->setLayoutHadOverflow(false);
   }
   // Clean and update all display: contents nodes with a direct path to the
   // current node as they will not be traversed
@@ -2473,6 +2467,7 @@ std::optional<float> calculateLayoutImpl(
   float maxLineMainDim = 0;
   bool hasMaxContentCrossSizes = false;
   const bool isNodeBaselineLayout = isBaselineLayout(node);
+  const bool alignsLines = isNodeFlexWrap || isNodeBaselineLayout;
   FlexLineItems lineItems{childCount};
   for (; startOfLineIterator != orderedChildren.end(); lineCount++) {
     auto flexLine = calculateFlexLine(
@@ -2604,7 +2599,7 @@ std::optional<float> calculateLayoutImpl(
 
     // Float rounding can leave negative free space where the items fit, so
     // check it against the items' sizes
-    if (flexLine.layout.remainingFreeSpace < 0 &&
+    if (performLayout && flexLine.layout.remainingFreeSpace < 0 &&
         !node->getLayout().hadOverflow()) {
       setFlexLineOverflow(
           node, flexLine, mainAxis, availableInnerMainDim, availableInnerWidth);
@@ -2808,6 +2803,11 @@ std::optional<float> calculateLayoutImpl(
             child->getLayout().position(flexStartEdge(crossAxis)) +
                 totalLineCrossDim + leadingCrossDim,
             flexStartEdge(crossAxis));
+
+        // Step 8 can lay the items out again, and collects their flags then
+        if (!alignsLines) {
+          collectHadOverflow(node, child);
+        }
       }
     }
 
@@ -2818,7 +2818,7 @@ std::optional<float> calculateLayoutImpl(
   }
 
   // STEP 8: MULTI-LINE CONTENT ALIGNMENT
-  if (performLayout && (isNodeFlexWrap || isNodeBaselineLayout)) {
+  if (performLayout && alignsLines) {
     alignFlexLines(
         node,
         orderedChildren,
@@ -3492,11 +3492,10 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Row, ownerWidth));
     widthSizingMode = SizingMode::StretchFit;
-  } else if (
-      node->style()
-          .resolvedMaxDimension(
-              direction, Dimension::Width, ownerWidth, ownerWidth)
-          .isDefined()) {
+  } else if (node->style()
+                 .resolvedMaxDimension(
+                     direction, Dimension::Width, ownerWidth, ownerWidth)
+                 .isDefined()) {
     width = usedMaxDimension(
                 node, direction, Dimension::Width, ownerWidth, ownerWidth)
                 .unwrap();
@@ -3519,11 +3518,10 @@ void calculateLayout(
              .unwrap() +
          node->style().computeMarginForAxis(FlexDirection::Column, ownerWidth));
     heightSizingMode = SizingMode::StretchFit;
-  } else if (
-      node->style()
-          .resolvedMaxDimension(
-              direction, Dimension::Height, ownerHeight, ownerWidth)
-          .isDefined()) {
+  } else if (node->style()
+                 .resolvedMaxDimension(
+                     direction, Dimension::Height, ownerHeight, ownerWidth)
+                 .isDefined()) {
     height = usedMaxDimension(
                  node, direction, Dimension::Height, ownerHeight, ownerWidth)
                  .unwrap();
