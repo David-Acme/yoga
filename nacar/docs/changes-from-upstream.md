@@ -243,8 +243,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes) and
   It has no erratum: the old results depended on what had been laid out before.
 - **Upstream:** `b38f9324` writes the same unrounded size and keeps the owners'
   cached layouts.
-- **Effect:** an inner layout answered from the cache costs 378 instructions
-  against 364 on `45542072`, and the owners keep their layouts. After one that
+- **Effect:** an inner layout answered from the cache costs 382 instructions
+  against 364 on `a40d0dbd`, and the owners keep their layouts. After one that
   writes, the next layout of the root lays out the path to the node again.
 - **Decision:** [draft](decisions/draft-round-only-changed-subtrees.md).
 
