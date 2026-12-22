@@ -19,7 +19,7 @@
 namespace facebook::yoga {
 
 namespace {
-std::atomic<uint64_t> nextStamp{0};
+std::atomic<uint32_t> lastStamp{0};
 } // namespace
 
 Node::Node() : Node{&Config::getDefault()} {}
@@ -27,7 +27,6 @@ Node::Node() : Node{&Config::getDefault()} {}
 Node::Node(const yoga::Config* config) : config_{config} {
   yoga::assertFatal(
       config != nullptr, "Attempting to construct Node with null config");
-  renewStamp();
 
   if (config->useWebDefaults()) {
     useWebDefaults();
@@ -40,7 +39,7 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
-      stamp_(node.stamp_),
+      cloneStamp_(node.cloneStamp_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
       rareData_(std::move(node.rareData_)),
@@ -214,20 +213,20 @@ void Node::setDirty(bool isDirty) {
   }
   isDirty_ = isDirty;
   if (isDirty) {
-    // Written here and not by layouts, which would pay for it on every node
-    renewStamp();
+    cloneStamp_.store(0);
     if (const auto dirtiedFunc = getDirtiedFunc()) {
       dirtiedFunc(this);
     }
   }
 }
 
-void Node::renewStamp() {
-  uint64_t next = nextStamp.fetch_add(1, std::memory_order_relaxed);
-  for (uint8_t& byte : stamp_) {
-    byte = static_cast<uint8_t>(next);
-    next >>= 8;
+void Node::stampForClone() const {
+  if (isDirty_ || cloneStamp_.load() != 0) {
+    return;
   }
+  // One number in 2^32 is 0, which says no copy and only loses a cache
+  cloneStamp_.replace(
+      0, lastStamp.fetch_add(1, std::memory_order_relaxed) + 1);
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
@@ -490,10 +489,17 @@ void Node::cloneContentsChildrenIfNeeded() {
 }
 
 bool Node::laysOutAs(const Node& other) const {
-  // Every other change dirties the node or one above it. A layout since the copy
-  // may have left the subtree with other results, so it has to be the same one.
-  // A C++ copy of a dirty node shares its stamp until one is cleaned
-  if (isDirty_ || stamp_ != other.stamp_ ||
+  if (isDirty_) {
+    return false;
+  }
+  if (this == &other) {
+    return true;
+  }
+  // Every other change dirties the node or one above it, which takes its number
+  // away. A layout since the copy may have left the subtree with other results,
+  // so it has to be the same one
+  const uint32_t stamp = cloneStamp_.load();
+  if (stamp == 0 || stamp != other.cloneStamp_.load() ||
       layout_.generationCount != other.layout_.generationCount ||
       nodeType_ != other.nodeType_ ||
       alwaysFormsContainingBlock_ != other.alwaysFormsContainingBlock_ ||

@@ -59,11 +59,9 @@ YGNodeRef YGNodeNewWithConfig(const YGConfigConstRef config) {
 
 YGNodeRef YGNodeClone(YGNodeConstRef oldNodeRef) {
   auto oldNode = resolveRef(oldNodeRef);
+  // Numbered before the copy, which takes the number with everything else
+  oldNode->stampForClone();
   const auto node = new yoga::Node(*oldNode);
-  // A dirty node is not dirtied again, so its copy could not be told apart
-  if (oldNode->isDirty()) {
-    node->renewStamp();
-  }
   Event::publish<Event::NodeAllocation>(node, {node->getConfig()});
   node->setOwner(nullptr);
   return node;

@@ -10,6 +10,10 @@
 #include <yoga/YGNodeDepth.h>
 #include <yoga/node/Node.h>
 
+#include <array>
+#include <thread>
+#include <vector>
+
 namespace {
 
 YGNodeRef column(float width, float height) {
@@ -75,6 +79,10 @@ void countDirtied(YGNodeConstRef /*node*/) {
 
 float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
   return height;
+}
+
+uint32_t stampOf(YGNodeConstRef node) {
+  return facebook::yoga::resolveRef(node)->cloneStamp();
 }
 
 } // namespace
@@ -392,4 +400,112 @@ TEST(YogaTest, swap_child_marks_dirty_for_a_copy_of_a_dirty_shared_child) {
 
   EXPECT_TRUE(YGNodeIsDirty(clone));
   YGNodeFreeRecursive(clone);
+}
+
+// The clone shares the items, which were never cloned
+TEST(YogaTest, swap_child_of_a_shallow_clone_of_a_contents_node_keeps_the_cache) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef box = YGNodeNew();
+  YGNodeStyleSetDisplay(box, YGDisplayContents);
+  YGNodeRef item = YGNodeNew();
+  YGNodeStyleSetHeight(item, 10);
+  YGNodeInsertChild(box, item, 0);
+  YGNodeInsertChild(root, box, 0);
+  layout(root);
+
+  YGNodeRef added = YGNodeClone(box);
+  YGNodeSwapChild(root, added, 0);
+
+  EXPECT_FALSE(YGNodeIsDirty(root));
+  // The clone, which the root owns, shares the item with the box
+  YGNodeFree(added);
+  YGNodeFreeRecursive(box);
+  YGNodeFreeRecursive(root);
+}
+
+// The copy and its source are cleaned by one layout, to the same results, and
+// hold other children
+TEST(YogaTest, swap_child_marks_dirty_for_a_cpp_copy_of_a_dirty_node) {
+  YGNodeRef root = column(200, 100);
+  YGNodeRef original = column(50, 40);
+  YGNodeStyleSetPositionType(original, YGPositionTypeAbsolute);
+  YGNodeInsertChild(original, column(10, 10), 0);
+  // Made before the original has an owner, which a C++ copy would take too
+  YGNodeRef copy = new facebook::yoga::Node(
+      *facebook::yoga::resolveRef(original));
+  YGNodeInsertChild(root, original, 0);
+  YGNodeSwapChild(copy, column(20, 10), 0);
+  YGNodeRef holder = column(200, 100);
+  YGNodeStyleSetPositionType(holder, YGPositionTypeAbsolute);
+  YGNodeInsertChild(holder, copy, 0);
+  YGNodeInsertChild(root, holder, 1);
+  layout(root);
+
+  YGNodeSwapChild(root, copy, 0);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeFreeRecursive(original);
+  YGNodeFreeRecursive(holder);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, swap_child_numbers_only_cloned_nodes) {
+  Tree tree;
+  EXPECT_EQ(stampOf(tree.child), 0u);
+
+  YGNodeRef first = YGNodeClone(tree.child);
+  EXPECT_NE(stampOf(tree.child), 0u);
+  EXPECT_EQ(stampOf(first), stampOf(tree.child));
+  YGNodeRef second = YGNodeClone(first);
+  EXPECT_EQ(stampOf(second), stampOf(tree.child));
+
+  YGNodeStyleSetWidth(first, 60);
+  EXPECT_EQ(stampOf(first), 0u);
+  // A dirty source is not numbered, nor is its copy
+  YGNodeRef ofDirty = YGNodeClone(first);
+  EXPECT_EQ(stampOf(first), 0u);
+  EXPECT_EQ(stampOf(ofDirty), 0u);
+
+  // Neither of those took a number
+  YGNodeRef other = YGNodeClone(tree.leaf);
+  EXPECT_EQ(stampOf(other), stampOf(second) + 1);
+  for (YGNodeRef node : {first, second, ofDirty, other}) {
+    YGNodeFree(node);
+  }
+}
+
+// YGNodeClone takes a const node, which it may number on several threads at once.
+// Every copy has to end with the number of the source
+TEST(YogaTest, swap_child_keeps_the_cache_for_clones_made_on_two_threads) {
+  constexpr size_t kCount = 500;
+  YGNodeRef root = column(200, 100000);
+  for (size_t i = 0; i < kCount; i++) {
+    YGNodeInsertChild(root, column(50, 1), i);
+  }
+  layout(root);
+
+  std::array<std::vector<YGNodeRef>, 2> copies;
+  std::array<std::thread, 2> threads;
+  for (size_t t = 0; t < threads.size(); t++) {
+    threads[t] = std::thread([root, &made = copies[t]] {
+      for (size_t i = 0; i < kCount; i++) {
+        made.push_back(YGNodeClone(YGNodeGetChild(root, i)));
+      }
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+
+  for (size_t i = 0; i < kCount; i++) {
+    YGNodeRef original = YGNodeGetChild(root, i);
+    for (const auto& made : copies) {
+      EXPECT_EQ(stampOf(made[i]), stampOf(original));
+    }
+    YGNodeSwapChild(root, copies[0][i], i);
+    YGNodeFree(original);
+    YGNodeSwapChild(root, copies[1][i], i);
+    YGNodeFree(copies[0][i]);
+  }
+  EXPECT_FALSE(YGNodeIsDirty(root));
+  YGNodeFreeRecursive(root);
 }
