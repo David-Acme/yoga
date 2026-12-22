@@ -228,16 +228,6 @@ class YG_EXPORT Node : public ::YGNode {
   // numbered, while it runs
   static void expireCloneStamps();
 
-  // A change of display counts the display: contents children again for the
-  // owner of the node only. A clone, or a tree whose child another one took,
-  // counts here before a walk reads the count
-  void countContentsChildrenIfStale() {
-    if (contentsCountedAt_ != contentsChanges_.load(std::memory_order_relaxed))
-        [[unlikely]] {
-      countContentsChildren();
-    }
-  }
-
   // 0, or the number of this node and of its clean copies
   uint32_t cloneStamp() const {
     return cloneStamp_.load();
@@ -318,18 +308,16 @@ class YG_EXPORT Node : public ::YGNode {
   void setStyle(const Style& style) {
     const bool wasContents = style_.display() == Display::Contents;
     style_ = style;
-    if (wasContents != (style_.display() == Display::Contents)) [[unlikely]] {
-      noteContentsChange();
+    if (Node* owner = getOwner(); owner != nullptr &&
+        wasContents != (style_.display() == Display::Contents)) {
+      owner->countContentsChildren();
     }
   }
 
-  // To call when the display of this node has changed to or from contents. The
-  // owner counts at once, and every other node that holds it before it walks
-  void noteContentsChange() {
-    contentsChanges_.fetch_add(1, std::memory_order_relaxed);
-    if (Node* owner = getOwner()) {
-      owner->countContentsChildren();
-    }
+  // Another node took one of the children or cleared its owner: no change of its
+  // display is counted here any more
+  void markUnownedChild() {
+    contentsChildrenCount_.value |= ContentsCount::kUnowned;
   }
 
   void setLayout(const LayoutResults& layout) {
@@ -463,9 +451,6 @@ class YG_EXPORT Node : public ::YGNode {
  private:
   void countContentsChildren();
 
-  // Changes of a display to or from contents, in every tree
-  static inline std::atomic<uint32_t> contentsChanges_{0};
-
   /**
    * A value with atomic loads and stores, relaxed unless said otherwise. A node
    * shared between trees can have its owner read by a layout pass on one thread
@@ -504,6 +489,30 @@ class YG_EXPORT Node : public ::YGNode {
     std::atomic<T> value_{};
   };
 
+  // How many children are display: contents. Walks use it as a switch: at zero
+  // they take the children as they are, else each child by its style. A change
+  // of display counts again for the owner of the child only, so a node that may
+  // hold a child it does not own also has kUnowned set. A copy holds such ones
+  struct ContentsCount {
+    static constexpr size_t kUnowned = ~(~size_t{0} >> 1);
+
+    ContentsCount() = default;
+    ContentsCount(const ContentsCount& other) noexcept
+        : value{other.value | kUnowned} {}
+    ContentsCount(ContentsCount&&) noexcept = default;
+    ContentsCount& operator=(const ContentsCount&) = delete;
+    ContentsCount& operator=(ContentsCount&&) noexcept = default;
+
+    operator size_t&() noexcept {
+      return value;
+    }
+    operator size_t() const noexcept {
+      return value;
+    }
+
+    size_t value = 0;
+  };
+
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
 
@@ -533,9 +542,7 @@ class YG_EXPORT Node : public ::YGNode {
   Style style_;
   LayoutResults layout_;
   size_t lineIndex_ = 0;
-  uint32_t contentsChildrenCount_ = 0;
-  // The number of the last display change when the children were counted
-  uint32_t contentsCountedAt_ = 0;
+  ContentsCount contentsChildrenCount_;
   NodeAtomic<Node*> owner_;
   std::vector<Node*> children_;
   const Config* config_;

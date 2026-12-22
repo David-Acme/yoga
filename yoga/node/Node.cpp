@@ -58,8 +58,7 @@ Node::Node(Node&& node) noexcept
       style_(std::move(node.style_)),
       layout_(node.layout_),
       lineIndex_(node.lineIndex_),
-      contentsChildrenCount_(node.contentsChildrenCount_),
-      contentsCountedAt_(node.contentsCountedAt_),
+      contentsChildrenCount_(std::move(node.contentsChildrenCount_)),
       owner_(node.owner_),
       children_(std::move(node.children_)),
       config_(node.config_) {
@@ -274,13 +273,17 @@ void Node::setChildren(const std::vector<Node*>& children) {
 }
 
 void Node::countContentsChildren() {
-  contentsCountedAt_ = contentsChanges_.load(std::memory_order_relaxed);
-  contentsChildrenCount_ = 0;
-  for (const auto& child : children_) {
+  size_t count = 0;
+  size_t unowned = 0;
+  for (const Node* child : children_) {
     if (child->style().display() == Display::Contents) {
-      contentsChildrenCount_++;
+      count++;
+    }
+    if (child->getOwner() != this) {
+      unowned = ContentsCount::kUnowned;
     }
   }
+  contentsChildrenCount_.value = count | unowned;
 }
 
 bool Node::removeChild(Node* child) {
@@ -490,7 +493,6 @@ void Node::clearChildren() {
 // Other Methods
 
 void Node::cloneChildrenIfNeeded() {
-  countContentsChildrenIfStale();
   for (size_t i = 0; i < children_.size(); i++) {
     cloneChildIfNeeded(i);
   }
@@ -503,6 +505,15 @@ void Node::cloneChildIfNeeded(size_t index) {
   }
   child = resolveRef(config_->cloneNode(child, this, index));
   child->setOwner(this);
+  // With its last shared child copied, the node can stop asking each child
+  if (hasContentsChildren() &&
+      std::all_of(
+          children_.begin() + static_cast<ptrdiff_t>(index) + 1,
+          children_.end(),
+          [this](const Node* other) { return other->getOwner() == this; }))
+      [[unlikely]] {
+    countContentsChildren();
+  }
 
   if (child->style().display() == Display::Contents) [[unlikely]] {
     // The contents node's children are treated as children of the

@@ -2110,9 +2110,6 @@ std::optional<float> calculateLayoutImpl(
     return std::nullopt;
   }
 
-  // Also the capacity of the flex line, so it has to be right before the walk
-  // that copies shared children
-  node->countContentsChildrenIfStale();
   const auto childCount = node->getLayoutChildCount();
   // A grid or grid lanes container without children still has the size of its
   // tracks
