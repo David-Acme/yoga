@@ -1103,3 +1103,49 @@ TEST(YogaTest, grid_lanes_without_the_feature_are_a_flex_container) {
 
   YGNodeFreeRecursive(row);
 }
+
+// The height of a box with a percentage basis in an item of grid lanes without
+// their feature is indefinite, as in a column
+TEST(YogaTest, percent_basis_below_grid_lanes_without_the_feature) {
+  for (const YGDisplay display : {YGDisplayFlex, YGDisplayGridLanes}) {
+    YGNodeRef root = YGNodeNew();
+    YGNodeRef lanes = YGNodeNew();
+    YGNodeStyleSetDisplay(lanes, display);
+    YGNodeInsertChild(root, lanes, 0);
+    YGNodeRef item = YGNodeNew();
+    YGNodeInsertChild(lanes, item, 0);
+    YGNodeRef content = YGNodeNew();
+    YGNodeStyleSetWidth(content, 60);
+    YGNodeStyleSetHeight(content, 10);
+    YGNodeInsertChild(item, content, 0);
+    YGNodeRef half = YGNodeNew();
+    YGNodeStyleSetFlexBasisPercent(half, 50);
+    YGNodeInsertChild(item, half, 1);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_EQ(0.0f, YGNodeLayoutGetHeight(half)) << display;
+
+    YGNodeFreeRecursive(root);
+  }
+}
+
+// align-self: baseline is flex-start in a column (css-flexbox-1 §8.3), and
+// grid lanes without their feature are one
+TEST(YogaTest, baseline_alignment_in_grid_lanes_without_the_feature) {
+  for (const YGDisplay display : {YGDisplayFlex, YGDisplayGridLanes}) {
+    YGNodeRef column = YGNodeNew();
+    YGNodeStyleSetDisplay(column, display);
+    YGNodeStyleSetWidth(column, 100);
+    YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetAlignSelf(item, YGAlignBaseline);
+    YGNodeStyleSetHeight(item, 10);
+    YGNodeInsertChild(column, item, 0);
+
+    YGNodeCalculateLayout(column, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_EQ(0.0f, YGNodeLayoutGetLeft(item)) << display;
+
+    YGNodeFreeRecursive(column);
+  }
+}
