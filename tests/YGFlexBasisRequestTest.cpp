@@ -557,3 +557,31 @@ TEST(YogaTest, web_flex_basis_is_not_the_contribution_of_an_earlier_pass) {
     YGConfigFree(config);
   }
 }
+
+// An unresolved percentage basis in a column is the item's content, not its
+// height (css-flexbox-1 §7.2.3). The errata that keep a stored basis take the
+// height, as `auto` would
+TEST(YogaTest, unresolved_percent_basis_of_a_column_is_not_the_height) {
+  const std::array<std::pair<YGErrata, float>, 3> cases = {
+      {{YGConfigGetErrata(YGConfigGetDefault()), 0.0f},
+       {YGErrataNone, 0.0f},
+       {YGErrataFlexBasisKeptBetweenPasses, 116.0f}}};
+  for (const auto& [errata, height] : cases) {
+    YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(root, 100);
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasisPercent(item, 50);
+    YGNodeStyleSetHeight(item, 116);
+    YGNodeInsertChild(root, item, 0);
+
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+
+    EXPECT_FLOAT_EQ(height, YGNodeLayoutGetHeight(item)) << errata;
+    EXPECT_FLOAT_EQ(height, YGNodeLayoutGetHeight(root)) << errata;
+
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}

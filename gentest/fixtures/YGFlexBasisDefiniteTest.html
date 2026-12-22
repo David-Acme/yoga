@@ -177,3 +177,191 @@
     </div>
   </div>
 </div>
+
+<!-- A percentage basis that does not resolve in a column stands for the item's
+     content, not for its `height`, which is what `auto` would take
+     (css-flexbox-1 §7.2.3). -->
+
+<div id="column_percent_basis_ignores_height_under_align_center" style="width: 194px; height: 213px; flex-direction: row; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column-reverse; flex-shrink: 1; min-width: 0; min-height: 0;">
+    <div style="height: 116px; flex: 1; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_ignores_height_under_align_center_without_errata" data-errata="None" style="width: 194px; height: 213px; flex-direction: row; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column-reverse; flex-shrink: 1; min-width: 0; min-height: 0;">
+    <div style="height: 116px; flex: 1; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_flex_basis_ignores_height_in_a_column_without_factors" style="width: 90px; height: 231px; flex-direction: column; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column; padding: 5px; min-width: 0; min-height: 0;">
+    <div style="height: 98px; flex: 3; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_flex_basis_ignores_height_in_a_column_without_factors_without_errata" data-errata="None" style="width: 90px; height: 231px; flex-direction: column; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column; padding: 5px; min-width: 0; min-height: 0;">
+    <div style="height: 98px; flex: 3; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_flex_basis_ignores_height_under_a_percent_basis_column" style="width: 146px; height: 135px; flex-direction: row; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column; flex-basis: 74%; min-width: 0; min-height: 0;">
+    <div style="height: 122px; flex: 1; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_flex_basis_ignores_height_under_a_percent_basis_column_without_errata" data-errata="None" style="width: 146px; height: 135px; flex-direction: row; align-items: center; min-width: 0; min-height: 0;">
+  <div style="flex-direction: column; flex-basis: 74%; min-width: 0; min-height: 0;">
+    <div style="height: 122px; flex: 1; min-width: 0; min-height: 0;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_takes_content_not_height" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">
+      <div style="height: 30px;"></div>
+    </div>
+    <div style="flex-basis: 50%; height: 10px;">
+      <div style="height: 60px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_takes_content_not_height_without_errata" data-errata="None" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">
+      <div style="height: 30px;"></div>
+    </div>
+    <div style="flex-basis: 50%; height: 10px;">
+      <div style="height: 60px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_takes_content_not_height_and_grows" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1; height: 200px;">
+      <div style="height: 30px;"></div>
+    </div>
+    <div style="flex: 1; height: 10px;">
+      <div style="height: 60px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_flex_basis_takes_content_not_height_and_grows_without_errata" data-errata="None" style="width: 100px;">
+  <div style="min-height: 300px;">
+    <div style="flex: 1; height: 200px;">
+      <div style="height: 30px;"></div>
+    </div>
+    <div style="flex: 1; height: 10px;">
+      <div style="height: 60px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_with_aspect_ratio_and_width" style="width: 200px; align-items: flex-start;">
+  <div style="">
+    <div style="flex-basis: 50%; width: 50px; height: 80px; aspect-ratio: 2;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_with_aspect_ratio_and_width_without_errata" data-errata="None" style="width: 200px; align-items: flex-start;">
+  <div style="">
+    <div style="flex-basis: 50%; width: 50px; height: 80px; aspect-ratio: 2;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_with_aspect_ratio_and_height" style="width: 200px; align-items: flex-start;">
+  <div style="align-items: flex-start; width: 100px;">
+    <div style="flex-basis: 50%; height: 80px; aspect-ratio: 2;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_with_aspect_ratio_and_height_without_errata" data-errata="None" style="width: 200px; align-items: flex-start;">
+  <div style="align-items: flex-start; width: 100px;">
+    <div style="flex-basis: 50%; height: 80px; aspect-ratio: 2;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_of_text_beside_a_height" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">AA​BB</div>
+  </div>
+</div>
+
+<div id="column_percent_basis_of_text_beside_a_height_without_errata" data-errata="None" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">AA​BB</div>
+  </div>
+</div>
+
+<div id="column_percent_basis_automatic_minimum_is_capped_by_height" style="width: 100px; max-height: 50px;">
+  <div style="flex-basis: 50%; height: 100px;">
+    <div style="height: 150px;"></div>
+  </div>
+</div>
+
+<div id="column_percent_basis_automatic_minimum_is_capped_by_height_without_errata" data-errata="None" style="width: 100px; max-height: 50px;">
+  <div style="flex-basis: 50%; height: 100px;">
+    <div style="height: 150px;"></div>
+  </div>
+</div>
+
+<!-- Without errata only: `PercentHeightAgainstIndefiniteOwner`, on by default,
+     resolves these percentages whatever the item's `height` -->
+<div id="column_percent_height_child_of_an_item_sized_by_its_content_without_errata" data-errata="None" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">
+      <div style="height: 50%;"></div>
+      <div style="height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_height_child_of_a_flex_number_item_with_a_height_without_errata" data-errata="None" style="width: 100px;">
+  <div style="">
+    <div style="flex: 1; height: 100px;">
+      <div style="height: 50%;"></div>
+      <div style="height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_height_child_in_a_definite_column" style="width: 100px; height: 200px;">
+  <div style="height: 200px;">
+    <div style="flex-basis: 50%; height: 40px;">
+      <div style="height: 50%;"></div>
+      <div style="height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_height_child_in_a_definite_column_without_errata" data-errata="None" style="width: 100px; height: 200px;">
+  <div style="height: 200px;">
+    <div style="flex-basis: 50%; height: 40px;">
+      <div style="height: 50%;"></div>
+      <div style="height: 30px;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="column_percent_basis_takes_content_not_height_with_web_flex_basis" data-experiments="WebFlexBasis" style="width: 100px;">
+  <div style="">
+    <div style="flex-basis: 50%; height: 100px;">
+      <div style="height: 30px;"></div>
+    </div>
+    <div style="flex-basis: 50%; height: 10px;">
+      <div style="height: 60px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- A row counts the item's width in its own size, as before -->
+<div id="row_percent_basis_counts_width_in_a_content_sized_row" data-experiments="WebFlexBasis" style="width: 300px; flex-direction: row; align-items: flex-start;">
+  <div style="flex-direction: row;">
+    <div style="flex-basis: 50%; width: 80px; height: 10px;"></div>
+  </div>
+</div>
