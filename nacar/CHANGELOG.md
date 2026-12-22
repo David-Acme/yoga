@@ -38,6 +38,12 @@ upstream `b38f9324`.
   `YGNodeRemoveChild`.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
+- An absolute child of a grid is where browsers put it: `flex-direction` and
+  `flex-wrap` of the grid no longer move it, and a static grid places it in its
+  content box. The `GridAbsoluteLegacyStaticPosition`
+  [erratum](docs/reference/errata.md) keeps the old position. It also no longer
+  keeps edges from an earlier right-to-left or flex layout. One of those values
+  grew with every pass, under `Classic` too.
 - A node changed under a `display: none` parent is laid out again when it is
   shown, and a child inserted there no longer gets a NaN size.
 - An app built with `-ffast-math` gets the right layout. Before, GCC built a

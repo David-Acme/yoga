@@ -5,7 +5,8 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only the [static position of a grid's absolute child](#static-position-of-a-grids-absolute-child)
+adds an [erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -252,6 +253,23 @@ None of them adds an [erratum](reference/errata.md).
   [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
+
+### Static position of a grid's absolute child
+
+- **Wrong:** `flex-direction` and `flex-wrap` moved an absolute child of a grid,
+  a static grid placed it in its padding box, and it kept edges from an earlier
+  right-to-left or flex layout, or from an earlier pass of the same one.
+- **Changed:** css-grid-1 §9.2, as browsers do
+  ([decision](decisions/0021-grid-absolute-static-position.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum keeps the old position of a new
+  tree.
+- **Commits:** `6a47a4ee`, `ee733d27`, merge of absolute-static-offset.
+- **Upstream:** not sent.
+- **Effect:** 78 determinism trees change, all grid trees. With `Classic` forced,
+  tree 323 changes, through
+  [a value that grew with every pass](reference/errata.md#changes-that-classic-does-not-undo).
+  Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
+  3012, and no seed that passed now fails. Flex and extended do not change.
 
 ## Tools
 
