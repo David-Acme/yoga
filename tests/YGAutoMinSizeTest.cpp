@@ -706,7 +706,9 @@ TEST(YogaAutoMinSize, child_with_stated_size_skips_min_content_probe) {
 // A percentage padding of a child resolves against the item's content width, so
 // it counts as zero in the item's min-content width (css-sizing-3 §5.2.1) and a
 // child that states a content-box size contributes that size alone.
-TEST(YogaAutoMinSize, stated_size_with_percentage_padding_contributes_no_padding) {
+TEST(
+    YogaAutoMinSize,
+    stated_size_with_percentage_padding_contributes_no_padding) {
   YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
@@ -767,6 +769,44 @@ TEST(YogaAutoMinSize, empty_child_percentage_padding_adds_nothing) {
   YGNodeStyleSetWidth(root, 100);
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
   EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetWidth(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// A row's min-content adds its items' contributions. A percentage padding is no
+// floor of one, even below a flex-basis of zero. Chromium leaves the basis out.
+TEST(YogaAutoMinSize, percentage_padding_is_no_floor_of_a_row_contribution) {
+  YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGConfigSetErrata(config, YGErrataNone);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeStyleSetWidth(root, 100);
+
+  YGNodeRef row = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeInsertChild(root, row, 0);
+
+  const float contentWidths[] = {60, 150};
+  const float bases[] = {0, 250};
+  for (size_t i = 0; i < 2; i++) {
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasis(item, bases[i]);
+    if (i == 0) {
+      YGNodeStyleSetPaddingPercent(item, YGEdgeHorizontal, 10);
+    }
+    YGNodeInsertChild(row, item, i);
+    YGNodeRef content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, contentWidths[i]);
+    YGNodeStyleSetFlexShrink(content, 0);
+    YGNodeInsertChild(item, content, 0);
+  }
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(150.0f, YGNodeLayoutGetWidth(row));
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);

@@ -114,6 +114,24 @@ void buildResidueChain(Tree& tree) {
   YGNodeStyleSetFlexBasis(tree.nodes[3], 40);
 }
 
+// A column item's automatic minimum is its min-content height, where a
+// percentage margin, or a box's percentage padding, is of the item's width
+void buildColumnItem(Tree& tree, bool margin) {
+  tree.append(0, 1);
+  tree.append(1, 2);
+  tree.append(2, 3);
+  YGNodeStyleSetFlexDirection(tree.nodes[0], YGFlexDirectionColumn);
+  YGNodeStyleSetFlexDirection(tree.nodes[1], YGFlexDirectionColumn);
+  YGNodeStyleSetFlexDirection(tree.nodes[2], YGFlexDirectionColumn);
+  YGNodeStyleSetFlexBasis(tree.nodes[1], 100);
+  YGNodeStyleSetHeight(tree.nodes[3], 10);
+  if (margin) {
+    YGNodeStyleSetMarginPercent(tree.nodes[2], YGEdgeAll, 10);
+  } else {
+    YGNodeStyleSetPaddingPercent(tree.nodes[2], YGEdgeAll, 10);
+  }
+}
+
 } // namespace
 
 TEST(YogaTest, percent_padding_in_fit_content_row_relayout_is_as_fresh) {
@@ -165,5 +183,37 @@ TEST(YogaTest, percent_padding_of_a_residue_width_relayout_is_as_fresh) {
   buildResidueChain(fresh);
   fresh.layout(20, 300);
 
+  expectSameLayout(live, fresh);
+}
+
+TEST(
+    YogaTest,
+    percent_margin_height_under_a_column_item_follows_the_owner_width) {
+  Tree live{4, false};
+  buildColumnItem(live, true);
+  live.layout(100, 5);
+  live.layout(200, 5);
+
+  Tree fresh{4, false};
+  buildColumnItem(fresh, true);
+  fresh.layout(200, 5);
+
+  EXPECT_EQ(50, YGNodeLayoutGetHeight(fresh.nodes[1]));
+  expectSameLayout(live, fresh);
+}
+
+TEST(
+    YogaTest,
+    percent_padding_height_under_a_column_item_follows_the_owner_width) {
+  Tree live{4, false};
+  buildColumnItem(live, false);
+  live.layout(100, 5);
+  live.layout(200, 5);
+
+  Tree fresh{4, false};
+  buildColumnItem(fresh, false);
+  fresh.layout(200, 5);
+
+  EXPECT_EQ(50, YGNodeLayoutGetHeight(fresh.nodes[1]));
   expectSameLayout(live, fresh);
 }
