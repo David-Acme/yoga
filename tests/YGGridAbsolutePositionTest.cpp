@@ -163,3 +163,53 @@ TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
     EXPECT_EQ(wrapped.top(), 63.0f);
   }
 }
+
+// css-grid-1 §9.4 places a child without insets as the only item of an area with
+// the content edges of the grid, or its padding edges when the grid is the
+// containing block. Bit 1, of the padding edge of flex containers, has no say
+TEST(YogaTest, grid_absolute_child_static_position_edges) {
+  constexpr int kBit1 = YGErrataAbsolutePositionWithoutInsetsExcludesPadding;
+  constexpr int kBit27 = YGErrataGridAbsoluteLegacyStaticPosition;
+  // left and top at the start, the middle and the end
+  constexpr float kPaddingBox[3][2] = {{4, 1}, {46, 30}, {88, 59}};
+  constexpr float kContentBox[3][2] = {{15, 6}, {48, 28}, {81, 50}};
+  constexpr YGJustify kJustify[] = {
+      YGJustifyStart, YGJustifyCenter, YGJustifyEnd};
+  constexpr YGAlign kAlign[] = {YGAlignStart, YGAlignCenter, YGAlignEnd};
+
+  for (const int errata : {0, kBit1, kBit27, kBit1 | kBit27}) {
+    for (const bool staticGrid : {false, true}) {
+      for (const YGDirection direction : {YGDirectionLTR, YGDirectionRTL}) {
+        for (int at = 0; at < 3; at++) {
+          SCOPED_TRACE(testing::Message()
+                       << errata << " static " << staticGrid << " direction "
+                       << direction << " at " << at);
+          Tree tree{
+              {YGFlexDirectionColumn, YGWrapNoWrap},
+              staticGrid,
+              static_cast<YGErrata>(errata)};
+          YGNodeStyleSetPadding(tree.grid, YGEdgeLeft, 11);
+          YGNodeStyleSetPadding(tree.grid, YGEdgeTop, 5);
+          YGNodeStyleSetPadding(tree.grid, YGEdgeRight, 7);
+          YGNodeStyleSetPadding(tree.grid, YGEdgeBottom, 9);
+          YGNodeStyleSetBorder(tree.grid, YGEdgeLeft, 4);
+          YGNodeStyleSetBorder(tree.grid, YGEdgeTop, 1);
+          YGNodeStyleSetBorder(tree.grid, YGEdgeRight, 2);
+          YGNodeStyleSetBorder(tree.grid, YGEdgeBottom, 3);
+          YGNodeStyleSetWidth(tree.child, 11);
+          YGNodeStyleSetHeight(tree.child, 21);
+          YGNodeStyleSetJustifySelf(tree.child, kJustify[at]);
+          YGNodeStyleSetAlignSelf(tree.child, kAlign[at]);
+          tree.layout(direction);
+
+          const bool contentBox = staticGrid && (errata & kBit27) == 0;
+          const auto& expected = contentBox ? kContentBox : kPaddingBox;
+          // Right to left, the start is at the other side
+          const int across = direction == YGDirectionRTL ? 2 - at : at;
+          EXPECT_EQ(tree.left(), expected[across][0]);
+          EXPECT_EQ(tree.top(), expected[at][1]);
+        }
+      }
+    }
+  }
+}
