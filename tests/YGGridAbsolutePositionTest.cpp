@@ -106,7 +106,7 @@ TEST(YogaTest, grid_absolute_child_keeps_insets_in_reverse_flows) {
 // right-to-left one, or all four from the time it was a flex container
 TEST(YogaTest, grid_absolute_child_forgets_earlier_layouts) {
   for (const YGErrata errata :
-       {YGErrataNone, YGErrataGridAbsoluteChildFollowsFlexFlow}) {
+       {YGErrataNone, YGErrataGridAbsoluteLegacyStaticPosition}) {
     for (const Flow flow : kReversed) {
       for (const bool insets : {false, true}) {
         for (const bool wasFlex : {false, true}) {
@@ -147,7 +147,7 @@ TEST(YogaTest, grid_absolute_child_forgets_earlier_layouts) {
 
 TEST(YogaTest, grid_absolute_child_follows_flex_flow_with_the_erratum) {
   for (const YGErrata errata :
-       {YGErrataGridAbsoluteChildFollowsFlexFlow, YGErrataClassic}) {
+       {YGErrataGridAbsoluteLegacyStaticPosition, YGErrataClassic}) {
     SCOPED_TRACE(errata);
     Tree row{kReversed[0], false, errata};
     row.layout();

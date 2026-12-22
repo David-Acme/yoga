@@ -139,8 +139,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "flex-aspect-ratio-overrides-cross-size";
     case YGErrataFlexFactorSumBelowOneIgnored:
       return "flex-factor-sum-below-one-ignored";
-    case YGErrataGridAbsoluteChildFollowsFlexFlow:
-      return "grid-absolute-child-follows-flex-flow";
+    case YGErrataGridAbsoluteLegacyStaticPosition:
+      return "grid-absolute-legacy-static-position";
     case YGErrataAll:
       return "all";
     case YGErrataClassic:
