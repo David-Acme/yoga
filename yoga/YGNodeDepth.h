@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/**
+ * The depth axis, a third layout axis that a tree may leave unused.
+ *
+ * Experimental: C and C++ only, and names, types and results may still change.
+ * See nacar/docs/reference/depth.md.
+ */
+
+#pragma once
+
+#include <yoga/YGEnums.h>
+#include <yoga/YGMacros.h>
+#include <yoga/YGNode.h>
+#include <yoga/YGValue.h>
+
+YG_EXTERN_C_BEGIN
+
+/** The two faces of a node that are perpendicular to the depth axis. */
+YG_ENUM_DECL(YGDepthEdge, YGDepthEdgeBack, YGDepthEdgeFront)
+
+/** Where a node sits along the depth axis of its parent. */
+YG_ENUM_DECL(
+    YGDepthAlign,
+    YGDepthAlignAuto,
+    YGDepthAlignBack,
+    YGDepthAlignCenter,
+    YGDepthAlignFront,
+    YGDepthAlignStretch)
+
+YG_EXPORT void YGNodeStyleSetDepth(YGNodeRef node, float depth);
+YG_EXPORT void YGNodeStyleSetDepthPercent(YGNodeRef node, float depth);
+YG_EXPORT void YGNodeStyleSetDepthAuto(YGNodeRef node);
+/** Defaults to auto. */
+YG_EXPORT YGValue YGNodeStyleGetDepth(YGNodeConstRef node);
+
+YG_EXPORT void YGNodeStyleSetMinDepth(YGNodeRef node, float minDepth);
+YG_EXPORT void YGNodeStyleSetMinDepthPercent(YGNodeRef node, float minDepth);
+YG_EXPORT YGValue YGNodeStyleGetMinDepth(YGNodeConstRef node);
+
+YG_EXPORT void YGNodeStyleSetMaxDepth(YGNodeRef node, float maxDepth);
+YG_EXPORT void YGNodeStyleSetMaxDepthPercent(YGNodeRef node, float maxDepth);
+YG_EXPORT YGValue YGNodeStyleGetMaxDepth(YGNodeConstRef node);
+
+YG_EXPORT void
+YGNodeStyleSetDepthPadding(YGNodeRef node, YGDepthEdge edge, float padding);
+YG_EXPORT void YGNodeStyleSetDepthPaddingPercent(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float padding);
+YG_EXPORT YGValue
+YGNodeStyleGetDepthPadding(YGNodeConstRef node, YGDepthEdge edge);
+
+YG_EXPORT void
+YGNodeStyleSetDepthPosition(YGNodeRef node, YGDepthEdge edge, float position);
+YG_EXPORT void YGNodeStyleSetDepthPositionPercent(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float position);
+YG_EXPORT void YGNodeStyleSetDepthPositionAuto(
+    YGNodeRef node,
+    YGDepthEdge edge);
+YG_EXPORT YGValue
+YGNodeStyleGetDepthPosition(YGNodeConstRef node, YGDepthEdge edge);
+
+YG_EXPORT void YGNodeStyleSetDepthAlignItems(
+    YGNodeRef node,
+    YGDepthAlign alignItems);
+/** Defaults to YGDepthAlignBack. */
+YG_EXPORT YGDepthAlign YGNodeStyleGetDepthAlignItems(YGNodeConstRef node);
+
+YG_EXPORT void YGNodeStyleSetDepthAlignSelf(
+    YGNodeRef node,
+    YGDepthAlign alignSelf);
+/** Defaults to YGDepthAlignAuto, the parent's align items. */
+YG_EXPORT YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node);
+
+YG_EXTERN_C_END

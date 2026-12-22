@@ -1,0 +1,177 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include <yoga/Yoga.h>
+#include <yoga/node/Node.h>
+
+using namespace facebook;
+using namespace facebook::yoga;
+
+namespace {
+
+// A depth edit leaves the 2D tree clean, since it cannot change the 2D layout:
+// every 3D layout reads the current depth styles. A value equal to the one the
+// node has changes nothing, so the default allocates nothing.
+template <typename Edit>
+void editDepthStyle(YGNodeRef nodeRef, Edit&& edit) {
+  Node* const node = resolveRef(nodeRef);
+  DepthStyle style = node->getDepthStyle();
+  edit(style);
+  node->setDepthStyle(style);
+}
+
+const DepthStyle& depthStyle(YGNodeConstRef node) {
+  return resolveRef(node)->getDepthStyle();
+}
+
+} // namespace
+
+const char* YGDepthEdgeToString(const YGDepthEdge value) {
+  switch (value) {
+    case YGDepthEdgeBack:
+      return "back";
+    case YGDepthEdgeFront:
+      return "front";
+  }
+  return "unknown";
+}
+
+const char* YGDepthAlignToString(const YGDepthAlign value) {
+  switch (value) {
+    case YGDepthAlignAuto:
+      return "auto";
+    case YGDepthAlignBack:
+      return "back";
+    case YGDepthAlignCenter:
+      return "center";
+    case YGDepthAlignFront:
+      return "front";
+    case YGDepthAlignStretch:
+      return "stretch";
+  }
+  return "unknown";
+}
+
+void YGNodeStyleSetDepth(YGNodeRef node, float depth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.depth = StyleSizeLength::points(depth);
+  });
+}
+
+void YGNodeStyleSetDepthPercent(YGNodeRef node, float depth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.depth = StyleSizeLength::percent(depth);
+  });
+}
+
+void YGNodeStyleSetDepthAuto(YGNodeRef node) {
+  editDepthStyle(
+      node, [](DepthStyle& style) { style.depth = StyleSizeLength::ofAuto(); });
+}
+
+YGValue YGNodeStyleGetDepth(YGNodeConstRef node) {
+  return (YGValue)depthStyle(node).depth;
+}
+
+void YGNodeStyleSetMinDepth(YGNodeRef node, float minDepth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.minDepth = StyleSizeLength::points(minDepth);
+  });
+}
+
+void YGNodeStyleSetMinDepthPercent(YGNodeRef node, float minDepth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.minDepth = StyleSizeLength::percent(minDepth);
+  });
+}
+
+YGValue YGNodeStyleGetMinDepth(YGNodeConstRef node) {
+  return (YGValue)depthStyle(node).minDepth;
+}
+
+void YGNodeStyleSetMaxDepth(YGNodeRef node, float maxDepth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.maxDepth = StyleSizeLength::points(maxDepth);
+  });
+}
+
+void YGNodeStyleSetMaxDepthPercent(YGNodeRef node, float maxDepth) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.maxDepth = StyleSizeLength::percent(maxDepth);
+  });
+}
+
+YGValue YGNodeStyleGetMaxDepth(YGNodeConstRef node) {
+  return (YGValue)depthStyle(node).maxDepth;
+}
+
+void YGNodeStyleSetDepthPadding(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float padding) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.padding[edge] = StyleLength::points(padding);
+  });
+}
+
+void YGNodeStyleSetDepthPaddingPercent(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float padding) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.padding[edge] = StyleLength::percent(padding);
+  });
+}
+
+YGValue YGNodeStyleGetDepthPadding(YGNodeConstRef node, YGDepthEdge edge) {
+  return (YGValue)depthStyle(node).padding[edge];
+}
+
+void YGNodeStyleSetDepthPosition(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float position) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.position[edge] = StyleLength::points(position);
+  });
+}
+
+void YGNodeStyleSetDepthPositionPercent(
+    YGNodeRef node,
+    YGDepthEdge edge,
+    float position) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.position[edge] = StyleLength::percent(position);
+  });
+}
+
+void YGNodeStyleSetDepthPositionAuto(YGNodeRef node, YGDepthEdge edge) {
+  editDepthStyle(node, [&](DepthStyle& style) {
+    style.position[edge] = StyleLength::ofAuto();
+  });
+}
+
+YGValue YGNodeStyleGetDepthPosition(YGNodeConstRef node, YGDepthEdge edge) {
+  return (YGValue)depthStyle(node).position[edge];
+}
+
+void YGNodeStyleSetDepthAlignItems(YGNodeRef node, YGDepthAlign alignItems) {
+  editDepthStyle(
+      node, [&](DepthStyle& style) { style.alignItems = alignItems; });
+}
+
+YGDepthAlign YGNodeStyleGetDepthAlignItems(YGNodeConstRef node) {
+  return depthStyle(node).alignItems;
+}
+
+void YGNodeStyleSetDepthAlignSelf(YGNodeRef node, YGDepthAlign alignSelf) {
+  editDepthStyle(node, [&](DepthStyle& style) { style.alignSelf = alignSelf; });
+}
+
+YGDepthAlign YGNodeStyleGetDepthAlignSelf(YGNodeConstRef node) {
+  return depthStyle(node).alignSelf;
+}
