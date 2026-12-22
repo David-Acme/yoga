@@ -9,7 +9,9 @@
 #include <yoga/Yoga.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <random>
 #include <sstream>
 #include <string>
@@ -446,22 +448,52 @@ class Fuzzer {
     }
   }
 
+  // Clears the depth style, and with it every style but display
   static void clearDepth(YGNodeRef node) {
     const YGNodeRef plain = YGNodeNew();
     YGNodeStyleSetDisplay(plain, YGNodeStyleGetDisplay(node));
-    const YGNodeRef styles = YGNodeClone(node);
     YGNodeCopyStyle(node, plain);
-    // Puts the 2D style back and leaves the depth style cleared
-    for (const auto edge : {YGDepthEdgeBack, YGDepthEdgeFront}) {
-      YGNodeStyleSetDepthPosition(node, edge, YGUndefined);
-    }
-    YGNodeFree(styles);
     YGNodeFree(plain);
   }
 
   std::mt19937 random_;
   YGNodeRef root_;
 };
+
+// Every depth property at zero or at its default
+void zeroDepth(YGNodeRef node) {
+  YGNodeStyleSetDepth(node, 0);
+  YGNodeStyleSetMinDepth(node, YGUndefined);
+  YGNodeStyleSetMaxDepth(node, YGUndefined);
+  for (const auto edge : {YGDepthEdgeBack, YGDepthEdgeFront}) {
+    YGNodeStyleSetDepthPadding(node, edge, YGUndefined);
+    YGNodeStyleSetDepthPosition(node, edge, YGUndefined);
+  }
+  YGNodeStyleSetDepthAlignItems(node, YGDepthAlignBack);
+  YGNodeStyleSetDepthAlignSelf(node, YGDepthAlignAuto);
+}
+
+// The 2D results of a node, bit for bit
+std::vector<uint32_t> results2D(YGNodeRef node) {
+  std::vector<uint32_t> result{
+      std::bit_cast<uint32_t>(YGNodeLayoutGetLeft(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetTop(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetRight(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetBottom(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetWidth(node)),
+      std::bit_cast<uint32_t>(YGNodeLayoutGetHeight(node)),
+      static_cast<uint32_t>(YGNodeLayoutGetDirection(node)),
+      static_cast<uint32_t>(YGNodeLayoutGetHadOverflow(node))};
+  for (const auto edge : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) {
+    result.push_back(
+        std::bit_cast<uint32_t>(YGNodeLayoutGetMargin(node, edge)));
+    result.push_back(
+        std::bit_cast<uint32_t>(YGNodeLayoutGetBorder(node, edge)));
+    result.push_back(
+        std::bit_cast<uint32_t>(YGNodeLayoutGetPadding(node, edge)));
+  }
+  return result;
+}
 
 std::string describe(uint32_t seed, int step, size_t node) {
   std::ostringstream out;
@@ -510,6 +542,45 @@ TEST(YogaTest, depth_of_random_trees_agrees_with_a_direct_solver) {
       if (fuzzer.pick(4) == 0) {
         around = fuzzer.pick(2) == 0 ? YGUndefined
                                      : static_cast<float>(fuzzer.pick(120));
+      }
+    }
+  }
+}
+
+TEST(YogaTest, depth_leaves_the_2d_layout_alone_also_at_zero_everywhere) {
+  for (uint32_t seed = 0; seed < 1000; seed++) {
+    // The same trees and edits: one is laid out in 3D and one in 2D
+    Fuzzer deep{seed};
+    Fuzzer flat{seed};
+    const float width = 100.0f + static_cast<float>(seed % 100);
+    for (int step = 0; step < 6; step++) {
+      const auto nodes = deep.nodes();
+      const auto expected = flat.nodes();
+      ASSERT_EQ(nodes.size(), expected.size());
+      YGNodeCalculateLayout(flat.root(), width, 100, YGDirectionLTR);
+
+      YGNodeCalculateLayout3D(deep.root(), width, 100, 80, YGDirectionLTR);
+      for (size_t i = 0; i < nodes.size(); i++) {
+        ASSERT_EQ(results2D(nodes[i]), results2D(expected[i]))
+            << describe(seed, step, i);
+      }
+
+      for (const auto node : nodes) {
+        zeroDepth(node);
+      }
+      YGNodeCalculateLayout3D(deep.root(), width, 100, 0, YGDirectionLTR);
+      for (size_t i = 0; i < nodes.size(); i++) {
+        ASSERT_EQ(results2D(nodes[i]), results2D(expected[i]))
+            << "all at zero, " << describe(seed, step, i);
+        ASSERT_EQ(YGNodeLayoutGetDepth(nodes[i]), 0) << describe(seed, step, i);
+        ASSERT_EQ(YGNodeLayoutGetZ(nodes[i]), 0) << describe(seed, step, i);
+      }
+
+      for (int i = flat.pick(3); i >= 0; i--) {
+        flat.edit();
+      }
+      for (int i = deep.pick(3); i >= 0; i--) {
+        deep.edit();
       }
     }
   }
