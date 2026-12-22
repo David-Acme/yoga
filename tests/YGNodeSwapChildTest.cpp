@@ -250,10 +250,11 @@ TEST(YogaTest, swap_child_marks_dirty_for_a_clone_with_other_inputs) {
 TEST(YogaTest, swap_child_marks_dirty_for_another_node_with_equal_results) {
   YGNodeRef root = column(200, 100);
   YGNodeRef nodes[2];
+  const float leafWidths[] = {10, 20};
   for (const int i : {0, 1}) {
     nodes[i] = column(50, 40);
     YGNodeStyleSetPositionType(nodes[i], YGPositionTypeAbsolute);
-    YGNodeInsertChild(nodes[i], column(10 + 10 * i, 10), 0);
+    YGNodeInsertChild(nodes[i], column(leafWidths[i], 10), 0);
     YGNodeInsertChild(root, nodes[i], i);
   }
   layout(root);
@@ -344,7 +345,7 @@ TEST(YogaTest, swap_child_of_a_contents_node_looks_at_its_children) {
     EXPECT_EQ(YGNodeIsDirty(root), relaid);
     layout(root);
     EXPECT_EQ(
-        YGNodeLayoutGetWidth(YGNodeGetChild(added, 0)), relaid ? 120 : 200);
+        YGNodeLayoutGetWidth(YGNodeGetChild(added, 0)), relaid ? 120.0f : 200.0f);
     YGNodeFreeRecursive(box);
     YGNodeFreeRecursive(root);
   }
