@@ -5,7 +5,8 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only [`order` on grid items](#order-on-grid-items) adds an
+[erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -252,6 +253,28 @@ None of them adds an [erratum](reference/errata.md).
   [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
+
+### `order` on grid items
+
+- **Wrong:** grid auto-placement and grid lanes placement walked the children in
+  document order, so `order` did nothing there.
+- **Changed:** both take the items in order-modified document order
+  ([css-grid-1 §6.3](https://www.w3.org/TR/css-grid-1/#order-property),
+  `grid/AutoPlacement.cpp`, `grid/GridLanesLayout.cpp`). The erratum
+  [`GridIgnoresOrder`](reference/errata.md) restores document order, and
+  `Classic` includes it. The ordered view now counts `display: contents`
+  children before copying them, so the copy is one allocation, in flex too.
+- **Commits:** tests `083cdecf`, `e60c6d4e`, `ff5ec484`, fix `52ab4817`.
+- **Upstream:** none recorded.
+- **Effect:** a tree without `order` on grid items lays out as before. Against
+  `e98df37d`, oracle, 10000 seeds: flex and extended output is the same. Grid
+  counts are the same (mismatch 12441 / 3053, non-finite 15 / 5) and the
+  fingerprint changes: seed 265 has one more mismatch step, seed 6989 one fewer,
+  and seed 8197 first fails one step earlier. The reduced case of seed 8197 has
+  no `order` and fails the same way on `e98df37d`. With the erratum forced, the
+  grid output is the same as before. 46 bench scenarios, GCC: none runs more
+  instructions, and 24 run up to 0.04% fewer. A layout with `display: contents`
+  children allocates less.
 
 ## Tools
 
