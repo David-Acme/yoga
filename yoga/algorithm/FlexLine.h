@@ -41,6 +41,10 @@ struct FlexLineRunningLayout {
   // Whether an item of the line got a processed cross size for `max-content`
   bool hasMaxContentCrossSize{false};
 
+  // Whether the grow factors of growing items can add up to 0: one is negative,
+  // or the items that start frozen left no total
+  bool growTotalCanCancel{false};
+
   // The size of the mainDim for the row after considering size, padding, margin
   // and border of flex items. This is used to calculate maxLineDim after going
   // through all the rows to decide on the main axis size of owner.
