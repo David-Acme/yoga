@@ -547,6 +547,27 @@ TEST_F(ConfigChangeTrees, a_change_read_by_a_layout_below_the_root_shows) {
   }
 }
 
+// A layout below the root that finds no change under it leaves what the nodes
+// above cached
+TEST_F(ConfigChangeTrees, a_layout_below_the_root_keeps_the_caches_above) {
+  const YGNodeRef root = node(above, 200, 200);
+  const YGNodeRef wrapper = append(root, node(above));
+  const YGNodeRef item = append(wrapper, node(above, 70, 40));
+  const YGNodeRef other = laidOut(node(changed, 10, 10));
+  layOut(root);
+  // The same request as the one the wrapper makes, so it is answered
+  layOut(item);
+  layOut(root);
+  change(changed, Setting::Errata);
+  layOut(item);
+
+  YGNodeSetHasNewLayout(wrapper, false);
+  layOut(root);
+  EXPECT_FALSE(YGNodeGetHasNewLayout(wrapper));
+  YGNodeFreeRecursive(root);
+  YGNodeFreeRecursive(other);
+}
+
 // A display: contents node has no layout of its own only below another node. As
 // the root of a layout, it is laid out, and reads its configuration
 TEST_F(ConfigChangeTrees, a_display_contents_root_shows_its_configuration) {
