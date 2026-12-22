@@ -1,10 +1,12 @@
 # Allocations under MSVC's debug standard library
 
-> **Dated study.** Date: 2026-12-21. Base commit: `1959db36`.
+> **Dated study.** Date: 2026-12-21. Base commit: `1959db36`; `5c672834` for the
+> [last section](#merge-with-5c672834).
 >
-> **Still valid:** all of it.
+> **Still valid:** the causes and the iterator designs.
 >
-> **Overtaken:** nothing yet. Current facts are in
+> **Overtaken:** by the last section, the `noinline` on
+> `hasChildWithPercentageOfWidth` and the stack figures. Current facts are in
 > [layout algorithm](../reference/layout-algorithm.md#allocations). The decision
 > is a [draft record](../decisions/draft-child-walks-without-containers.md).
 
@@ -165,3 +167,77 @@ On `900620a3`, on Linux:
 The linked stack and the inline array are in use. Try another design only with
 the clone tests and the bench gate. Look at the two attributes again after a
 compiler upgrade or a large change to `CalculateLayout.cpp`.
+
+## Merge with `5c672834`
+
+The merged branch failed the bench gate against `5c672834`, which adds the style
+change that resolves width and height when a style is set. 10 of 45 rows failed:
+every `no-change` row, by 2 instructions, and `text-2000-leaf-size`, by 0.122%.
+The same code passed against `1959db36`.
+
+Both causes were found by comparing each function's instruction count and its
+disassembly in the two Release builds (GCC 16.2):
+
+- `calculateLayout` saved five registers where the base saves four. The
+  measurement of a root with percentage-width children was inline in it, and a
+  cached layout never runs it.
+- The constructor of `OrderedChildren` held the sort and the flattening. Its
+  common path saved three registers where the base's saves one, which was 972
+  instructions on `text-2000-leaf-size`.
+
+Failed rows of 45 against `5c672834`:
+
+| Change on the merged tree                                    | Failed rows |
+| ------------------------------------------------------------ | ----------: |
+| None                                                         |          10 |
+| Root measurement out of line                                 |           1 |
+| Flattening and sort out of line                              |           9 |
+| Both                                                         |           0 |
+| Both, without `always_inline` on `justifyMainAxis`           |          18 |
+| Both, without `noinline` on the walk                         |           9 |
+| Both, one function for the walk and the measurement (in use) |           0 |
+
+`gnu::cold` on the flattening and the sort also gave 0 failed rows. It is not
+used: it optimizes for size a sort that runs on every layout of a container with
+`order`.
+
+### Stack per level after the merge
+
+Same method as above.
+
+| Build             | Flex `5c672834` | Flex with the branch | Grid `5c672834` | Grid with the branch |
+| ----------------- | --------------: | -------------------: | --------------: | -------------------: |
+| GCC 16.2, `-O2`   |           1,520 |                1,664 |           2,832 |                2,976 |
+| Clang 23.1, `-O2` |           1,168 |                1,328 |           2,432 |                2,592 |
+| GCC 16.2, Debug   |           1,664 |                1,920 |           3,088 |                3,344 |
+
+### Hardware cycles
+
+The first merge with `5c672834` was measured on hardware over 8 random function
+orders. Change against `5c672834`, with two standard errors: nested 10,000 full
++1.4% (1.4), nested 10,000 leaf-size +1.3% (2.1), nested 200 root-resize +1.7%
+(1.5), flat 10,000 full -0.9% (2.4), text 10,000 full +1.8% (2.2), text 10,000
+leaf-size +2.0% (3.0). Instructions fell there, and cycles did not.
+
+Three causes were looked for without hardware counters:
+
+- **Larger frame.** `calculateLayoutImpl` uses 144 more bytes of stack. The
+  first-level data misses that cachegrind simulates differ by less than 0.6%
+  between the base, that merge and the current code.
+- **Store-to-load forwarding.** `calculateLayoutImpl` has 12 vector loads from
+  the stack, both in the base and in the current code. This is a static count.
+- **Instruction cache.** First-level instruction misses that cachegrind
+  simulates, mean of 8 function orders (`lld --shuffle-sections`), with the
+  lowest and highest order.
+
+| Case                    | `5c672834`                   | First merge                  | Current code                 |
+| ----------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
+| nested 10,000 full      | 192,386 (54,253 to 412,191)  | 263,620 (153,396 to 430,356) | 205,860 (160,970 to 277,147) |
+| nested 10,000 leaf-size | 20,994 (1,569 to 51,333)     | 27,735 (10,585 to 51,308)    | 25,442 (11,849 to 39,254)    |
+| nested 200 root-resize  | 3,031 (1,840 to 4,496)       | 3,605 (2,408 to 5,128)       | 3,099 (2,517 to 3,656)       |
+| text 10,000 full        | 509,886 (376,862 to 742,313) | 617,690 (495,316 to 840,276) | 436,149 (344,274 to 525,256) |
+| text 10,000 leaf-size   | 38,482 (21,423 to 75,323)    | 51,432 (31,482 to 73,897)    | 30,553 (20,727 to 45,704)    |
+
+No cause is established. The first merge has the highest mean in all five rows,
+but the orders of one build differ by more than the builds do. The cycles of the
+current code were not measured.

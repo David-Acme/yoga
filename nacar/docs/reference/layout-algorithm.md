@@ -83,7 +83,9 @@ original node.
 
 `OrderedChildren` is a view of the node's child vector when the children are in
 order. It sorts up to 16 children in an inline array, and copies them only for
-more than 16 out of order or for `display: contents`.
+more than 16 out of order or for `display: contents`. Sorting and flattening are
+separate functions, so a container that needs neither does not save the
+registers they use.
 
 ## Flex-line storage
 
@@ -114,7 +116,7 @@ containers uses these bytes of stack per level:
 
 | Build             | Flex  | Grid  |
 | ----------------- | ----- | ----- |
-| GCC 16.2, `-O2`   | 1,712 | 3,008 |
+| GCC 16.2, `-O2`   | 1,664 | 2,976 |
 | Clang 23.1, `-O2` | 1,328 | 2,592 |
 | GCC 16.2, Debug   | 1,920 | 3,344 |
 

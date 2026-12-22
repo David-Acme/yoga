@@ -55,15 +55,16 @@ None of them adds an [erratum](reference/errata.md).
   children, because the iterator held a `std::forward_list`.
 - **Changed:** up to 16 children are sorted in an inline array
   (`OrderedChildren.h`). The iterator keeps its own linked stack
-  (`LayoutableChildren.h`). Two inlining choices are fixed with attributes
-  (`CalculateLayout.cpp`).
-- **Commits:** `7dd7ee63`, `9d415577`, `900620a3`.
+  (`LayoutableChildren.h`). Flattening, sorting and the measurement of a root
+  with percentage-width children are functions that are never inlined, and
+  `justifyMainAxis` is always inlined.
+- **Commits:** `7dd7ee63`, `9d415577`, `900620a3`, `d69bdd26`.
 - **Upstream:** none recorded.
 - **Effect:** no layout change: the determinism hash and the oracle output are
   the same. A layout with up to 16 children out of `order` no longer allocates,
   and MSVC Debug passes the allocation tests. 45 scenarios against `1959db36`:
   none above the 0.1% gate, flat full layouts -1.6%. A level of recursion uses
-  128 to 256 more bytes of stack
+  144 to 256 more bytes of stack
   ([layout algorithm](reference/layout-algorithm.md#stack)).
 
 ### A fixed type for the C enums in C++
@@ -106,5 +107,6 @@ These can conflict on an upstream merge.
 | Several files in `tests/`                                     | Float literals in errata conditions                                | `e82b6b6b`                                                 |
 | `tests/`                                                      | New allocation, leak, enum, hidden-subtree and clone tests         | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183` |
 | `tests/CMakeLists.txt`                                        | Test discovery may take 120 s, for slow CI runners                 | `feb7806e`                                                 |
-| `tests/YGLayoutableChildrenTest.cpp`                          | A test that copies and replaces child iterators                    | `b00f0ef4`                                                 |
+| `tests/YGLayoutableChildrenTest.cpp`                          | Tests that copy and replace child iterators, also out of memory    | `b00f0ef4`, `ef346905`                                     |
+| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`     | Order at the inline capacity; an allocation that fails on request  | `ef346905`                                                 |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`    | The fork's CI and update settings                                  | `1061dc54`, `afe87323`                                     |
