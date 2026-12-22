@@ -167,6 +167,12 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Read the auto margins of flex and grid items with the container's
+        # direction, as legacy Yoga did (the flex main axis counts them with
+        # the direction the container inherits). CSS maps Start and End of an
+        # item with the item's own direction. Clear this bit for the CSS
+        # behavior; Classic keeps the legacy one.
+        ("FlexAutoMarginUsesContainerDirection", 1 << 21),
         # Enable all incorrect behavior (preserve compatibility)
         ("All", 0x7FFFFFFF),
         # Enable all errata except for "StretchFlexBasis" (Defaults behavior

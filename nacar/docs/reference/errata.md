@@ -8,8 +8,8 @@ every language. The policy for new bits is
 
 ## Bits on `integrate`
 
-All come from upstream. "Default" means a new configuration has the bit on
-(`yoga/config/Config.h`).
+Bits 0 to 12 come from upstream and bit 21 from the fork. "Default" means a new
+configuration has the bit on (`yoga/config/Config.h`).
 
 | Bit | Name                                           | Default | With the bit on                                                                                     |
 | --- | ---------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
@@ -26,6 +26,7 @@ All come from upstream. "Default" means a new configuration has the bit on
 | 10  | `FlexAspectRatioUsesBorderBox`                 | yes     | A flex item's aspect ratio uses the border box                                                      |
 | 11  | `FlexAspectRatioOverridesCrossSize`            | yes     | A flex item's aspect ratio overrides its cross size                                                 |
 | 12  | `FlexFactorSumBelowOneIgnored`                 | yes     | A line's total grow factor is at least 1                                                            |
+| 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                |
 
 The exact wording of each bit is the comment in `enums.py`.
 

@@ -19,6 +19,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [Debug STL allocations](2026-12-21-debug-stl-allocations.md) | Why does a layout allocate under MSVC Debug, and how is it walked without? |
 | 2026-12-21 | [Cached edges](2026-12-21-cached-edge-designs.md)            | Which write rule keeps margins and paddings independent of history?        |
 | 2026-12-21 | [Subtree after padding](2026-12-21-subtree-after-padding.md) | Which histories still differ after the edge fix?                           |
+| 2026-12-21 | [Auto-margin cost](2026-12-21-auto-margin-cost.md)           | How can layouts without auto margins not pay for the fix?                  |
 | 2026-12-22 | [Clean children](2026-12-22-clean-children.md)               | Can a container lay out only the children that changed?                    |
 
 Tool results that are dated too, kept next to their tools:

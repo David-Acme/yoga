@@ -5,7 +5,7 @@ Everything merged into `integrate` that makes the fork differ from upstream
 
 ## Library changes
 
-None of them adds an [erratum](reference/errata.md).
+Only the last one adds an [erratum](reference/errata.md).
 
 ### Dirty flags under `display: none`
 
@@ -252,6 +252,37 @@ None of them adds an [erratum](reference/errata.md).
   [decision 0015](decisions/0015-depth-after-the-2d-layout.md) that a replaced
   node keeps its old owner.
 - **Decision:** [swap and the cache](decisions/0018-swap-child-and-the-cache.md).
+
+### Auto margins in the item's direction
+
+- **Wrong:** `Start` and `End` auto margins of an item were mapped with the
+  container's direction, which browsers do not do. The flex main axis also
+  counted them with the direction of the container's owner and placed them with
+  the container's own. Where the two differ, a line could divide free space by
+  zero: sizes became infinite or NaN, or the layout stopped on the assertion
+  that an indefinite available height goes with `MaxContent` sizing.
+- **Changed:** they follow the item's own direction
+  ([auto margins](reference/auto-margins.md)). Bit 21,
+  `FlexAutoMarginUsesContainerDirection`, keeps the old mapping; the division is
+  guarded with it too.
+- **Commits:** one, squashed from branch `automargin-dir`.
+- **Upstream:** none recorded.
+- **Effect:** layout changes only for an item with an auto margin and `Start`
+  or `End`, whose direction differs from the container's or the container's from
+  its owner's. Oracle, 10000 seeds, against `e98df37d`: flex mismatch steps and
+  seeds 12267 / 2952 to 12253 / 2953, non-finite 21 / 8 to 0 / 0. Grid mismatch
+  12441 / 3053 to 12433 / 3052, non-finite 15 / 5 to 1 / 1. The seeds that newly
+  mismatch, or mismatch at an earlier step, minimize to defects that `e98df37d`
+  has too. Extended pass: non-finite 14 to 0, and three counts rise: mismatch
+  4184 to 4185, public positions 47982 to 47985 and clone mismatch 549 to 550.
+  With the pending rounding fix on both sides the first two rises go away; the
+  clone seed fails the same way without this change.
+- **Cost:** 46 scenarios against `e98df37d`. Clang: flat trees 8% to 10% fewer
+  instructions, text trees 1% to 5% fewer, nested trees up to 0.3% fewer, and
+  none more. GCC: flat trees 9% to 12% fewer, text trees 1% to 5% fewer, nested
+  trees up to 1.3% more, mostly in `calculateFlexLine`, which GCC compiles
+  differently with the count in it.
+- **Decision:** [draft](decisions/draft-auto-margin-item-direction.md).
 
 ## Tools
 

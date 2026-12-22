@@ -56,6 +56,12 @@ upstream `b38f9324`.
   ([react/yoga#2054](https://github.com/react/yoga/pull/2054)).
 - Flex lines no longer report overflow caused by float rounding
   ([react/yoga#2200](https://github.com/react/yoga/pull/2200)).
+- `Start` and `End` auto margins now follow the item's own `direction`, as in
+  browsers, also when mixed with `Left` or `Right`. `YGErrataClassic` keeps the
+  old result.
+- A container whose direction differs from its owner's, with an auto margin on
+  an item, no longer gets infinite or NaN sizes or stops with an assertion, in
+  every errata setting.
 
 ### Performance
 

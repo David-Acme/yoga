@@ -851,13 +851,11 @@ static bool resolveCrossSizeBeforeAspectRatio(
     const SizingMode sizingModeCrossDim,
     float& childCrossSize,
     SizingMode& childCrossSizingMode) {
-  const auto& style = child->style();
   if (!isNodeFlexWrap && yoga::isDefined(availableInnerCrossDim) &&
       sizingModeCrossDim == SizingMode::StretchFit &&
       hasStretchableAspectRatioCrossSize(child, crossAxis, ownerCrossSize) &&
       resolveChildAlignment(node, child) == Align::Stretch &&
-      !style.flexStartMarginIsAuto(crossAxis, direction) &&
-      !style.flexEndMarginIsAuto(crossAxis, direction)) {
+      !hasAutoMarginOnAxis(node, child, crossAxis, direction)) {
     childCrossSize = availableInnerCrossDim;
     childCrossSizingMode = SizingMode::StretchFit;
     return true;
@@ -1136,9 +1134,7 @@ static float distributeFreeSpaceSecondPass(
         !std::isnan(availableInnerCrossDim) && !hasDefiniteCrossSize &&
         sizingModeCrossDim == SizingMode::StretchFit &&
         !(isNodeFlexWrap && mainAxisOverflows) && alignItem == Align::Stretch &&
-        !currentLineChild->style().flexStartMarginIsAuto(
-            crossAxis, direction) &&
-        !currentLineChild->style().flexEndMarginIsAuto(crossAxis, direction)) {
+        !hasAutoMarginOnAxis(node, currentLineChild, crossAxis, direction)) {
       childCrossSize = availableInnerCrossDim;
       childCrossSizingMode = SizingMode::StretchFit;
     } else if (!hasDefiniteCrossSize) {
@@ -1187,9 +1183,7 @@ static float distributeFreeSpaceSecondPass(
                           : canStretchIndefiniteCrossSize(
                                 node, currentLineChild, crossAxis)) &&
         alignItem == Align::Stretch &&
-        !currentLineChild->style().flexStartMarginIsAuto(
-            crossAxis, direction) &&
-        !currentLineChild->style().flexEndMarginIsAuto(crossAxis, direction);
+        !hasAutoMarginOnAxis(node, currentLineChild, crossAxis, direction);
 
     const float childWidth = isMainAxisRow ? childMainSize : childCrossSize;
     const float childHeight = !isMainAxisRow ? childMainSize : childCrossSize;
@@ -1724,10 +1718,15 @@ static void justifyMainAxis(
 
   float maxAscentForCurrentLine = 0;
   float maxDescentForCurrentLine = 0;
+  // Classic's legacy count can miss a margin that this loop sees, so a positive
+  // count also guards the division
+  const bool fillsAutoMargins = flexLine.numberOfAutoMargins > 0 &&
+      flexLine.layout.remainingFreeSpace > 0.0f;
   for (auto child : flexLine.itemsInFlow) {
     const LayoutResults& childLayout = child->getLayout();
-    if (child->style().flexStartMarginIsAuto(mainAxis, direction) &&
-        flexLine.layout.remainingFreeSpace > 0.0f) {
+    if (fillsAutoMargins &&
+        child->style().flexStartMarginIsAuto(
+            mainAxis, resolveAutoMarginDirection(node, child, direction))) {
       flexLine.layout.mainDim += flexLine.layout.remainingFreeSpace /
           static_cast<float>(flexLine.numberOfAutoMargins);
     }
@@ -1743,8 +1742,9 @@ static void justifyMainAxis(
       flexLine.layout.mainDim += betweenMainDim;
     }
 
-    if (child->style().flexEndMarginIsAuto(mainAxis, direction) &&
-        flexLine.layout.remainingFreeSpace > 0.0f) {
+    if (fillsAutoMargins &&
+        child->style().flexEndMarginIsAuto(
+            mainAxis, resolveAutoMarginDirection(node, child, direction))) {
       flexLine.layout.mainDim += flexLine.layout.remainingFreeSpace /
           static_cast<float>(flexLine.numberOfAutoMargins);
     }
@@ -2575,8 +2575,7 @@ std::optional<float> calculateLayoutImpl(
         // time, this time forcing the cross-axis size to be the computed
         // cross size for the current line.
         if (alignItem == Align::Stretch &&
-            !child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-            !child->style().flexEndMarginIsAuto(crossAxis, direction)) {
+            !hasAutoMarginOnAxis(node, child, crossAxis, direction)) {
           // If the child defines a definite size for its cross axis, there's
           // no need to stretch.
           const bool canStretch = hasStretchableCrossSize(
@@ -2676,14 +2675,12 @@ std::optional<float> calculateLayoutImpl(
           const float remainingCrossDim = containerCrossAxis -
               child->dimensionWithMargin(crossAxis, availableInnerWidth);
 
-          if (child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-              child->style().flexEndMarginIsAuto(crossAxis, direction)) {
-            leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim / 2);
-          } else if (child->style().flexEndMarginIsAuto(crossAxis, direction)) {
-            // No-Op
-          } else if (child->style().flexStartMarginIsAuto(
-                         crossAxis, direction)) {
-            leadingCrossDim += yoga::maxOrDefined(0.0f, remainingCrossDim);
+          const FloatOptional autoMarginOffset = child->style().hasAutoMargin()
+              ? crossAxisAutoMarginOffset(
+                    node, child, crossAxis, direction, remainingCrossDim)
+              : FloatOptional{};
+          if (autoMarginOffset.isDefined()) {
+            leadingCrossDim += autoMarginOffset.unwrap();
           } else if (alignItem == Align::FlexStart) {
             // No-Op
           } else if (alignItem == Align::Center) {

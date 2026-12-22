@@ -157,4 +157,13 @@ void setFlexLineOverflow(
     float innerMainSize,
     float innerWidth);
 
+// The leading offset that auto margins give an item on the cross axis, or
+// undefined when it has none there. `freeSpace` may be negative
+FloatOptional crossAxisAutoMarginOffset(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    FlexDirection crossAxis,
+    Direction direction,
+    float freeSpace);
+
 } // namespace facebook::yoga

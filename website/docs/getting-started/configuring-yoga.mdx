@@ -87,6 +87,8 @@ With `ContentSizedPercentWidthUnresolved` set, a root that has no definite width
 
 With `FlexFactorSumBelowOneIgnored` set, Yoga keeps its legacy distribution of free space, which floors a line's total grow factor to one. Without it, when the grow or shrink factors of the items that can still flex sum below one, those items share that fraction of the initial free space, or the free space left if that is smaller in magnitude, in each of Yoga's two distribution passes, as in a browser. The first pass then divides by one snapshot of the line's totals, as with `FlexFirstPassUsesRunningTotals` cleared. The flex container's config decides.
 
+A flex item's auto main-axis margins resolve against the item's own direction, as in a browser, so an item whose direction differs from its container's takes its inline-start and inline-end auto margins from its own direction. Only `Classic` sets `FlexAutoMarginUsesContainerDirection`, which keeps the legacy behavior of counting and placing them with the owner's and the container's direction.
+
 Errata may be configured granularity, as a set of bit flags, with several common presets available:
 1. `None`: Prefer standards compliance. Breaking layout fixes are enabled when updating Yoga.
 2. `Classic`: Operate as close as possible to Yoga 1.x.
