@@ -141,7 +141,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   [decision](decisions/draft-cost-per-child.md),
   [study](spikes/2026-12-23-growth-with-size.md)).
 - **Commits:** `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`,
-  `3b7f56445`, `8cfbc0d6b`, `f01a4df1c`, `375ab463d`.
+  `3b7f56445`, `8cfbc0d6b`, `f01a4df1c`, `375ab463d`, `99d67f060`, `9b0ea4678`.
 - **Upstream:** has the costs of the free, the removal, the count and the names,
   and the use after free. It does not search on a swap. None recorded.
 - **Effect:** no layout change: 2 million random grids get the same layouts.
@@ -1070,7 +1070,7 @@ These can conflict on an upstream merge.
 | new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                                                                        |
 | `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                                                                            |
 | `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                                                                        |
-| `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`                                                                                                                          |
-| new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`                                                                                   |
-| new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`, `375ab463d`                                                                                                                          |
+| `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`, `9b0ea4678`                                                                                                             |
+| new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`, `99d67f060`                                                                      |
+| new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`, `375ab463d`, `9b0ea4678`                                                                                                             |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                                                            |
