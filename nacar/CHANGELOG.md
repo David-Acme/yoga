@@ -70,6 +70,9 @@ upstream `b38f9324`.
   maximum size or ignored, not turned into NaN, infinity or a size of 0. The
   erratum `FlexAspectRatioTransferDropsSizes`, part of `Classic`, keeps both old
   results.
+- Setting another measure function, or none, on a node that was laid out shows in
+  the next layout, in C and in the Java and JavaScript bindings. Before, the node
+  kept the size the old function gave.
 - A change to a configuration shows in the next layout, wherever its nodes are.
   Before, a tree could keep the old result after `YGConfigSetErrata`,
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
