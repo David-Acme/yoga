@@ -31,6 +31,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-22 | [Cost of two cache checks](2026-12-22-cache-check-cost.md)           | Can the new cache checks cost nothing in trees that do not need them?      |
 | 2026-12-22 | [Against upstream](2026-12-22-against-upstream.md)                   | What do all the changes since the fork add up to?                          |
 | 2026-12-22 | [Min-content percentages](2026-12-22-min-content-percentages.md)     | Why do the auto-margin trees differ, and what does a percentage count?     |
+| 2026-12-22 | [Automatic minimum trees](2026-12-22-automatic-minimum-trees.md)     | Why do trees with the automatic minimum miss Chrome?                       |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in
