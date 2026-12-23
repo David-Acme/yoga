@@ -214,6 +214,11 @@ class YG_EXPORT Node : public ::YGNode {
     return children_;
   }
 
+  // While false, each child is in the list once
+  bool mayListChildTwice() const {
+    return mayListChildTwice_;
+  }
+
   Node* getChild(size_t index) const {
     return children_.at(index);
   }
@@ -516,6 +521,8 @@ class YG_EXPORT Node : public ::YGNode {
 
   void countContentsChildren();
   void uncountLeavingChild(const Node* child);
+  // Called for a child that joins the list, before it is given this owner
+  void noteJoiningChild(const Node* child);
 
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
@@ -530,6 +537,7 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  bool mayListChildTwice_ : 1 = false;
   SharedMark sharedMark_;
   // Beside the layout results, so that their copy stays a plain memory copy: a
   // taken child has it reset while another thread copies it

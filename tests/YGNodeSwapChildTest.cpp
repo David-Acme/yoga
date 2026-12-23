@@ -146,6 +146,69 @@ TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_that_stays) {
   YGNodeFreeRecursive(root);
 }
 
+// YGNodeInsertChild takes only a child without an owner, and YGNodeSetChildren
+// rejects a repeated one, but a list can still hold a child twice: a swap puts
+// in a child that the list has at another index, as above; YGNodeInsertChild
+// takes a child that a copy of a list holds and whose owner was freed; and a
+// copy of a list that repeats a child repeats it too. The child keeps its owner
+// until the last time it leaves.
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_inserted_twice) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  YGNodeInsertChild(original, child, 0);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeFree(original);
+  YGNodeInsertChild(copy, child, 1);
+
+  YGNodeSwapChild(copy, column(50, 20), 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  layout(copy);
+  EXPECT_EQ(YGNodeLayoutGetTop(child), 20);
+
+  const YGNodeRef first = YGNodeGetChild(copy, 0);
+  YGNodeSwapChild(copy, column(50, 30), 1);
+  EXPECT_EQ(YGNodeGetOwner(child), nullptr);
+  EXPECT_EQ(YGNodeGetOwner(first), copy);
+  YGNodeFree(child);
+  YGNodeFreeRecursive(copy);
+}
+
+TEST(YogaTest, swap_child_keeps_the_owner_in_a_copy_of_a_list_with_a_repeat) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  const YGNodeRef replaced = column(50, 20);
+  YGNodeInsertChild(original, child, 0);
+  YGNodeInsertChild(original, replaced, 1);
+  YGNodeSwapChild(original, child, 1);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeSwapChild(copy, child, 0);
+
+  const YGNodeRef added = column(50, 30);
+  YGNodeSwapChild(copy, added, 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  EXPECT_EQ(YGNodeGetOwner(added), copy);
+  YGNodeFree(original);
+  YGNodeFree(replaced);
+  YGNodeFreeRecursive(copy);
+}
+
+// The same with a child that the copy still shares when the swap moves it
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_shared_child_moved_in_a_copy) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef first = column(50, 10);
+  const YGNodeRef second = column(50, 20);
+  YGNodeInsertChild(original, first, 0);
+  YGNodeInsertChild(original, second, 1);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeSwapChild(copy, second, 0);
+
+  YGNodeSwapChild(copy, first, 1);
+  EXPECT_EQ(YGNodeGetOwner(second), copy);
+  EXPECT_EQ(YGNodeGetOwner(first), copy);
+  YGNodeFree(original);
+  YGNodeFreeRecursive(copy);
+}
+
 TEST(YogaTest, swap_child_lays_out_a_different_child) {
   Tree tree;
   YGNodeRef added = column(50, 70);

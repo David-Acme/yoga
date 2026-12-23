@@ -50,6 +50,7 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
+      mayListChildTwice_(node.mayListChildTwice_),
       sharedMark_(std::move(node.sharedMark_)),
       cloneStamp_(node.cloneStamp_),
       context_(node.context_),
@@ -189,7 +190,18 @@ void Node::uncountLeavingChild(const Node* child) {
   }
 }
 
+void Node::noteJoiningChild(const Node* child) {
+  // A child in the list already has this owner or another one, or is shared and
+  // lost it. One with no owner that no tree shares cannot be in the list
+  if (child->hasOwner() || child->isMarkedShared()) {
+    mayListChildTwice_ = true;
+  }
+}
+
 void Node::replaceChild(Node* child, size_t index) {
+  if (child != children_[index]) {
+    noteJoiningChild(child);
+  }
   uncountLeavingChild(children_[index]);
   if (child->style().display() == Display::Contents) {
     contentsChildrenCount_++;
@@ -199,6 +211,9 @@ void Node::replaceChild(Node* child, size_t index) {
 }
 
 void Node::replaceChild(Node* oldChild, Node* newChild) {
+  if (newChild != oldChild) {
+    noteJoiningChild(newChild);
+  }
   uncountLeavingChild(oldChild);
   if (newChild->style().display() == Display::Contents) {
     contentsChildrenCount_++;
@@ -208,6 +223,7 @@ void Node::replaceChild(Node* oldChild, Node* newChild) {
 }
 
 void Node::insertChild(Node* child, size_t index) {
+  noteJoiningChild(child);
   if (child->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
@@ -280,12 +296,19 @@ void Node::expireCloneStamps() {
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
+  // A node's own list comes back to have its display: contents children counted
+  // again. Another list is taken as it is, repeats and all
+  if (&children != &children_) {
+    mayListChildTwice_ = !children.empty();
+  }
   children_ = children;
   countContentsChildren();
 }
 
 bool Node::takeChildren(std::vector<Node*>&& children) {
   children_ = std::move(children);
+  // YGNodeSetChildren has left each child once
+  mayListChildTwice_ = false;
   size_t contents = 0;
   bool hasDepth = false;
   for (Node* const child : children_) {
@@ -516,6 +539,7 @@ Direction Node::resolveDirection(const Direction ownerDirection) const {
 void Node::clearChildren() {
   children_.clear();
   children_.shrink_to_fit();
+  mayListChildTwice_ = false;
 }
 
 // Other Methods

@@ -274,10 +274,12 @@ void YGNodeSwapChild(
   child->setOwner(owner);
 
   // As in YGNodeRemoveChild, a shared child is left to its owner. One that two
-  // swaps are moving to another index is still a child
-  if (previous->getOwner() == owner &&
-      std::ranges::find(owner->getChildren(), previous) ==
-          owner->getChildren().end()) {
+  // swaps are moving to another index is still a child, which only a list that
+  // may hold a child twice can show
+  if (previous != child && previous->getOwner() == owner &&
+      !(owner->mayListChildTwice() &&
+        std::ranges::find(owner->getChildren(), previous) !=
+            owner->getChildren().end())) {
     detachOwnedChild(previous);
   }
   if (isStale) {
