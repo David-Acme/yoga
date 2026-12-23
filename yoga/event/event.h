@@ -10,6 +10,7 @@
 #include <yoga/Yoga.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -89,10 +90,18 @@ struct YG_EXPORT Event {
 
   template <Type E>
   static void publish(YGNodeConstRef node, const TypedData<E>& eventData = {}) {
-    publish(node, E, Data{eventData});
+    // Read here, so that a layout calls nothing for each node when no one
+    // subscribes
+    if (subscribers_.load(std::memory_order_relaxed) != nullptr) [[unlikely]] {
+      publish(node, E, Data{eventData});
+    }
   }
 
  private:
+  struct Subscription;
+
+  static std::atomic<Subscription*> subscribers_;
+
   static void publish(
       YGNodeConstRef /*node*/,
       Type /*eventType*/,

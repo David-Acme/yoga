@@ -125,6 +125,19 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
   64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
 
+### No call for an event that nobody listens to
+
+- **Slow:** layout publishes an event for each node it visits, and each one was a
+  call that found an empty list of subscribers.
+- **Changed:** `Event::publish` looks at the list before the call
+  (`yoga/event/event.h`). A subscriber gets the same events. The call reads the
+  list with acquire order, so a thread that sees a subscription also sees what is
+  in it.
+- **Commits:** this change.
+- **Upstream:** none recorded.
+- **Effect:** no layout change. The 58 benchmark scenarios without grids take 1.2%
+  to 2.8% fewer instructions, and a layout with nothing to do 56 of 713 fewer.
+
 ### A fixed type for the C enums in C++
 
 - **Wrong:** outside Apple, the complement of an erratum flag was not a valid
