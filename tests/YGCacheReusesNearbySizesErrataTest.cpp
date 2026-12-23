@@ -288,7 +288,9 @@ TEST(YGCacheReusesNearbySizesErrataTest, NearbyOwnerHeightIsLaidOutAgain) {
       leafSizeAt(YGErrataClassic, percentMinHeight, nullptr, first).height);
 }
 
-TEST(YGCacheReusesNearbySizesErrataTest, NearbyMinContentOwnerWidthIsWalkedAgain) {
+TEST(
+    YGCacheReusesNearbySizesErrataTest,
+    NearbyMinContentOwnerWidthIsWalkedAgain) {
   EXPECT_EQ(20.0F, minContentHeightAfterNearbyOwnerWidth(YGErrataNone));
 }
 
