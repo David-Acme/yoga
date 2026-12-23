@@ -476,6 +476,11 @@ def times(value: float) -> str:
     return f"{value:.2f}x"
 
 
+def less(ratio: float) -> str:
+    """A ratio as the share that is saved."""
+    return f"{(1 - 1 / ratio) * 100:.1f} % less"
+
+
 def listed(seeds: Sequence[int], limit: int = 12) -> str:
     shown = ", ".join(str(s) for s in seeds[:limit])
     return shown + (f", and {len(seeds) - limit} more" if len(seeds) > limit else "")
@@ -580,15 +585,17 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
         )
         ratio, low, high = ratio_interval(ups, forks)
         summary.append(
-            f"- **Time:** {times(ratio)} faster (95 % {low:.2f} to {high:.2f}), the geometric "
+            f"- **Time:** {times(ratio)} faster (95 % {low:.2f} to {high:.2f}), which is "
+            f"{less(ratio)} time: the geometric "
             f"mean of the cycles of {len(in_cycles)} of {len(screen_rows())} screen rows. "
             f"Rows too noisy on their own: {noisy_rows}."
         )
     elif measured:
         summary.append("- **Time:** no screen row can be compared.")
     if in_instructions:
+        ratio = geometric_mean(in_instructions)
         summary.append(
-            f"- **Instructions:** {times(geometric_mean(in_instructions))} fewer over "
+            f"- **Instructions:** {times(ratio)} fewer ({less(ratio)}) over "
             f"{len(in_instructions)} of {len(screen_rows())} screen rows."
         )
     if apart:
@@ -634,8 +641,9 @@ def matrix_report(results: dict, worse: List[str], summary: List[str]) -> List[s
             if fork[key] > up[key]:
                 worse.append(f"{what}, {name}: {up[key]:,} → {fork[key]:,}")
     if ratios:
+        ratio = geometric_mean(ratios)
         summary.append(
-            f"- **All scenarios:** {times(geometric_mean(ratios))} fewer instructions, the "
+            f"- **All scenarios:** {times(ratio)} fewer instructions ({less(ratio)}), the "
             f"geometric mean of {len(ratios)} of {len(run_scenarios.MATRIX)}."
         )
     return lines

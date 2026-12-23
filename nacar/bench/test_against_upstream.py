@@ -96,6 +96,7 @@ class Report(unittest.TestCase):
         fork = [100 * (3 * noisy / 100) ** (1 / kept) for noisy in (50, 150, 100)]
         mean = 200 / statistics.mean(fork)
         self.assertIn(f"**Time:** {mean:.2f}x faster (95 % ", self.report)
+        self.assertIn(f"{(1 - 1 / mean) * 100:.1f} % less time", self.report)
 
     def test_a_section_that_did_not_run_says_so(self):
         for title in ("Memory", "Library size", "Match with Chrome", "Histories"):
