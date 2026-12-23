@@ -501,6 +501,8 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
             f"Cycles are of one CPU, user mode, {measured['links']} function orders "
             f"and {measured['rounds']} rounds, interleaved; load {min(measured['load']):.0f} "
             f"to {max(measured['load']):.0f}. Milliseconds are cycles at {clock:g} GHz. "
+            "A busy machine takes more cycles for the same work, so read them against "
+            "each other. "
             f"A row whose 95 % interval is wider than {NOISE_LIMIT:g} % is too noisy to "
             "trust on its own. It stays in the mean, because leaving noisy rows out "
             "keeps mostly the long ones.",

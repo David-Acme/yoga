@@ -166,7 +166,8 @@ Each row's figure is upstream's cycles over the fork's, with the 95 % interval o
 over one median for each function order. A row whose interval is wider than 2 %
 of the ratio is **too noisy**: it says how many function orders would give 1 %,
 and the interval narrows with the square root of that number. Run the section on
-a quiet machine, or with more `--links`.
+a quiet machine, or with more `--links`. A busy machine also takes more cycles
+for the same instructions, so quote milliseconds only from a quiet one.
 
 A noisy row stays in the overall mean. Short rows are the noisiest, so leaving
 them out would report the long ones alone. The interval of the overall figure
