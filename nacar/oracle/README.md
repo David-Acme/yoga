@@ -95,6 +95,10 @@ function that ignores the depth offered. A run without either flag keeps its
 counts and fingerprints. CMake detects the APIs by looking for
 `yoga/YGNodeDepth.h`.
 
+[`test/FiniteLayoutTest.cpp`](test/FiniteLayoutTest.cpp) lays out 4000 random
+trees under each of the default errata, `Classic` and `None`, and every size of
+them must be finite. It draws what often freezes every growing item of a line.
+
 ### The ratchets
 
 `FlexPass`, `GridPass` and `GridLanesPass` compare five counts and a

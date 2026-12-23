@@ -50,6 +50,10 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A line whose growing items all reach a limit at once gives the space left to
+  the items held at a minimum, as browsers do, not an infinite or huge size,
+  and an item with a far smaller factor left beside them no longer gets a
+  negative or arbitrary share.
 - A grid's `flex-direction` and `flex-wrap` no longer change its min-content
   width or the width it takes as an item of a row, which browsers take from its
   columns. A grid with several columns and rows is still taken for one column in

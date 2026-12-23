@@ -914,7 +914,8 @@ static bool startsFrozenWithFlexFactor(
 // size, which is its flex basis clamped by its minimum and maximum. Any other
 // item starts from its flex base size (css-flexbox-1 §9.7, steps 2 and 3). The
 // errata FlexFromClampedFlexBasis starts every item from the clamped size.
-static float flexStartSize(
+// Copied into its callers: runs for every item of a flexed line
+YOGA_ALWAYS_INLINE static inline float flexStartSize(
     const yoga::Node* const node,
     const yoga::Node* const child,
     const FlexDirection mainAxis,
@@ -1091,7 +1092,7 @@ static float distributeFreeSpaceSecondPass(
     LayoutData& layoutMarkerData,
     const uint32_t depth,
     const uint32_t generationCount,
-    const bool factorsSumBelowOne) {
+    const bool keepsFreezes) {
   float childFlexBasis = 0;
   float flexShrinkScaledFactor = 0;
   float flexGrowFactor = 0;
@@ -1122,7 +1123,7 @@ static float distributeFreeSpaceSecondPass(
         flexLine.layout.flexFactorInUse,
         itemOwnerMainSize,
         itemOwnerWidth);
-    if (factorsSumBelowOne &&
+    if (keepsFreezes &&
         currentLineChild->getLayout().flexFreeze() != FlexFreeze::None) {
       // Keep an item at the bound the first pass froze it at, which an
       // infinite size bounds to
@@ -1160,7 +1161,7 @@ static float distributeFreeSpaceSecondPass(
         const float shrinkFactorMagnitude =
             std::abs(flexLine.layout.totalFlexShrinkScaledFactors);
         if (yoga::isDefined(flexLine.layout.totalFlexShrinkScaledFactors) &&
-            ((!factorsSumBelowOne && shrinkFactorMagnitude < 1e-6f) ||
+            ((!keepsFreezes && shrinkFactorMagnitude < 1e-6f) ||
              flexLine.layout.totalFlexShrinkScaledFactors >= 0)) {
           childSize = childFlexBasis + flexShrinkScaledFactor;
         } else {
@@ -1633,6 +1634,176 @@ static bool limitFreeSpaceToFlexFactorSum(
   return true;
 }
 
+// The second pass divides the free space by the grow factors that the first
+// pass left. Once every growing item is frozen, that total is 0 or what
+// rounding left of it, and an item without a maximum gets an infinite or a huge
+// size. Then freeze items and share the space as the spec does (css-flexbox-1
+// §9.7), until no item is violated, and leave the second pass a total and the
+// frozen items. Return whether it did.
+YOGA_NOINLINE
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+static bool resolveFlexGrowWithoutTotal(
+    const yoga::Node* const node,
+    FlexLine& flexLine,
+    const float initialFreeSpace,
+    const bool appliesFlexFactorSum,
+    const bool keepsFreezes,
+    const FlexDirection mainAxis,
+    const Direction direction,
+    const float itemOwnerWidth,
+    const float itemOwnerMainSize,
+    const float ownerMainDimForChildren,
+    const float availableInnerWidth,
+    const float ownerHeightForChildren,
+    const uint32_t generationCount) {
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  const auto growFactor = [&](const yoga::Node* const child) {
+    return startsFrozenWithFlexFactor(
+               node,
+               child,
+               mainAxis,
+               direction,
+               flexLine.layout.flexFactorInUse,
+               itemOwnerMainSize,
+               itemOwnerWidth)
+        ? 0.0f
+        : child->resolveFlexGrow();
+  };
+
+  // With a total of 0 or nothing left to flex, only maximums bound the
+  // division, which the second pass skips for an item it keeps at its bound
+  bool hasUnfrozen = false;
+  bool hasUnbounded = false;
+  float unfrozenTotal = 0;
+  for (const auto child : flexLine.itemsInFlow) {
+    const float factor = growFactor(child);
+    if (factor != 0) {
+      const bool isFrozen = child->getLayout().flexFreeze() != FlexFreeze::None;
+      hasUnfrozen |= !isFrozen;
+      unfrozenTotal += isFrozen ? 0.0f : factor;
+      hasUnbounded |= !(keepsFreezes && isFrozen) &&
+          !std::isfinite(boundAxis(
+              child,
+              mainAxis,
+              direction,
+              kInfinity,
+              ownerMainDimForChildren,
+              availableInnerWidth));
+    }
+  }
+  // The total the second pass would divide by is sound where it is the sum of
+  // the factors left to flex. Otherwise it is what rounding left of the others
+  const float runningTotal = flexLine.layout.totalFlexGrowFactors;
+  if (!hasUnbounded ||
+      (hasUnfrozen && runningTotal != 0 && runningTotal == unfrozenTotal)) {
+    return false;
+  }
+  for (const auto child : flexLine.itemsInFlow) {
+    child->getLayout().setFlexFreeze(FlexFreeze::None);
+  }
+  const auto basisOf = [&](const yoga::Node* const child) {
+    return flexStartSize(
+        node,
+        child,
+        mainAxis,
+        direction,
+        flexLine.layout.flexFactorInUse,
+        itemOwnerMainSize,
+        itemOwnerWidth);
+  };
+  const auto bounded = [&](yoga::Node* const child, const float size) {
+    return boundAxisWithAutoMin(
+        child,
+        mainAxis,
+        direction,
+        size,
+        ownerMainDimForChildren,
+        itemOwnerMainSize,
+        availableInnerWidth,
+        ownerHeightForChildren,
+        generationCount);
+  };
+
+  float total = 0;
+  float freeSpace = 0;
+  for (bool froze = true; froze;) {
+    total = 0;
+    freeSpace = initialFreeSpace;
+    for (const auto child : flexLine.itemsInFlow) {
+      const float factor = growFactor(child);
+      const FlexFreeze freeze = child->getLayout().flexFreeze();
+      if (factor != 0 && freeze == FlexFreeze::None) {
+        total += factor;
+      } else if (factor != 0) {
+        freeSpace -=
+            bounded(
+                child,
+                freeze == FlexFreeze::AtMaximum ? kInfinity : -kInfinity) -
+            basisOf(child);
+      }
+    }
+    if (appliesFlexFactorSum && total < 1) {
+      freeSpace = std::min(freeSpace, initialFreeSpace * total);
+    }
+    // A line that grows takes no space back from an item
+    if (!(total > 0 && freeSpace > 0)) {
+      freeSpace = 0;
+    } else if (!std::isfinite(freeSpace / total)) {
+      // Factors near 0 count as the line counted them, floored to 1
+      total = 1;
+    }
+
+    const auto proposedSize = [&](const yoga::Node* const child,
+                                  const float factor) {
+      return freeSpace == 0 ? basisOf(child)
+                            : basisOf(child) + freeSpace / total * factor;
+    };
+    float totalViolation = 0;
+    for (const auto child : flexLine.itemsInFlow) {
+      const float factor = growFactor(child);
+      if (factor != 0 && child->getLayout().flexFreeze() == FlexFreeze::None) {
+        const float proposed = proposedSize(child, factor);
+        const float size = bounded(child, proposed);
+        if (proposed != size) {
+          totalViolation += size - proposed;
+        }
+      }
+    }
+    froze = false;
+    for (const auto child : flexLine.itemsInFlow) {
+      const float factor = growFactor(child);
+      if (factor != 0 && child->getLayout().flexFreeze() == FlexFreeze::None) {
+        const float proposed = proposedSize(child, factor);
+        const float size = bounded(child, proposed);
+        const float violation = size - proposed;
+        // A total violation of 0 selects every violation
+        if (proposed != size && !(violation * totalViolation < 0)) {
+          child->getLayout().setFlexFreeze(
+              violation > 0 ? FlexFreeze::AtMinimum : FlexFreeze::AtMaximum);
+          froze = true;
+        }
+      }
+    }
+  }
+
+  flexLine.layout.totalFlexGrowFactors = total;
+  flexLine.layout.remainingFreeSpace = freeSpace;
+  return true;
+}
+
+// Whether an item of the line has a grow factor, whatever the line's total
+static bool hasGrowingItem(const FlexLine& flexLine) {
+  // A plain loop: std::any_of unrolls into the caller
+  for (const auto child : flexLine.itemsInFlow) {
+    if (child->resolveFlexGrow() != 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Do two passes over the flex items to figure out how to distribute the
 // remaining space.
 //
@@ -1695,7 +1866,9 @@ static void resolveFlexibleLength(
   const bool appliesFlexFactorSum =
       !node->hasErrata(Errata::FlexFactorSumBelowOneIgnored) &&
       flexLine.layout.flexFactorInUse != FlexFactorInUse::None;
-  bool factorsSumBelowOne = false;
+  // Whether the totals were summed afresh and the second pass keeps the items
+  // frozen before it at their bounds
+  bool keepsFreezes = false;
   if (appliesFlexFactorSum &&
       limitFreeSpaceToFlexFactorSum(
           node,
@@ -1705,7 +1878,7 @@ static void resolveFlexibleLength(
           direction,
           itemOwnerMainSize,
           itemOwnerWidth)) {
-    factorsSumBelowOne = true;
+    keepsFreezes = true;
   }
 
   // First pass: detect the flex items whose min/max constraints trigger. With
@@ -1715,18 +1888,25 @@ static void resolveFlexibleLength(
   const bool useRunningTotals =
       node->hasErrata(Errata::FlexFirstPassUsesRunningTotals) &&
       !appliesFlexFactorSum;
-  const float frozenItemsFlex = distributeFreeSpaceFirstPass(
-      node,
-      flexLine,
-      direction,
-      mainAxis,
-      itemOwnerWidth,
-      itemOwnerMainSize,
-      ownerMainDimForChildren,
-      availableInnerWidth,
-      ownerHeightForChildren,
-      generationCount,
-      useRunningTotals);
+  // Most lists have free space and no grow factor total. Where no item has a
+  // factor either, the pass would freeze nothing
+  const bool hasNoGrowTotal = originalTotalFlexGrowFactors == 0;
+  const bool skipsFirstPass =
+      originalFreeSpace > 0 && hasNoGrowTotal && !hasGrowingItem(flexLine);
+  const float frozenItemsFlex = skipsFirstPass
+      ? 0.0f
+      : distributeFreeSpaceFirstPass(
+            node,
+            flexLine,
+            direction,
+            mainAxis,
+            itemOwnerWidth,
+            itemOwnerMainSize,
+            ownerMainDimForChildren,
+            availableInnerWidth,
+            ownerHeightForChildren,
+            generationCount,
+            useRunningTotals);
   flexLine.layout.remainingFreeSpace = originalFreeSpace - frozenItemsFlex;
 
   // Limit the free space again for the items that the first pass left to flex.
@@ -1741,17 +1921,50 @@ static void resolveFlexibleLength(
           direction,
           itemOwnerMainSize,
           itemOwnerWidth)) {
-    factorsSumBelowOne = true;
+    keepsFreezes = true;
   }
 
-  // If the single distribution of the first pass froze every growing item, no
-  // grow factor is left for the second pass to divide the free space by, and an
-  // item with no maximum would get an infinite size. Repeat the first pass's
-  // distribution instead, which gives each item the size it was frozen at.
-  if (originalTotalFlexGrowFactors != 0 &&
-      flexLine.layout.totalFlexGrowFactors == 0 && !useRunningTotals) {
-    flexLine.layout.remainingFreeSpace = originalFreeSpace;
-    flexLine.layout.totalFlexGrowFactors = originalTotalFlexGrowFactors;
+  // A line ends without the grow factor total of its items only where the first
+  // pass froze some, or where it came without one: negative factors cancel, or
+  // the items with a factor start frozen. Then the total never equals `kept`
+  const float kept = hasNoGrowTotal && !skipsFirstPass
+      ? std::numeric_limits<float>::quiet_NaN()
+      : originalTotalFlexGrowFactors;
+  if (flexLine.layout.totalFlexGrowFactors != kept) [[unlikely]] {
+    // If the single distribution of the first pass froze every growing item,
+    // no grow factor is left for the second pass to divide the free space by,
+    // and an item with no maximum would get an infinite size. Repeat the first
+    // pass's distribution instead, which gives each item the size it was frozen
+    // at.
+    if (originalTotalFlexGrowFactors != 0 &&
+        flexLine.layout.totalFlexGrowFactors == 0 && !useRunningTotals) {
+      flexLine.layout.remainingFreeSpace = originalFreeSpace;
+      flexLine.layout.totalFlexGrowFactors = originalTotalFlexGrowFactors;
+    }
+
+    // A total no larger than what rounding can leave of the line's may be none
+    if (flexLine.layout.remainingFreeSpace > 0 &&
+        (flexLine.layout.totalFlexGrowFactors == 0 ||
+         std::abs(flexLine.layout.totalFlexGrowFactors) <=
+             std::abs(originalTotalFlexGrowFactors) *
+                 std::numeric_limits<float>::epsilon() *
+                 static_cast<float>(flexLine.itemsInFlow.size())) &&
+        resolveFlexGrowWithoutTotal(
+            node,
+            flexLine,
+            originalFreeSpace,
+            appliesFlexFactorSum,
+            keepsFreezes,
+            mainAxis,
+            direction,
+            itemOwnerWidth,
+            itemOwnerMainSize,
+            ownerMainDimForChildren,
+            availableInnerWidth,
+            ownerHeightForChildren,
+            generationCount)) {
+      keepsFreezes = true;
+    }
   }
 
   // Second pass: resolve the sizes of the flexible items
@@ -1773,7 +1986,7 @@ static void resolveFlexibleLength(
       layoutMarkerData,
       depth,
       generationCount,
-      factorsSumBelowOne);
+      keepsFreezes);
 
   flexLine.layout.remainingFreeSpace = originalFreeSpace - distributedFreeSpace;
 }
