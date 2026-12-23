@@ -17,8 +17,11 @@ ROWS = [tool.name_of(row) for row in tool.screen_rows()]
 SLOWER, NO_UPSTREAM, OTHER_OUTPUT, MISSING, NOISY = ROWS[1:6]
 
 
-def counted(instructions, layout_hash="a"):
-    return {"instructions": instructions, "layout_hash": layout_hash}
+def counted(instructions, layout_hash="a", **other):
+    record = {"instructions": instructions, "layout_hash": layout_hash}
+    for key in ("build_allocations", "allocations", "bytes", "measure_calls"):
+        record[key] = other.get(key, 5)
+    return record
 
 
 def measured(values, layout_hash="a"):
@@ -29,6 +32,7 @@ def figures():
     """Every screen row runs twice as fast in the fork, except the odd ones."""
     speed = {name: {"upstream": counted(200), "fork": counted(100)} for name in ROWS}
     speed[SLOWER]["fork"] = counted(300)
+    speed[ROWS[0]]["fork"] = counted(100, measure_calls=6)
     speed[NO_UPSTREAM]["upstream"] = {"error": "no grid lanes"}
     speed[OTHER_OUTPUT]["fork"] = counted(100, "b")
     del speed[MISSING]["fork"]
@@ -68,6 +72,10 @@ class Report(unittest.TestCase):
         self.assertIn(f"instructions, {SLOWER}: 200 → 300", worse)
         self.assertIn(f"cycles, {SLOWER}: 0.67x", worse)
         self.assertIn("0.67x", self.row(SLOWER))
+
+    def test_more_measure_calls_show_as_worse_however_fast_the_row(self):
+        worse = section(self.report, "What got worse")
+        self.assertIn(f"measure calls, {ROWS[0]}: 5 → 6", worse)
 
     def test_a_row_without_figures_does_not_vanish(self):
         for name in ROWS:

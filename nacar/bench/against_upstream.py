@@ -413,8 +413,8 @@ def histories(engines: Dict[str, Engine], args, work: Path) -> dict:
         for mode, errata in ERRATA.items():
             for engine in ENGINES:
                 chunks = [
-                    (first, min(HISTORY_CHUNK, args.seeds + 1 - first))
-                    for first in range(1, args.seeds + 1, HISTORY_CHUNK)
+                    (first, min(HISTORY_CHUNK, args.seeds - first))
+                    for first in range(0, args.seeds, HISTORY_CHUNK)
                 ]
                 parts = parallel(
                     args.jobs,
@@ -606,7 +606,20 @@ def matrix_report(results: dict, worse: List[str], summary: List[str]) -> List[s
         else:
             body.append([name, "", "", "", reason])
     lines += table(["Scenario", "Upstream", "Fork", "Fewer", "In the mean"], body)
-    lines.append("")
+    lines += ["", "A scenario or screen row where the fork allocates more, holds more bytes or "
+              "asks for more measurements is under What got worse.", ""]
+    for name, record in rows.items():
+        _, up, fork = comparison(record)
+        if not up or not fork or "error" in up or "error" in fork:
+            continue
+        for key, what in (
+            ("build_allocations", "allocations of the build"),
+            ("allocations", "allocations of the change"),
+            ("bytes", "bytes allocated by the change"),
+            ("measure_calls", "measure calls"),
+        ):
+            if fork[key] > up[key]:
+                worse.append(f"{what}, {name}: {up[key]:,} → {fork[key]:,}")
     if ratios:
         summary.append(
             f"- **All scenarios:** {times(geometric_mean(ratios))} fewer instructions, the "
