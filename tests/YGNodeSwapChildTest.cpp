@@ -12,6 +12,7 @@
 
 #include <array>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -684,4 +685,44 @@ TEST(YogaTest, swap_child_to_another_index_shares_nothing) {
   EXPECT_FALSE(facebook::yoga::resolveRef(added)->isMarkedShared());
 
   YGNodeSwapChild(tree.root, tree.child, 1);
+}
+
+// The C++ API takes a list as it is given, and a move hands it over
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_set_twice) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef twice = column(10, 10);
+  const YGNodeRef other = column(10, 10);
+  YGNodeInsertChild(root, twice, 0);
+  YGNodeInsertChild(root, other, 1);
+  const auto node = facebook::yoga::resolveRef(root);
+  node->setChildren(
+      {facebook::yoga::resolveRef(twice),
+       facebook::yoga::resolveRef(other),
+       facebook::yoga::resolveRef(twice)});
+  const YGNodeRef added = column(10, 10);
+
+  YGNodeSwapChild(root, added, 0);
+
+  EXPECT_EQ(YGNodeGetOwner(twice), root);
+  YGNodeFree(other);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_twice_listed_child_after_a_move) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef twice = column(10, 10);
+  const YGNodeRef replaced = column(10, 10);
+  YGNodeInsertChild(root, twice, 0);
+  YGNodeInsertChild(root, replaced, 1);
+  YGNodeSwapChild(root, twice, 1);
+  facebook::yoga::Node moved{std::move(*facebook::yoga::resolveRef(root))};
+  const YGNodeRef added = column(10, 10);
+
+  YGNodeSwapChild(&moved, added, 0);
+
+  EXPECT_EQ(YGNodeGetOwner(twice), &moved);
+  YGNodeRemoveAllChildren(&moved);
+  for (const YGNodeRef node : {root, twice, replaced, added}) {
+    YGNodeFree(node);
+  }
 }

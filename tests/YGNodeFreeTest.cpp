@@ -96,6 +96,21 @@ TEST(YogaTest, free_recursive_frees_a_child_listed_twice_once) {
   EXPECT_EQ(freedBy(root), expected);
 }
 
+TEST(YogaTest, free_recursive_frees_a_later_child_listed_twice_once) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef first = YGNodeNew();
+  const YGNodeRef twice = YGNodeNew();
+  const YGNodeRef replaced = YGNodeNew();
+  YGNodeInsertChild(root, first, 0);
+  YGNodeInsertChild(root, twice, 1);
+  YGNodeInsertChild(root, replaced, 2);
+  YGNodeSwapChild(root, twice, 2);
+  YGNodeFree(replaced);
+
+  const std::vector<YGNodeConstRef> expected{first, twice, root};
+  EXPECT_EQ(freedBy(root), expected);
+}
+
 TEST(YogaTest, remove_child_takes_the_first_place_of_a_child_listed_twice) {
   const YGNodeRef root = YGNodeNew();
   const YGNodeRef twice = YGNodeNew();
