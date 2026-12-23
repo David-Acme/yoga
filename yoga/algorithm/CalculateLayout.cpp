@@ -1795,12 +1795,13 @@ static bool resolveFlexGrowWithoutTotal(
 
 // Whether an item of the line has a grow factor, whatever the line's total
 static bool hasGrowingItem(const FlexLine& flexLine) {
-  return std::any_of(
-      flexLine.itemsInFlow.begin(),
-      flexLine.itemsInFlow.end(),
-      [](const yoga::Node* const child) {
-        return child->resolveFlexGrow() != 0;
-      });
+  // A plain loop: std::any_of unrolls into the caller
+  for (const auto child : flexLine.itemsInFlow) {
+    if (child->resolveFlexGrow() != 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Do two passes over the flex items to figure out how to distribute the
@@ -1891,7 +1892,7 @@ static void resolveFlexibleLength(
   // factor either, the pass would freeze nothing
   const bool hasNoGrowTotal = originalTotalFlexGrowFactors == 0;
   const bool skipsFirstPass =
-      hasNoGrowTotal && originalFreeSpace > 0 && !hasGrowingItem(flexLine);
+      originalFreeSpace > 0 && hasNoGrowTotal && !hasGrowingItem(flexLine);
   const float frozenItemsFlex = skipsFirstPass
       ? 0.0f
       : distributeFreeSpaceFirstPass(
@@ -1925,10 +1926,11 @@ static void resolveFlexibleLength(
 
   // A line ends without the grow factor total of its items only where the first
   // pass froze some, or where it came without one: negative factors cancel, or
-  // the items with a factor start frozen
-  const bool cancels = hasNoGrowTotal && !skipsFirstPass;
-  if (flexLine.layout.totalFlexGrowFactors != originalTotalFlexGrowFactors ||
-      cancels) [[unlikely]] {
+  // the items with a factor start frozen. Then the total never equals `kept`
+  const float kept = hasNoGrowTotal && !skipsFirstPass
+      ? std::numeric_limits<float>::quiet_NaN()
+      : originalTotalFlexGrowFactors;
+  if (flexLine.layout.totalFlexGrowFactors != kept) [[unlikely]] {
     // If the single distribution of the first pass froze every growing item,
     // no grow factor is left for the second pass to divide the free space by,
     // and an item with no maximum would get an infinite size. Repeat the first
@@ -1942,10 +1944,11 @@ static void resolveFlexibleLength(
 
     // A total no larger than what rounding can leave of the line's may be none
     if (flexLine.layout.remainingFreeSpace > 0 &&
-        std::abs(flexLine.layout.totalFlexGrowFactors) <=
-            std::abs(originalTotalFlexGrowFactors) *
-                std::numeric_limits<float>::epsilon() *
-                static_cast<float>(flexLine.itemsInFlow.size()) &&
+        (flexLine.layout.totalFlexGrowFactors == 0 ||
+         std::abs(flexLine.layout.totalFlexGrowFactors) <=
+             std::abs(originalTotalFlexGrowFactors) *
+                 std::numeric_limits<float>::epsilon() *
+                 static_cast<float>(flexLine.itemsInFlow.size())) &&
         resolveFlexGrowWithoutTotal(
             node,
             flexLine,
