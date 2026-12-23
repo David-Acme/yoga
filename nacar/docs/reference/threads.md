@@ -39,10 +39,11 @@ its depth record, with atomic operations, so they may run while other threads cl
 node then belongs to the tree that took it. Two threads may take one node, but
 which tree ends as its owner, if any, is not defined.
 
-A `YGNodeSetChildren` that keeps a child its node owns marks the owner the child
-stores until the call returns. `YGNodeGetOwner`, `YGNodeGetParent` and a copy of
-the node read the owner without the mark, so a thread that holds the child too may
-call them meanwhile.
+`YGNodeSetChildren` marks the owner that a child stores, for each child it takes,
+until the call returns; a list of unowned nodes set on a node without children
+needs no mark. `YGNodeGetOwner`, `YGNodeGetParent` and a copy of the node read the
+owner without the mark, so a thread that holds the child too may call them
+meanwhile.
 
 A tree that another tree took a node from may only be cloned or freed. The node
 is now written in place by its new owner, so the tree can no longer be laid out,
