@@ -281,9 +281,25 @@ void Node::expireCloneStamps() {
 
 void Node::setChildren(const std::vector<Node*>& children) {
   children_ = children;
+  countContentsChildren();
+}
 
+bool Node::takeChildren(std::vector<Node*>&& children) {
+  children_ = std::move(children);
+  size_t contents = 0;
+  bool hasDepth = false;
+  for (Node* const child : children_) {
+    child->storeOwner(this);
+    contents += child->style().display() == Display::Contents ? 1 : 0;
+    hasDepth = hasDepth || child->getDepth() != nullptr;
+  }
+  contentsChildrenCount_ = contents;
+  return hasDepth;
+}
+
+void Node::countContentsChildren() {
   contentsChildrenCount_ = 0;
-  for (const auto& child : children) {
+  for (const auto& child : children_) {
     if (child->style().display() == Display::Contents) {
       contentsChildrenCount_++;
     }
@@ -390,7 +406,7 @@ void Node::setPosition(
   /* Root nodes should always be laid out as LTR, so we don't return negative
    * values. */
   const Direction directionRespectingRoot =
-      getOwner() != nullptr ? direction : Direction::LTR;
+      hasOwner() ? direction : Direction::LTR;
   const FlexDirection mainAxis =
       yoga::resolveDirection(style_.flexDirection(), directionRespectingRoot);
   const FlexDirection crossAxis =
@@ -512,7 +528,7 @@ void Node::cloneChildrenIfNeeded() {
 
 void Node::cloneChildIfNeeded(size_t index) {
   Node*& child = children_[index];
-  if (child->getOwner() == this) {
+  if (child->isOwnedBy(this)) {
     return;
   }
   child = resolveRef(config_->cloneNode(child, this, index));
@@ -535,7 +551,7 @@ void Node::cloneContentsChildrenIfNeeded() {
   size_t i = 0;
   for (Node*& child : children_) {
     if (child->style().display() == Display::Contents &&
-        child->getOwner() != this) {
+        !child->isOwnedBy(this)) {
       child = resolveRef(config_->cloneNode(child, this, i));
       child->setOwner(this);
       contentsChildrenCount_++;

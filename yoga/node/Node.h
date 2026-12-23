@@ -187,7 +187,19 @@ class YG_EXPORT Node : public ::YGNode {
   // of the Node when a Node only belongs to one YogaTree or nullptr when
   // the Node is shared between two or more YogaTrees.
   Node* getOwner() const {
-    return owner_.load();
+    return owner_.node();
+  }
+
+  // Whether `node` is the owner, and whether there is one, without the cost of
+  // getOwner. They compare the word as stored: the mark of a taken child (Owner,
+  // below) equals no node and is not null, so it answers as the owner does for
+  // every node but the owner, on which no call may run meanwhile
+  bool isOwnedBy(const Node* node) const {
+    return owner_.load() == node;
+  }
+
+  bool hasOwner() const {
+    return owner_.load() != nullptr;
   }
 
   const std::vector<Node*>& getChildren() const {
@@ -352,6 +364,12 @@ class YG_EXPORT Node : public ::YGNode {
     }
   }
 
+  // setOwner without the depth records above it, so it never allocates. The
+  // caller sees to them
+  void storeOwner(Node* owner) noexcept {
+    owner_.store(owner);
+  }
+
   // Absent unless this node or one below it has had a depth style set.
   NodeDepth* getDepth() const {
     return rareData_.depth();
@@ -369,6 +387,10 @@ class YG_EXPORT Node : public ::YGNode {
 
   void setDirty(bool isDirty);
   void setChildren(const std::vector<Node*>& children);
+  // setChildren without the copy. It also leaves every child owned by this node
+  // with no mark (Owner, below) and returns whether one of them has a depth
+  // record
+  bool takeChildren(std::vector<Node*>&& children);
   void setLayoutLastOwnerDirection(Direction direction);
   void setLayoutComputedFlexBasis(FloatOptional computedFlexBasis) {
     layout_.computedFlexBasis = computedFlexBasis;
@@ -406,7 +428,7 @@ class YG_EXPORT Node : public ::YGNode {
       float ownerWidth) const;
   float resolveFlexGrow() const {
     // Root nodes flexGrow should always be 0
-    if (getOwner() == nullptr) {
+    if (!hasOwner()) {
       return 0.0;
     }
     const FloatOptional flexGrow = style_.flexGrow();
@@ -421,7 +443,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   float resolveFlexShrink() const {
-    if (getOwner() == nullptr) {
+    if (!hasOwner()) {
       return 0.0;
     }
     const FloatOptional flexShrink = style_.flexShrink();
@@ -467,6 +489,24 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
+  // YGNodeSetChildren sets the low bit of the owner of each child it has taken,
+  // for the length of the call, while other threads may hold the child. Neither a
+  // reader of the owner nor a copy of the node takes that bit
+  struct Owner : NodeAtomic<Node*> {
+    Owner() = default;
+    Owner(const Owner& other) noexcept : NodeAtomic(other.node()) {}
+    Owner& operator=(const Owner& other) noexcept {
+      store(other.node());
+      return *this;
+    }
+
+    Node* node() const noexcept {
+      return reinterpret_cast<Node*>(
+          reinterpret_cast<uintptr_t>(load()) & ~uintptr_t{1});
+    }
+  };
+
+  void countContentsChildren();
   void uncountLeavingChild(const Node* child);
 
   // Used to allow resetting the node
@@ -502,7 +542,7 @@ class YG_EXPORT Node : public ::YGNode {
   LayoutResults layout_;
   size_t lineIndex_ = 0;
   size_t contentsChildrenCount_ = 0;
-  NodeAtomic<Node*> owner_;
+  Owner owner_;
   std::vector<Node*> children_;
   const Config* config_;
 };

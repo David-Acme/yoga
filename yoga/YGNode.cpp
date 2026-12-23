@@ -8,6 +8,7 @@
 #include <yoga/Yoga.h>
 
 #include <algorithm>
+#include <cstdint>
 
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/CalculateLayout.h>
@@ -82,11 +83,39 @@ void leaveOwner(const yoga::Node* owner, const yoga::Node* child) {
 
 // The owner takes a child that another tree may still hold
 void joinOwner(const yoga::Node* owner, const yoga::Node* child) {
-  auto* const previous = child->getOwner();
-  if (child->isMarkedShared() || (previous != nullptr && previous != owner)) {
+  if (child->isMarkedShared() ||
+      (child->hasOwner() && !child->isOwnedBy(owner))) {
     child->markShared();
     owner->markShared();
   }
+}
+
+// The list of a node that has none, while nobody owns its children: the owner
+// written at once shows a second time in the list, so no mark is needed. False
+// at the first child with an owner, which only the marks can place
+bool takeUnownedChildren(
+    yoga::Node* owner,
+    const std::vector<yoga::Node*>& children) {
+  for (yoga::Node* child : children) {
+    if (child->hasOwner()) {
+      return false;
+    }
+    forgetBorrowedDepth(child);
+    // With no owner, only a child already shared has anything to join
+    if (child->isMarkedShared()) {
+      joinOwner(owner, child);
+    }
+    child->storeOwner(owner);
+  }
+  return true;
+}
+
+// What YGNodeSetChildren stores as the owner of a child it has taken into the
+// list, until it is done. Only a call on that owner writes it, and getOwner
+// drops the bit
+static_assert(alignof(yoga::Node) > 1);
+yoga::Node* keptMark(const yoga::Node* owner) {
+  return reinterpret_cast<yoga::Node*>(reinterpret_cast<uintptr_t>(owner) | 1U);
 }
 
 } // namespace
@@ -310,7 +339,7 @@ void YGNodeSetChildren(
     return;
   }
 
-  const std::vector<yoga::Node*> childrenVector = {children, children + count};
+  std::vector<yoga::Node*> childrenVector = {children, children + count};
   // Clean clones put in place of their originals keep the cache, as in a swap.
   // Read before a child is dropped, which dirties it
   const bool isStale = !owner->isDirty() &&
@@ -321,27 +350,54 @@ void YGNodeSetChildren(
             return child->laysOutAs(*previous);
           });
 
-  for (auto* oldChild : owner->getChildren()) {
-    // Our new children may have nodes in common with the old children. We
-    // don't reset these common nodes, nor those of another node.
-    if (oldChild->getOwner() == owner &&
-        std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
-            childrenVector.end()) {
-      leaveOwner(owner, oldChild);
-      detachOwnedChild(oldChild);
+  // Until takeChildren has removed every mark, nothing below allocates, throws
+  // or calls the caller back
+  bool isListedTwice = false;
+  if (owner->getChildCount() > 0 ||
+      !takeUnownedChildren(owner, childrenVector)) {
+    // Each child of the new list is taken and left marked, so that a second
+    // time in the list and the old children that stay both show
+    yoga::Node* const kept = keptMark(owner);
+    // Read before a child of another tree joins: it says what the dropped ones,
+    // which leave first, were held by
+    const bool wasShared = owner->isMarkedShared();
+    for (yoga::Node*& child : childrenVector) {
+      if (!child->isOwnedBy(owner)) {
+        // Only an earlier turn of this loop can have written that
+        if (child->isOwnedBy(kept)) {
+          isListedTwice = true;
+          child = nullptr;
+          continue;
+        }
+        forgetBorrowedDepth(child);
+        joinOwner(owner, child);
+      }
+      child->storeOwner(kept);
+    }
+    for (auto* oldChild : owner->getChildren()) {
+      // Owned, and not in the new list
+      if (oldChild->isOwnedBy(owner)) {
+        if (wasShared) {
+          leaveOwner(owner, oldChild);
+        }
+        detachOwnedChild(oldChild);
+      }
+    }
+    if (isListedTwice) {
+      std::erase(childrenVector, nullptr);
     }
   }
-  owner->setChildren(childrenVector);
-  for (yoga::Node* child : childrenVector) {
-    if (child->getOwner() != owner) {
-      forgetBorrowedDepth(child);
-      joinOwner(owner, child);
-    }
-    child->setOwner(owner);
+
+  // Which removes the marks
+  if (owner->takeChildren(std::move(childrenVector))) {
+    owner->ensureDepth();
   }
-  if (isStale) {
+  if (isStale || isListedTwice) {
     owner->markDirtyAndPropagate();
   }
+  // Reported with the list whole: each node once
+  yoga::assertFatalWithNode(
+      owner, !isListedTwice, "Cannot set children: a node is listed twice.");
 }
 
 YGNodeRef YGNodeGetChild(const YGNodeRef nodeRef, const size_t index) {

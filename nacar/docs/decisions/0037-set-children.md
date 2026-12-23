@@ -1,6 +1,7 @@
 # 0037. A new child list keeps the cache when it lays out as the old one
 
-Status: Accepted, 2026-12-22 (auditor).
+Status: Accepted, 2026-12-22 (auditor). [0044](0044-set-children-linear.md)
+replaces the search in the new list and the assert left for later.
 
 ## Context
 

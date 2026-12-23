@@ -171,7 +171,7 @@ Rounded roundChildren(
       continue;
     }
     if constexpr (write) {
-      if (child->getOwner() != node) {
+      if (!child->isOwnedBy(node)) {
         // The subtree is shared with another tree, which must not change.
         // Clone it only if its rounding differs here.
         const Rounded shared =
@@ -209,8 +209,7 @@ Rounded roundLayoutResults(
 
   // A display: contents node has no box to round: its children are rounded in
   // its parent's frame
-  if (node->style().display() == Display::Contents &&
-      node->getOwner() != nullptr) {
+  if (node->style().display() == Display::Contents && node->hasOwner()) {
     if constexpr (withSubtree) {
       PixelFrame frame = parent;
       frame.flagged = parent.flagged && node->getHasNewLayout();
@@ -531,7 +530,7 @@ void roundLayoutResultsLegacy(
   }
 
   for (yoga::Node* child : node->getChildren()) {
-    if (child->getOwner() != node) {
+    if (!child->isOwnedBy(node)) {
       continue;
     }
     roundLayoutResultsLegacy(

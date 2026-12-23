@@ -16,6 +16,7 @@
 #include <yoga/node/Node.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <initializer_list>
 #include <thread>
@@ -436,6 +437,81 @@ TEST(YGSharedTreeThreadsTest, set_children_takes_the_children) {
             clone, source.children.data(), source.children.size());
       },
       true);
+}
+
+// The second call writes the owner of each child it keeps twice, while the
+// other threads copy and take those nodes
+TEST(YGSharedTreeThreadsTest, set_children_reorders_the_children_it_took) {
+  expectSourceKept(
+      [](const Source& source, YGNodeRef clone, Turn /*turn*/, auto& /*made*/) {
+        YGNodeSetChildren(
+            clone, source.children.data(), source.children.size());
+        const std::vector<YGNodeRef> reversed{
+            source.children.rbegin(), source.children.rend()};
+        YGNodeSetChildren(clone, reversed.data(), reversed.size());
+      },
+      true);
+}
+
+// While a call keeps a child, a thread that holds it too still reads an owner
+// that is a node: the clone that has it. Only pointers are compared, so a wrong
+// answer fails instead of crashing
+TEST(YGSharedTreeThreadsTest, set_children_shows_a_reader_only_owners) {
+  for (const size_t writers : {1, 2}) {
+    SCOPED_TRACE(writers);
+    const YGNodeRef root = YGNodeNew();
+    std::array<YGNodeRef, 64> children{};
+    std::ranges::generate(children, [] { return YGNodeNew(); });
+    YGNodeSetChildren(root, children.data(), children.size());
+    auto reversed = children;
+    std::ranges::reverse(reversed);
+    const std::array<YGNodeRef, 2> clones{YGNodeClone(root), YGNodeClone(root)};
+    YGNodeSetChildren(clones[0], children.data(), children.size());
+
+    std::atomic<size_t> running{writers};
+    std::atomic<size_t> passes{0};
+    size_t wrong = 0;
+    std::thread reader([&] {
+      while (running.load(std::memory_order_relaxed) > 0) {
+        for (const YGNodeRef child : children) {
+          for (const YGNodeRef owner :
+               {YGNodeGetOwner(child), YGNodeGetParent(child)}) {
+            if (owner != clones[0] && (writers == 1 || owner != clones[1])) {
+              wrong++;
+            }
+          }
+        }
+        passes.fetch_add(1, std::memory_order_relaxed);
+      }
+    });
+    std::vector<std::thread> editors;
+    for (size_t writer = 0; writer < writers; writer++) {
+      editors.emplace_back([&, writer] {
+        for (int i = 0;
+             i < 1000 || passes.load(std::memory_order_relaxed) < 100;
+             i++) {
+          const auto& list = i % 2 == 0 ? reversed : children;
+          YGNodeSetChildren(clones[writer], list.data(), list.size());
+        }
+        running.fetch_sub(1, std::memory_order_relaxed);
+      });
+    }
+    for (std::thread& editor : editors) {
+      editor.join();
+    }
+    reader.join();
+    EXPECT_EQ(wrong, 0u);
+
+    // The children are of the clone that set them last
+    const YGNodeRef last = YGNodeGetOwner(children[0]);
+    YGNodeFree(root);
+    for (const YGNodeRef clone : clones) {
+      if (clone != last) {
+        YGNodeFree(clone);
+      }
+    }
+    YGNodeFreeRecursive(last);
+  }
 }
 
 // InsertChild takes only a node without an owner, so each thread takes its own

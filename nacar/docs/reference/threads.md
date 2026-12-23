@@ -39,6 +39,12 @@ its depth record, with atomic operations, so they may run while other threads cl
 node then belongs to the tree that took it. Two threads may take one node, but
 which tree ends as its owner, if any, is not defined.
 
+`YGNodeSetChildren` marks the owner that a child stores, for each child it takes,
+until the call returns; a list of unowned nodes set on a node without children
+needs no mark. `YGNodeGetOwner`, `YGNodeGetParent` and a copy of the node read the
+owner without the mark, so a thread that holds the child too may call them
+meanwhile.
+
 A tree that another tree took a node from may only be cloned or freed. The node
 is now written in place by its new owner, so the tree can no longer be laid out,
 changed or read reliably.
@@ -47,9 +53,9 @@ changed or read reliably.
 
 - Any write to the source. A layout writes the nodes it visits and their
   children, as upstream does.
-- A layout, a setter or `YGNodeRemoveChild` that reaches a node you took, while
-  another thread still uses that node: its owner writes it in place. Clone it and
-  use the copy.
+- A layout, a setter, `YGNodeRemoveChild` or `YGNodeSetChildren` that reaches a
+  node you took, while another thread still uses that node: its owner writes it
+  in place. Clone it and use the copy.
 - `YGNodeLayoutGetDepth` and `YGNodeLayoutGetZ` on a node while another thread
   takes it: a node without a depth style reads them from its owner, which is then
   the other thread's tree. Taken, it [reads 0](depth.md) until laid out again.

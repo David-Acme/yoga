@@ -24,6 +24,7 @@ template <
 class NodeAtomic {
  public:
   NodeAtomic() = default;
+  explicit NodeAtomic(T value) noexcept : value_(value) {}
   NodeAtomic(const NodeAtomic& other) noexcept : value_(other.load()) {}
   NodeAtomic& operator=(const NodeAtomic& other) noexcept {
     store(other.load());
