@@ -887,8 +887,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Changed:** such a line freezes and shares the space as css-flexbox-1 §9.7
   does, until no item is violated
   ([reference](reference/layout-algorithm.md#free-space-with-no-grow-factor-left)).
-- **Commits:** `a70474e3`, `43ea400c` and `b91c705a`, tests `a9bcbcea`, `bcf6065f`,
-  `833ef47a`, `2088e833` and `2f476118`.
+- **Commits:** `a70474e3`, `43ea400c` and `5ff09afb`, tests `a9bcbcea`,
+  `bcf6065f`, `833ef47a`, `2088e833` and `2f476118`.
 - **Upstream:** the code at `b38f9324` has it too; no issue recorded.
 - **Effect:** only those lines change, and Chrome 159 agrees with the new sizes.
   Where rounding left a total below 0, an item was held at its minimum; it now
@@ -896,6 +896,20 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   finite result, even where Chrome gives another. Of 40000 histories of the
   fuzzer only the one that was not finite changes. No erratum
   ([errata policy](decisions/0003-errata-policy.md)).
+- **Cost:** with GCC 16.2, against `e0f37192`, 17 of 103 bench rows take 0.10%
+  to 0.22% more instructions (`list`, `text` and two `nested` rows), and type
+  sizes are the same ([decision 0019](decisions/0019-a-fix-may-cost.md)). What
+  remains is the test for the new case on each line and the flag for a negative
+  grow factor on each flexible item. `flexStartSize` states its copy: the new
+  function is one more caller, and GCC would otherwise call it for each item.
+  Cycles were not measured. Forms measured, and what they cost:
+
+  | Form                                                      | Result                        |
+  | --------------------------------------------------------- | ----------------------------- |
+  | The form kept                                             | 17 rows, up to +0.22%         |
+  | Without stating the copy of `flexStartSize`               | 28 rows, up to +0.22%         |
+  | Before that: the test at the top of the second pass       | `list` full layouts +0.30%    |
+  | Before that: one flag per line, set where it is built     | `nested` full layouts +0.28%  |
 
 ## Tools
 
