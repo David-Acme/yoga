@@ -174,6 +174,8 @@ upstream `b38f9324`.
   Some trees that said `false` now say `true`. A few that said `true` although
   nothing overflows now say `false`. No box changes, and `YGErrataClassic` does
   not bring the old answers back ([overflow](docs/reference/had-overflow.md)).
+- `YGNodeFreeRecursive` no longer reads freed memory when a list holds the same
+  child twice.
 
 ### Performance
 
@@ -181,6 +183,11 @@ upstream `b38f9324`.
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000
   items runs 64% fewer instructions, and a `dense` one 1,187 million down to 4.7.
+- `YGNodeSwapChild`, `YGNodeFreeRecursive`, the removal of the last child and a
+  grid item placed by the name of an area (up to 512 areas) no longer cost more
+  the more siblings or areas there are. The count of children that crosses a
+  `display: contents` box no longer allocates at each step
+  ([decision](docs/decisions/0047-cost-per-child.md)).
 - Layouts with flexbox run 1% to 3% fewer instructions, because an event that
   nobody listens to is no longer a call.
 - Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with

@@ -214,6 +214,11 @@ class YG_EXPORT Node : public ::YGNode {
     return children_;
   }
 
+  // While false, each child is in the list once
+  bool mayListChildTwice() const {
+    return mayListChildTwice_;
+  }
+
   Node* getChild(size_t index) const {
     return children_.at(index);
   }
@@ -227,18 +232,13 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   size_t getLayoutChildCount() const {
-    if (contentsChildrenCount_ == 0) {
-      return children_.size();
-    } else {
-      size_t count = 0;
-      for (auto iter = getLayoutChildren().begin();
-           iter != getLayoutChildren().end();
-           iter++) {
-        count++;
-      }
-      return count;
-    }
+    return contentsChildrenCount_ == 0 ? children_.size()
+                                       : countLayoutChildren();
   }
+
+  // getLayoutChildCount() of a node with display: contents children, out of
+  // line so that the other one is inlined
+  size_t countLayoutChildren() const;
 
   const Config* getConfig() const {
     return config_;
@@ -484,6 +484,8 @@ class YG_EXPORT Node : public ::YGNode {
   /// Removes the first occurrence of child
   bool removeChild(Node* child);
   void removeChild(size_t index);
+  // Empties the list and returns it, the owners of the children as they were
+  std::vector<Node*> releaseChildren();
 
   void cloneChildrenIfNeeded();
   void cloneChildIfNeeded(size_t index);
@@ -516,6 +518,8 @@ class YG_EXPORT Node : public ::YGNode {
 
   void countContentsChildren();
   void uncountLeavingChild(const Node* child);
+  // Called for a child that joins the list, before it is given this owner
+  void noteJoiningChild(const Node* child);
 
   // Used to allow resetting the node
   Node& operator=(Node&&) noexcept = default;
@@ -530,6 +534,7 @@ class YG_EXPORT Node : public ::YGNode {
   bool isDirty_ : 1 = true;
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
+  bool mayListChildTwice_ : 1 = false;
   SharedMark sharedMark_;
   // Beside the layout results, so that their copy stays a plain memory copy: a
   // taken child has it reset while another thread copies it

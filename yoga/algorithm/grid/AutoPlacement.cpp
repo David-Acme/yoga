@@ -7,6 +7,7 @@
 
 #include <yoga/algorithm/grid/AutoPlacement.h>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/OrderedChildren.h>
 #include <yoga/algorithm/grid/LinePlacement.h>
 #include <yoga/debug/AssertFatal.h>
@@ -16,10 +17,14 @@
 #include <yoga/style/GridTemplateAreas.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -91,6 +96,74 @@ SearchPosition denseSearchStart(
   return gridStart;
 }
 
+// What GridTemplateAreas::find gives, the first area of a name. When many items
+// ask a long list, the names go once into a hash table held in the call
+class NamedAreas {
+ public:
+  NamedAreas(const GridTemplateAreas& templateAreas, size_t itemCount)
+      : areas_(templateAreas),
+        isHashed_(
+            templateAreas.areas.size() >= kFewest &&
+            templateAreas.areas.size() <= kMost && itemCount >= kFewest) {}
+
+  const GridNamedArea* find(const std::string& name) {
+    if (isHashed_) {
+      return findHashed(name);
+    }
+    // As GridTemplateAreas::find, which compiled in here takes one instruction
+    // more for each area
+    const auto found =
+        std::ranges::find(areas_.areas, name, &GridNamedArea::name);
+    return found != areas_.areas.end() ? &*found : nullptr;
+  }
+
+ private:
+  // With fewer areas or items, filling the table costs more than it saves
+  static constexpr size_t kFewest = 16;
+  // What the table holds without allocating, in 2 KB
+  static constexpr size_t kMost = 512;
+
+  // Out of line, so that a list that is not hashed pays nothing for the table
+  YOGA_NOINLINE const GridNamedArea* findHashed(const std::string& name) {
+    if (mask_ == 0) {
+      fill();
+    }
+    const uint16_t number = slotOf(name);
+    return number != 0 ? &areas_.areas[number - 1U] : nullptr;
+  }
+
+  // The slot of the name, or the free one where it goes. A slot holds the place
+  // of an area in the list, counted from 1, and 0 while it is free
+  uint16_t& slotOf(const std::string& name) {
+    const size_t hash = std::hash<std::string>{}(name);
+    size_t at = hash & mask_;
+    while (slots_[at] != 0 && areas_.areas[slots_[at] - 1U].name != name) {
+      at = (at + 1) & mask_;
+    }
+    return slots_[at];
+  }
+
+  void fill() {
+    // At most half of the slots are taken, so every search ends
+    const size_t size = std::bit_ceil(2 * areas_.areas.size());
+    mask_ = size - 1;
+    std::fill_n(slots_.begin(), size, uint16_t{0});
+    uint16_t number = 0;
+    for (const GridNamedArea& area : areas_.areas) {
+      number++;
+      // The first area of a name keeps its slot
+      if (uint16_t& slot = slotOf(area.name); slot == 0) {
+        slot = number;
+      }
+    }
+  }
+
+  const GridTemplateAreas& areas_;
+  bool isHashed_;
+  size_t mask_ = 0;
+  std::array<uint16_t, 2 * kMost> slots_;
+};
+
 } // namespace
 
 // 8.5. Grid Item Placement Algorithm
@@ -121,7 +194,8 @@ AutoPlacement AutoPlacement::performAutoPlacement(
     GridLine rowStart;
     GridLine rowEnd;
   };
-  const auto& templateAreas = node->style().gridTemplateAreas();
+  NamedAreas namedAreas{
+      node->style().gridTemplateAreas(), node->getChildCount()};
   const auto firstImplicitColumnLine =
       static_cast<int32_t>(explicitColumnCount) + 2;
   const auto firstImplicitRowLine = static_cast<int32_t>(explicitRowCount) + 2;
@@ -133,7 +207,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         .rowStart = style.gridRowStart(),
         .rowEnd = style.gridRowEnd()};
     if (!style.gridArea().empty()) {
-      const auto* area = templateAreas.find(style.gridArea());
+      const auto* area = namedAreas.find(style.gridArea());
       lines = area != nullptr
           ? ItemLines{.columnStart = GridLine::fromInteger(area->columnStart), .columnEnd = GridLine::fromInteger(area->columnEnd), .rowStart = GridLine::fromInteger(area->rowStart), .rowEnd = GridLine::fromInteger(area->rowEnd)}
           : ItemLines{

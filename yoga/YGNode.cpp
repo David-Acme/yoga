@@ -150,16 +150,32 @@ void YGNodeFree(const YGNodeRef nodeRef) {
 void YGNodeFreeRecursive(YGNodeRef rootRef) {
   const auto root = resolveRef(rootRef);
 
-  size_t skipped = 0;
-  while (root->getChildCount() > skipped) {
-    const auto child = root->getChild(skipped);
-    if (child->getOwner() != root) {
-      // Don't free shared nodes that we don't own.
-      skipped += 1;
-    } else {
-      YGNodeRemoveChild(root, child);
-      YGNodeFreeRecursive(child);
+  // The first child leaves as any removed child does, which is where the
+  // dirtied functions run
+  yoga::Node* first = nullptr;
+  for (size_t i = 0; i < root->getChildCount() && first == nullptr; i++) {
+    if (root->getChild(i)->getOwner() == root) {
+      first = root->getChild(i);
+      YGNodeRemoveChild(root, first);
     }
+  }
+  // The others leave together: removing them one by one from the front moves
+  // the rest of the list each time. All are detached before any is freed, so
+  // that one listed twice is freed once. Shared nodes that we don't own stay
+  auto children = root->releaseChildren();
+  size_t owned = 0;
+  for (yoga::Node* child : children) {
+    if (child->getOwner() == root) {
+      leaveOwner(root, child);
+      detachOwnedChild(child);
+      children[owned++] = child;
+    }
+  }
+  if (first != nullptr) {
+    YGNodeFreeRecursive(first);
+  }
+  for (size_t i = 0; i < owned; i++) {
+    YGNodeFreeRecursive(children[i]);
   }
   YGNodeFree(root);
 }
@@ -274,10 +290,12 @@ void YGNodeSwapChild(
   child->setOwner(owner);
 
   // As in YGNodeRemoveChild, a shared child is left to its owner. One that two
-  // swaps are moving to another index is still a child
-  if (previous->getOwner() == owner &&
-      std::ranges::find(owner->getChildren(), previous) ==
-          owner->getChildren().end()) {
+  // swaps are moving to another index is still a child, which only a list that
+  // may hold a child twice can show
+  if (previous != child && previous->getOwner() == owner &&
+      !(owner->mayListChildTwice() &&
+        std::ranges::find(owner->getChildren(), previous) !=
+            owner->getChildren().end())) {
     detachOwnedChild(previous);
   }
   if (isStale) {

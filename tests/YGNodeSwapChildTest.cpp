@@ -12,6 +12,7 @@
 
 #include <array>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -144,6 +145,84 @@ TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_that_stays) {
   EXPECT_EQ(YGNodeLayoutGetTop(second), 0);
   EXPECT_EQ(YGNodeLayoutGetTop(first), 20);
   YGNodeFreeRecursive(root);
+}
+
+// YGNodeInsertChild takes only a child without an owner, and YGNodeSetChildren
+// rejects a repeated one, but a list can still hold a child twice: a swap puts
+// in a child that the list has at another index, as above; YGNodeInsertChild
+// takes a child that a copy of a list holds and whose owner was freed; and a
+// copy of a list that repeats a child repeats it too. The child keeps its owner
+// until the last time it leaves.
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_inserted_twice) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  YGNodeInsertChild(original, child, 0);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeFree(original);
+  YGNodeInsertChild(copy, child, 1);
+
+  YGNodeSwapChild(copy, column(50, 20), 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  layout(copy);
+  EXPECT_EQ(YGNodeLayoutGetTop(child), 20);
+
+  const YGNodeRef first = YGNodeGetChild(copy, 0);
+  YGNodeSwapChild(copy, column(50, 30), 1);
+  EXPECT_EQ(YGNodeGetOwner(child), nullptr);
+  EXPECT_EQ(YGNodeGetOwner(first), copy);
+  YGNodeFree(child);
+  YGNodeFreeRecursive(copy);
+}
+
+// A reset child is still shared by the trees that held it
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_reset_child_inserted_twice) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  YGNodeInsertChild(original, child, 0);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeFree(original);
+  YGNodeReset(child);
+  YGNodeInsertChild(copy, child, 1);
+
+  YGNodeSwapChild(copy, column(50, 20), 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  YGNodeFreeRecursive(copy);
+}
+
+TEST(YogaTest, swap_child_keeps_the_owner_in_a_copy_of_a_list_with_a_repeat) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  const YGNodeRef replaced = column(50, 20);
+  YGNodeInsertChild(original, child, 0);
+  YGNodeInsertChild(original, replaced, 1);
+  YGNodeSwapChild(original, child, 1);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeSwapChild(copy, child, 0);
+
+  const YGNodeRef added = column(50, 30);
+  YGNodeSwapChild(copy, added, 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  EXPECT_EQ(YGNodeGetOwner(added), copy);
+  YGNodeFree(original);
+  YGNodeFree(replaced);
+  YGNodeFreeRecursive(copy);
+}
+
+// The same with a child that the copy still shares when the swap moves it
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_shared_child_moved_in_a_copy) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef first = column(50, 10);
+  const YGNodeRef second = column(50, 20);
+  YGNodeInsertChild(original, first, 0);
+  YGNodeInsertChild(original, second, 1);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeSwapChild(copy, second, 0);
+
+  YGNodeSwapChild(copy, first, 1);
+  EXPECT_EQ(YGNodeGetOwner(second), copy);
+  EXPECT_EQ(YGNodeGetOwner(first), copy);
+  YGNodeFree(original);
+  YGNodeFreeRecursive(copy);
 }
 
 TEST(YogaTest, swap_child_lays_out_a_different_child) {
@@ -606,4 +685,44 @@ TEST(YogaTest, swap_child_to_another_index_shares_nothing) {
   EXPECT_FALSE(facebook::yoga::resolveRef(added)->isMarkedShared());
 
   YGNodeSwapChild(tree.root, tree.child, 1);
+}
+
+// The C++ API takes a list as it is given, and a move hands it over
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_set_twice) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef twice = column(10, 10);
+  const YGNodeRef other = column(10, 10);
+  YGNodeInsertChild(root, twice, 0);
+  YGNodeInsertChild(root, other, 1);
+  const auto node = facebook::yoga::resolveRef(root);
+  node->setChildren(
+      {facebook::yoga::resolveRef(twice),
+       facebook::yoga::resolveRef(other),
+       facebook::yoga::resolveRef(twice)});
+  const YGNodeRef added = column(10, 10);
+
+  YGNodeSwapChild(root, added, 0);
+
+  EXPECT_EQ(YGNodeGetOwner(twice), root);
+  YGNodeFree(other);
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_twice_listed_child_after_a_move) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef twice = column(10, 10);
+  const YGNodeRef replaced = column(10, 10);
+  YGNodeInsertChild(root, twice, 0);
+  YGNodeInsertChild(root, replaced, 1);
+  YGNodeSwapChild(root, twice, 1);
+  facebook::yoga::Node moved{std::move(*facebook::yoga::resolveRef(root))};
+  const YGNodeRef added = column(10, 10);
+
+  YGNodeSwapChild(&moved, added, 0);
+
+  EXPECT_EQ(YGNodeGetOwner(twice), &moved);
+  YGNodeRemoveAllChildren(&moved);
+  for (const YGNodeRef node : {root, twice, replaced, added}) {
+    YGNodeFree(node);
+  }
 }
