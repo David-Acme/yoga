@@ -562,6 +562,10 @@ TEST(YogaTest, depth_limit_of_a_root_that_is_a_leaf) {
       tree.root, 200, YGUndefined, YGUndefined, YGDirectionLTR);
   EXPECT_NO_OFFER(model);
   EXPECT_EQ(YGNodeLayoutGetDepth(tree.root), 80.0f);
+  // The root is laid out whatever its display
+  YGNodeStyleSetDisplay(tree.root, YGDisplayContents);
+  YGNodeCalculateLayout3D(tree.root, 200, YGUndefined, 50, YGDirectionLTR);
+  EXPECT_OFFER(model, YGMeasureModeExactly, 50.0f);
 }
 
 TEST(YogaTest, depth_limit_of_a_clone_leaves_the_original_alone) {
