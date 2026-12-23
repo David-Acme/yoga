@@ -11,7 +11,9 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <yoga/node/Node.h>
 
+#include "util/AllocationCounter.h"
 #include "util/InstructionCounter.h"
 
 #include <cstddef>
@@ -20,6 +22,7 @@
 #include <optional>
 #include <vector>
 
+using facebook::yoga::test::countAllocations;
 using facebook::yoga::test::countInstructions;
 
 namespace {
@@ -95,4 +98,30 @@ TEST(YogaTest, growth_of_copying_a_list) {
     YGNodeFreeRecursive(parent);
     return instructions;
   });
+}
+
+// The walk through display: contents holds one entry for each node it is inside.
+// An iterator that is copied at each child copies them all
+TEST(YogaTest, growth_of_counting_children_through_contents) {
+  constexpr size_t kDepth = 8;
+  constexpr size_t kLeaves = 100;
+  const YGNodeRef root = YGNodeNew();
+  YGNodeRef inner = root;
+  for (size_t depth = 0; depth < kDepth; depth++) {
+    const YGNodeRef contents = YGNodeNew();
+    YGNodeStyleSetDisplay(contents, YGDisplayContents);
+    YGNodeInsertChild(inner, contents, 0);
+    inner = contents;
+  }
+  for (size_t i = 0; i < kLeaves; i++) {
+    YGNodeInsertChild(inner, YGNodeNew(), i);
+  }
+
+  size_t counted = 0;
+  const auto count = countAllocations([&] {
+    counted = facebook::yoga::resolveRef(root)->getLayoutChildCount();
+  });
+  EXPECT_EQ(counted, kLeaves);
+  EXPECT_EQ(count.allocations, kDepth);
+  YGNodeFreeRecursive(root);
 }

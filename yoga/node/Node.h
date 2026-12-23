@@ -238,7 +238,7 @@ class YG_EXPORT Node : public ::YGNode {
       size_t count = 0;
       for (auto iter = getLayoutChildren().begin();
            iter != getLayoutChildren().end();
-           iter++) {
+           ++iter) {
         count++;
       }
       return count;
