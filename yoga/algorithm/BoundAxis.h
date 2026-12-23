@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/enums/Dimension.h>
 #include <yoga/enums/FlexDirection.h>
@@ -16,6 +17,9 @@
 
 namespace facebook::yoga {
 
+// Copied into its callers: the linker keeps one copy of an inline function for
+// all units, and each unit compiles it differently
+YOGA_ALWAYS_INLINE
 inline float paddingAndBorderForAxis(
     const yoga::Node* const node,
     const FlexDirection axis,
@@ -84,9 +88,7 @@ inline FloatOptional boundAxisWithinMinAndMax(
 
 // Like boundAxisWithinMinAndMax but also ensures that the value doesn't
 // go below the padding and border amount.
-#if __has_cpp_attribute(gnu::always_inline)
-[[gnu::always_inline]]
-#endif
+YOGA_ALWAYS_INLINE
 inline float boundAxis(
     const yoga::Node* const node,
     const FlexDirection axis,

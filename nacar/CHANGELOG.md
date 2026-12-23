@@ -55,6 +55,13 @@ upstream `b38f9324`.
 - Grid lanes without their experimental feature lay out exactly as a flex
   container, also in the height a percentage resolves against and in
   `align-self: baseline`.
+- A percentage padding or margin inside a box whose min-content width is being
+  found counts as zero in it, as in browsers. It changes the automatic minimum
+  size, a fit-content row wider than its space and, with `WebFlexBasis`, a
+  wrapping row sized to fit, in every errata mode, `Classic` included.
+- A layout after another no longer differs from a new tree through a min-content
+  width: after a change of the owner width, and where a percentage leaves a
+  width that is float residue.
 - An item of a grid, or of grid lanes with their experimental feature on, with
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
@@ -161,6 +168,8 @@ upstream `b38f9324`.
 - Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
   Clang, and no longer changes speed when code is added to an unrelated path.
   The library's code is about 10 % larger with GCC and 3 % with Clang.
+- Flex and grid layout run about 2 % fewer instructions with GCC and 1 % fewer
+  with Clang, for 3 % more library code with GCC.
 - Setting the point scale factor of a configuration that no layout has read, as
   React Native does for each node it clones, no longer makes every tree round
   all its nodes again.

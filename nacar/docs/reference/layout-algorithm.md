@@ -92,7 +92,12 @@ Related code:
 - `Baseline.cpp`: baseline alignment.
 - `AbsoluteLayout.cpp`: absolute children, laid out by their containing block.
 - `MinContent.h`: min-content sizes, used by the automatic minimum size when the
-  `MinSizeUndefinedInsteadOfAuto` erratum is off. It takes a grid's items to make
+  `MinSizeUndefinedInsteadOfAuto` erratum is off, by a fit-content row wider
+  than its space when `FitContentRowKeepsMaxContentWidth` is off, and by the
+  floor of a fit-content wrapping row under `WebFlexBasis`. A percentage padding
+  or margin of a box inside the one being sized counts as zero in its width
+  ([css-sizing-3 §5.2.1](https://www.w3.org/TR/css-sizing-3/#cyclic-percentage-contribution)).
+  It takes a grid's items to make
   one row where the grid states one row and no more, and one column otherwise,
   so a grid with several columns and rows gets the width of its widest item.
 
@@ -247,9 +252,9 @@ containers uses these bytes of stack per level:
 
 | Build             | Flex  | Grid  |
 | ----------------- | ----- | ----- |
-| GCC 16.2, `-O2`   | 1,472 | 2,784 |
-| Clang 23.1, `-O2` | 1,552 | 2,848 |
-| GCC 16.2, Debug   | 1,968 | 3,376 |
+| GCC 16.2, `-O2`   | 1,504 | 2,832 |
+| Clang 23.1, `-O2` | 1,520 | 2,816 |
+| GCC 16.2, Debug   | 2,064 | 3,440 |
 
 MSVC was not measured. The method is in the
 [study](../spikes/2026-12-21-debug-stl-allocations.md#stack-per-level).

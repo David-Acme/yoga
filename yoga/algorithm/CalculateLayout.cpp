@@ -111,9 +111,7 @@ bool isHeightDefiniteForFlexBases(yoga::Node* const node) {
 
 // constrainMaxSizeForMode where there is a maximum. Its own function, so that
 // the call without one stays as cheap as it was
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static void constrainToBounds(
     const yoga::Node* node,
     Direction direction,
@@ -191,9 +189,7 @@ static void invalidateOwnerLayouts(const yoga::Node* const node) {
   }
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 void refreshLayoutEdges(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -204,9 +200,7 @@ void refreshLayoutEdges(
 // The edges of a node answered from its cache. A layout writes them. So does a
 // measurement whose baseline callback reads them next; the node then keeps
 // them, and is visited again if they changed.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static void refreshCachedEdges(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -608,9 +602,10 @@ float calculateAvailableInnerDimension(
 // as long as the node's cached measurements hold, so a later layout walks only
 // the subtrees that changed: a leaf's measure callback runs again only once the
 // leaf is marked dirty or, for its height, given a new `ownerWidth`, and a
-// container is walked again for a new `ownerWidth` only when a percentage
-// padding or margin in it or below it resolves against it or, for its height,
-// when a measured leaf below it is measured at it.
+// container is walked again for a new `ownerWidth` only for its height, when a
+// percentage padding or margin or a measured leaf below it is read at the
+// content width that `ownerWidth` gives it. Below a box whose width is being
+// found, percentages of that width count as zero (css-sizing-3 §5.2.1).
 // Out of line: a flattened caller does not take in the min-content walk
 YOGA_NOINLINE
 static MinContentSize computeMinContentMainSize(
@@ -681,7 +676,6 @@ static float computeMinContentInnerWidthOfFlexedRow(
     yoga::Node* const node,
     const FlexDirection mainAxis,
     const Direction direction,
-    const float ownerWidth,
     const float ownerHeight,
     const float availableInnerWidth,
     const uint32_t generationCount) {
@@ -697,7 +691,13 @@ static float computeMinContentInnerWidthOfFlexedRow(
       continue;
     }
     float contribution = computeChildMinContentContribution<false>(
-        node, i, mainAxis, direction, ownerWidth, ownerHeight, generationCount);
+        node,
+        i,
+        mainAxis,
+        direction,
+        YGUndefined,
+        ownerHeight,
+        generationCount);
     // Read the child again because measuring it may have cloned it
     const yoga::Node* const child = node->getChild(i);
     const auto styleFlexBasis = child->processFlexBasis();
@@ -708,7 +708,7 @@ static float computeMinContentInnerWidthOfFlexedRow(
                                       direction,
                                       mainAxis,
                                       availableInnerWidth,
-                                      availableInnerWidth)
+                                      YGUndefined)
                                   .unwrap();
       if (child->resolveFlexGrow() == 0) {
         contribution = yoga::minOrDefined(contribution, flexBasis);
@@ -717,14 +717,15 @@ static float computeMinContentInnerWidthOfFlexedRow(
         contribution = yoga::maxOrDefined(contribution, flexBasis);
       }
       contribution = boundAxis(
-          child, mainAxis, direction, contribution, YGUndefined, ownerWidth);
+          child, mainAxis, direction, contribution, YGUndefined, YGUndefined);
     }
     minContentInnerWidth += contribution +
-        child->style().computeMarginForAxis(mainAxis, ownerWidth);
+        child->style().computeMarginForAxis(mainAxis, YGUndefined);
     itemCount++;
   }
   // A percentage gap resolves against the size being found, so it counts as
-  // zero (css-sizing-3 §5.2.1)
+  // zero, as the items' percentage padding and margins do above (css-sizing-3
+  // §5.2.1)
   if (itemCount > 1) {
     minContentInnerWidth += node->style().computeGapForAxis(mainAxis, 0.0f) *
         static_cast<float>(itemCount - 1);
@@ -939,9 +940,7 @@ static float flexStartSize(
 
 // Return whether a definite or stretched cross size takes precedence over the
 // ratio
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -1024,9 +1023,7 @@ static bool aspectRatioTransferOverflows(
 
 // Resolves the `max-content` cross size of a flex item in the line loop, kept
 // out of line so that the loop's common path stays small.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -1058,9 +1055,7 @@ static void resolveMaxContentCrossSizeOfItem(
 
 // Recomputes the processed sizes that the line loop replaced, which hold for
 // one pass only. Out of line, as resolveMaxContentCrossSizeOfItem is.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -2225,7 +2220,6 @@ YOGA_FLATTEN YOGA_NOINLINE_GCC static bool sizeFlexLine(
           node,
           mainAxis,
           direction,
-          ownerWidth,
           ownerHeight,
           availableInnerWidth,
           generationCount);
@@ -3712,9 +3706,7 @@ static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
 // Out of line: inlined into calculateLayout, the walk and the measurement
 // change its register allocation and cost instructions even when the layout is
 // answered from the cache.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static FloatOptional percentageRootWidth(
     yoga::Node* const node,
     const float ownerWidth,

@@ -618,6 +618,11 @@ TEST(YogaAutoMinSize, nested_leaf_probed_at_most_once_per_axis_per_layout) {
 // width. The memo must not hand one ancestor's result to another.
 TEST(YogaAutoMinSize, container_min_content_memo_respects_owner_width) {
   YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) &
+          (YGErrataAll ^ YGErrataFlexFromClampedFlexBasis)));
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
   YGNodeStyleSetWidth(root, 200);
@@ -652,12 +657,12 @@ TEST(YogaAutoMinSize, container_min_content_memo_respects_owner_width) {
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
 
-  // Root probes inner against 200: 30 + 2 * 20 = 70. With the spacer's 20 that
-  // is 90, which outer's maximum caps, flooring outer at 70.
-  EXPECT_FLOAT_EQ(70.0f, YGNodeLayoutGetWidth(outer));
-  // Outer probes inner against 70: 30 + 2 * 7 = 44, so inner takes the 50
-  // left beside the spacer. Reusing the root's 70 would give 70.
-  EXPECT_FLOAT_EQ(50.0f, YGNodeLayoutGetWidth(inner));
+  // The values are Chrome's. Below outer, inner's padding counts as zero in
+  // the min-content width, so outer's floor is inner's 30 and the spacer's 20.
+  EXPECT_FLOAT_EQ(50.0f, YGNodeLayoutGetWidth(outer));
+  // As outer's item, inner resolves its own padding against outer's 50:
+  // 30 + 2 * 5. The walk of outer must not have left it the padding-less 30.
+  EXPECT_FLOAT_EQ(40.0f, YGNodeLayoutGetWidth(inner));
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
@@ -698,10 +703,12 @@ TEST(YogaAutoMinSize, child_with_stated_size_skips_min_content_probe) {
   YGConfigFree(config);
 }
 
-// A child that states a content-box size contributes it with its padding, and
-// a percentage padding resolves against the owner's width, so the memo of the
-// item around it is keyed on that width.
-TEST(YogaAutoMinSize, stated_size_with_percentage_padding_follows_owner_width) {
+// A percentage padding of a child resolves against the item's content width, so
+// it counts as zero in the item's min-content width (css-sizing-3 §5.2.1) and a
+// child that states a content-box size contributes that size alone.
+TEST(
+    YogaAutoMinSize,
+    stated_size_with_percentage_padding_contributes_no_padding) {
   YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
@@ -724,20 +731,19 @@ TEST(YogaAutoMinSize, stated_size_with_percentage_padding_follows_owner_width) {
   YGNodeInsertChild(root, spacer, 1);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(30.0f + 20.0f, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(30.0f, YGNodeLayoutGetWidth(item));
 
   YGNodeStyleSetWidth(root, 100);
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(30.0f + 10.0f, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(30.0f, YGNodeLayoutGetWidth(item));
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
 
-// The empty child's min-content width is its 10% padding, which depends on the
-// root's width. When the root shrinks from 200 to 100, the item must shrink
-// from 20 to 10 and not keep the 20 saved by the first layout.
-TEST(YogaAutoMinSize, empty_child_percentage_padding_follows_owner_width) {
+// The empty child's 10% padding counts as zero in the item's min-content width,
+// so the item shrinks to nothing beside a spacer that takes all of the root.
+TEST(YogaAutoMinSize, empty_child_percentage_padding_adds_nothing) {
   YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
   YGNodeRef root = YGNodeNewWithConfig(config);
   YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
@@ -753,16 +759,88 @@ TEST(YogaAutoMinSize, empty_child_percentage_padding_follows_owner_width) {
   YGNodeInsertChild(item, child, 0);
 
   YGNodeRef spacer = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(spacer, 200);
+  YGNodeStyleSetFlexShrink(spacer, 0);
+  YGNodeInsertChild(root, spacer, 1);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetWidth(item));
+
+  YGNodeStyleSetWidth(root, 100);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetWidth(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// A row's min-content adds its items' contributions. A percentage padding is no
+// floor of one, even below a flex-basis of zero. Chromium leaves the basis out.
+TEST(YogaAutoMinSize, percentage_padding_is_no_floor_of_a_row_contribution) {
+  YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGConfigSetErrata(config, YGErrataNone);
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureWebFlexBasis, true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  YGNodeStyleSetWidth(root, 100);
+
+  YGNodeRef row = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+  YGNodeInsertChild(root, row, 0);
+
+  const float contentWidths[] = {60, 150};
+  const float bases[] = {0, 250};
+  for (size_t i = 0; i < 2; i++) {
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexBasis(item, bases[i]);
+    if (i == 0) {
+      YGNodeStyleSetPaddingPercent(item, YGEdgeHorizontal, 10);
+    }
+    YGNodeInsertChild(row, item, i);
+    YGNodeRef content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, contentWidths[i]);
+    YGNodeStyleSetFlexShrink(content, 0);
+    YGNodeInsertChild(item, content, 0);
+  }
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(150.0f, YGNodeLayoutGetWidth(row));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
+// The item's own percentage padding resolves against the root, so its
+// automatic minimum follows the root's width between layouts.
+TEST(YogaAutoMinSize, item_percentage_padding_follows_owner_width) {
+  YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeStyleSetHeight(root, 50);
+
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(item, YGFlexDirectionRow);
+  YGNodeStyleSetPaddingPercent(item, YGEdgeLeft, 10);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetWidth(child, 30);
+  YGNodeInsertChild(item, child, 0);
+
+  YGNodeRef spacer = YGNodeNewWithConfig(config);
   YGNodeStyleSetWidth(spacer, 190);
   YGNodeStyleSetFlexShrink(spacer, 0);
   YGNodeInsertChild(root, spacer, 1);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(20.0f, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(30.0f + 20.0f, YGNodeLayoutGetWidth(item));
 
   YGNodeStyleSetWidth(root, 100);
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(10.0f, YGNodeLayoutGetWidth(item));
+  EXPECT_FLOAT_EQ(30.0f + 10.0f, YGNodeLayoutGetWidth(item));
 
   YGNodeFreeRecursive(root);
   YGConfigFree(config);
@@ -841,6 +919,42 @@ TEST(YogaAutoMinSize, min_content_height_follows_given_width) {
 
     YGNodeFreeRecursive(root);
   }
+  YGConfigFree(config);
+}
+
+// A container's memoized height that read a width answers no read without one.
+// The column walks the box at its width; the row, whose direction change
+// dirties it but not the box, then reads the box with no width.
+TEST(
+    YogaAutoMinSize,
+    container_min_content_height_is_walked_again_without_a_width) {
+  YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetWidth(root, 50);
+  YGNodeStyleSetHeight(root, 5);
+
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(item, YGFlexDirectionColumn);
+  YGNodeStyleSetFlexBasis(item, 100);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(box, YGFlexDirectionColumn);
+  YGNodeInsertChild(item, box, 0);
+
+  YGNodeRef text = YGNodeNewWithConfig(config);
+  YGNodeSetMeasureFunc(text, measureWordWrappingText);
+  YGNodeInsertChild(box, text, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(kLineHeight * 2, YGNodeLayoutGetHeight(item));
+
+  YGNodeStyleSetFlexDirection(item, YGFlexDirectionRow);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(kLineHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
   YGConfigFree(config);
 }
 
