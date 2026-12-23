@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -72,6 +73,25 @@ YGSize3D fit(
       widthMode == YGMeasureModeExactly ? width : scale * model.width,
       heightMode == YGMeasureModeExactly ? height : scale * model.height,
       depthMode == YGMeasureModeExactly ? depth : scale * model.depth};
+}
+
+// Shrinks with the depth alone, as a model that cannot reflow does
+YGSize3D rigid(
+    YGNodeConstRef node,
+    float /*width*/,
+    YGMeasureMode /*widthMode*/,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/,
+    float depth,
+    YGMeasureMode depthMode) {
+  return fit(
+      node,
+      0.0f,
+      YGMeasureModeUndefined,
+      0.0f,
+      YGMeasureModeUndefined,
+      depth,
+      depthMode);
 }
 
 // Another function, for the tests that replace one
@@ -491,6 +511,42 @@ TEST(YogaTest, depth_limit_under_display_none_and_contents) {
   YGNodeCalculateLayout3D(below, 200, 100, 50, YGDirectionLTR);
   EXPECT_FALSE(YGNodeIsDirty(tree.root));
   EXPECT_EQ(hidden.calls, 0);
+}
+
+// The min-content walk of the automatic minimum size still calls the measure
+// function of a display: contents node, so what it is offered has to be that of
+// a tree that never showed the node
+TEST(YogaTest, depth_limit_of_a_leaf_that_turns_into_contents) {
+  const auto width = [](bool shownBefore) {
+    SCOPED_TRACE(shownBefore ? "shown before" : "never shown");
+    // The automatic minimum size, off by default
+    const std::unique_ptr<YGConfig, decltype(&YGConfigFree)> config{
+        YGConfigNew(), &YGConfigFree};
+    YGConfigSetErrata(config.get(), YGErrataNone);
+    Model model{.width = 80, .depth = 80};
+    Tree tree;
+    YGNodeStyleSetFlexDirection(tree.root, YGFlexDirectionRow);
+    YGNodeStyleSetWidth(tree.root, 10);
+    const YGNodeRef item = Tree::add(tree.root);
+    YGNodeSetConfig(item, config.get());
+    YGNodeSetConfig(tree.root, config.get());
+    YGNodeStyleSetFlexBasis(item, 200);
+    YGNodeStyleSetFlexShrink(item, 1);
+    const YGNodeRef leaf = Tree::add(item, model);
+    YGNodeSetMeasureFunc3D(leaf, rigid);
+    if (shownBefore) {
+      tree.layout(40);
+      EXPECT_OFFER(model, YGMeasureModeAtMost, 40.0f);
+    }
+    YGNodeStyleSetDisplay(leaf, YGDisplayContents);
+    model.calls = 0;
+    tree.layout(40);
+    EXPECT_GT(model.calls, 0);
+    EXPECT_NO_OFFER(model);
+    return YGNodeLayoutGetWidth(item);
+  };
+  EXPECT_EQ(width(false), 80.0f);
+  EXPECT_EQ(width(true), 80.0f);
 }
 
 TEST(YogaTest, depth_limit_of_a_root_that_is_a_leaf) {
