@@ -320,7 +320,7 @@ def size_of(library: Path) -> Dict[str, int]:
 def version_of(compiler: str) -> str:
     return subprocess.run(
         [compiler, "--version"], capture_output=True, text=True, check=True
-    ).stdout.splitlines()[0]
+    ).stdout.splitlines()[0].split(" (http")[0]
 
 
 def size(engines: Dict[str, Engine], args, work: Path) -> dict:
@@ -488,7 +488,7 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
     if instructions is None:
         lines.append("Instructions: not run (`--sections speed`).")
     if measured is None:
-        lines.append("Cycles and time: not run (`--sections cycles`).")
+        lines += ["Cycles and time: not run (`--sections cycles`).", ""]
     if instructions is None and measured is None:
         return lines + [""]
     if measured:
@@ -697,8 +697,8 @@ def chrome_report(results: dict, worse: List[str], summary: List[str]) -> List[s
             lost = sorted(set(fork) - set(up))
             if lost:
                 worse.append(
-                    f"Chrome, {set_name} trees, errata {mode}: {len(lost)} trees that upstream "
-                    f"matches and the fork does not (seeds {listed(lost)})"
+                    f"Chrome, {set_name} trees, errata {mode}: matched upstream and not in "
+                    f"the fork: {len(lost)} (seeds {listed(lost)})"
                 )
             if mode == "none":
                 summary.append(

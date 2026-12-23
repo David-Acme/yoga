@@ -124,7 +124,7 @@ class Report(unittest.TestCase):
         }
         data["histories"]["grid"]["none"]["fork"]["non_finite"] = [4]
         worse = section(tool.render(data, [], 2.0), "What got worse")
-        self.assertIn("1 trees that upstream matches and the fork does not (seeds 7)", worse)
+        self.assertIn("matched upstream and not in the fork: 1 (seeds 7)", worse)
         self.assertIn("grid histories, errata none: 1 that give a result that is not finite", worse)
 
     def test_the_interval_of_equal_samples_is_narrow_and_around_one(self):
