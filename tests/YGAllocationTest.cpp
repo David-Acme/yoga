@@ -260,6 +260,16 @@ Lifetime probeEmptyChildList() {
   return Lifetime{.build = build, .destroy = destroy};
 }
 
+// An empty child list taken from its node, as Node::releaseChildren does.
+AllocationCount probeTakenChildList() {
+  std::vector<Node*> list;
+  keepAlive(&list);
+  return countAllocations([&] {
+    const std::vector<Node*> taken = std::exchange(list, {});
+    keepAlive(&taken);
+  });
+}
+
 // A child list copied by Node's copy constructor from `source`.
 Lifetime probeChildListCopy(const std::vector<Node*>& source) {
   std::optional<std::vector<Node*>> copy;
@@ -425,12 +435,16 @@ TEST_F(YGAllocationTest, free_recursive_frees_every_node_and_child_list) {
 
   const AllocationCount count =
       countAllocations([&] { YGNodeFreeRecursive(root); });
-  EXPECT_EQ(count.allocations, 0u);
-  // Each node: one `delete` and its empty child list's frees. Plus the two
-  // non-empty child lists, one buffer each.
+  // Each node: its child list is taken, then one `delete` and its empty child
+  // list's frees. Plus the two non-empty child lists, one buffer each.
+  const AllocationCount taken = probeTakenChildList();
+  EXPECT_EQ(count.allocations, 6u * taken.allocations);
   EXPECT_EQ(
       count.deallocations,
-      6u * (1u + probeEmptyChildList().destroy.deallocations) + 2u);
+      6u *
+              (1u + probeEmptyChildList().destroy.deallocations +
+               taken.deallocations) +
+          2u);
 }
 
 // Building the tree
