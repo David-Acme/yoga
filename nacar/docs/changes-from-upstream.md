@@ -3,7 +3,7 @@
 Everything merged into `integrate` that makes the fork differ from upstream
 `b38f9324`, where it started. Work that is not merged is not listed.
 What it all adds up to in speed and results:
-[against upstream](spikes/2026-12-22-against-upstream.md).
+[the fork against upstream](spikes/2026-12-23-upstream-report.md).
 
 ## Library changes
 
