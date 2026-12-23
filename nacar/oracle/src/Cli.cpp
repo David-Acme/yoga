@@ -53,6 +53,7 @@ struct Options {
   bool perSeed = false;
   bool extended = false;
   bool depth = false;
+  bool depthBlind = false;
   float scale = 0.0F;
   std::size_t clusters = 0;
   std::uint64_t reproSeed = 0;
@@ -115,6 +116,7 @@ nacar::oracle::RunOptions runOptions(const Options& options) {
       .layoutEveryStep = !options.finalLayoutOnly,
       .magnitudes = options.magnitudes,
       .depth = options.depth,
+      .depthBlind = options.depthBlind,
       .scale = options.scale};
 }
 
@@ -285,6 +287,9 @@ Options parse(int argc, char** argv) {
       options.historyErrata = true;
     } else if (arg == "--depth") {
       options.depth = true;
+    } else if (arg == "--depth-blind") {
+      options.depth = true;
+      options.depthBlind = true;
     } else if (arg == "--no-isolate") {
       options.isolate = false;
     } else if (arg == "--check-model") {

@@ -174,7 +174,10 @@ std::vector<YGNodeConstRef> chainOf(
 class Run {
  public:
   Run(const Scenario& scenario, const RunOptions& options)
-      : planner_{scenario}, depth_{options.depth}, scale_{options.scale} {}
+      : planner_{scenario},
+        depth_{options.depth},
+        depthBlind_{options.depthBlind},
+        scale_{options.scale} {}
 
   Run(const Run&) = delete;
   Run& operator=(const Run&) = delete;
@@ -210,7 +213,9 @@ class Run {
         depthSeen_ = false;
         entropy_ = scenario.steps[index].entropy;
         if (depth_) {
-          editDepth(entropy_, writableNodes());
+          const auto nodes = writableNodes();
+          editDepth(entropy_, nodes);
+          editDepthLeaves(entropy_, nodes, depthBlind_);
         }
         edits.clear();
         label_ = planner_.planStep(scenario.steps[index], edits);
@@ -484,9 +489,22 @@ class Run {
       }
     }
     fresh.layout(layout, depth_, entropy_);
+    // The unrounded reference measures the same content as the live tree
     FreshTree reference{model, scale_, true};
-    reference.layout(layout, false, 0);
+    if (depth_) {
+      for (const auto node : model.alive()) {
+        copyDepthStyle(tree.refs[node], reference.ref(node));
+      }
+    }
+    reference.layout(layout, depth_, entropy_);
     const auto nodes = model.subtree(0);
+    // A depth is measured for the box as laid out, so it may differ where that
+    // box does
+    bool sameBoxes = true;
+    for (const auto node : nodes) {
+      sameBoxes = sameBoxes &&
+          sameLayout(readLayout(tree.refs[node]), readLayout(fresh.ref(node)));
+    }
     for (const auto node : nodes) {
       if (YGNodeLayoutGetHadOverflow(tree.refs[node]) !=
           YGNodeLayoutGetHadOverflow(fresh.ref(node))) {
@@ -541,7 +559,7 @@ class Run {
              {actual[0], actual[1], expected[0], expected[1]}) {
           report_.fingerprint = fold(report_.fingerprint, word);
         }
-        if (actual != expected || !isFinite(actual)) {
+        if ((sameBoxes && actual != expected) || !isFinite(actual)) {
           depthFailure(
               std::string{clone ? "clone " : ""} + "node " +
               std::to_string(node) + " live depth and z " +
@@ -632,6 +650,7 @@ class Run {
 
   ExtPlanner planner_;
   bool depth_;
+  bool depthBlind_;
   float scale_;
   bool depthSeen_ = false;
   std::uint64_t entropy_ = 0;

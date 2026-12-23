@@ -9,6 +9,8 @@ clean. The next layout kept the sizes of the old function, so a live tree
 differed from a new one: a leaf 40 high stayed 40 where a new tree gives 70, or
 0 after `NULL`. After `NULL` the host could not even repair it, because
 `YGNodeMarkDirty` asserts a measure function.
+`YGNodeSetMeasureFunc3D` already marks the node when its function changes
+([0043](0043-depth-limits.md)).
 
 The hosts read for this decision set the function on a node as they build it, and
 mostly the same one for every node:

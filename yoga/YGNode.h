@@ -157,7 +157,10 @@ YG_EXPORT void YGNodeRemoveAllChildren(YGNodeRef node);
  *
  * The node is marked dirty, unless the list has as many children as before and
  * each one is the child it replaces, not dirty, or a clone of it as
- * YGNodeSwapChild accepts. A node must be in the list only once.
+ * YGNodeSwapChild accepts.
+ *
+ * A node listed twice is a fatal error, raised after the list is set with each
+ * node once. The call takes time linear in the two lists.
  */
 YG_EXPORT void
 YGNodeSetChildren(YGNodeRef owner, const YGNodeRef* children, size_t count);

@@ -16,6 +16,7 @@
 #include <yoga/node/Node.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <initializer_list>
 #include <thread>
@@ -30,6 +31,24 @@ YGSize measure(
     float /*height*/,
     YGMeasureMode /*heightMode*/) {
   return {widthMode == YGMeasureModeUndefined ? 33.0f : width, 7.0f};
+}
+
+// A box 30 wide, 20 high and 80 deep that shrinks to the depth offered
+YGSize3D solid(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  const float scale = depthMode == YGMeasureModeUndefined || depth >= 80.0f
+      ? 1.0f
+      : depth / 80.0f;
+  return {
+      widthMode == YGMeasureModeExactly ? width : 30.0f * scale,
+      heightMode == YGMeasureModeExactly ? height : 20.0f * scale,
+      80.0f * scale};
 }
 
 float baseline(YGNodeConstRef /*node*/, float /*width*/, float height) {
@@ -123,12 +142,20 @@ class Source {
     YGNodeStyleSetPaddingPercent(half, YGEdgeLeft, 5);
     YGNodeStyleSetWidthPercent(add(add(half), YGUndefined, 3), 30);
 
+    // Leaves with a 3D measure function, one that the 2D layout measures and
+    // one of a fixed size
+    const YGNodeRef models = add(root);
+    const YGNodeRef model = add(models);
+    const YGNodeRef fixedModel = add(models, 41, 8);
+
     if (depth) {
       YGNodeStyleSetDepth(root, 50);
       YGNodeStyleSetDepth(lines, 20);
       YGNodeStyleSetDepth(absolute, 6);
       YGNodeStyleSetDepth(YGNodeGetChild(grid, 0), 9);
       YGNodeStyleSetDepthPercent(leaf, 50);
+      YGNodeSetMeasureFunc3D(model, solid);
+      YGNodeSetMeasureFunc3D(fixedModel, solid);
     }
     layout(root, 300);
 
@@ -170,9 +197,9 @@ class Source {
   Source(const Source&) = delete;
   Source& operator=(const Source&) = delete;
 
-  void layout(YGNodeRef node, float width) const {
+  void layout(YGNodeRef node, float width, float depth = 50) const {
     if (depth_) {
-      YGNodeCalculateLayout3D(node, width, 200, 50, YGDirectionLTR);
+      YGNodeCalculateLayout3D(node, width, 200, depth, YGDirectionLTR);
     } else {
       YGNodeCalculateLayout(node, width, 200, YGDirectionLTR);
     }
@@ -349,7 +376,11 @@ void expectSourceKept(
 TEST(YGSharedTreeThreadsTest, layouts_of_clones) {
   expectSourceKept(
       [](const Source& source, YGNodeRef clone, Turn turn, auto& /*made*/) {
-        source.layout(clone, 280.0f + static_cast<float>(turn.number % 3));
+        // Another depth around the clone offers its 3D leaves another limit
+        source.layout(
+            clone,
+            280.0f + static_cast<float>(turn.number % 3),
+            40.0f + 20.0f * static_cast<float>(turn.number % 2));
         // Copied, down to the children of its children
         const YGNodeRef lines = YGNodeGetChild(clone, 0);
         EXPECT_EQ(YGNodeGetOwner(lines), clone);
@@ -406,6 +437,81 @@ TEST(YGSharedTreeThreadsTest, set_children_takes_the_children) {
             clone, source.children.data(), source.children.size());
       },
       true);
+}
+
+// The second call writes the owner of each child it keeps twice, while the
+// other threads copy and take those nodes
+TEST(YGSharedTreeThreadsTest, set_children_reorders_the_children_it_took) {
+  expectSourceKept(
+      [](const Source& source, YGNodeRef clone, Turn /*turn*/, auto& /*made*/) {
+        YGNodeSetChildren(
+            clone, source.children.data(), source.children.size());
+        const std::vector<YGNodeRef> reversed{
+            source.children.rbegin(), source.children.rend()};
+        YGNodeSetChildren(clone, reversed.data(), reversed.size());
+      },
+      true);
+}
+
+// While a call keeps a child, a thread that holds it too still reads an owner
+// that is a node: the clone that has it. Only pointers are compared, so a wrong
+// answer fails instead of crashing
+TEST(YGSharedTreeThreadsTest, set_children_shows_a_reader_only_owners) {
+  for (const size_t writers : {1, 2}) {
+    SCOPED_TRACE(writers);
+    const YGNodeRef root = YGNodeNew();
+    std::array<YGNodeRef, 64> children{};
+    std::ranges::generate(children, [] { return YGNodeNew(); });
+    YGNodeSetChildren(root, children.data(), children.size());
+    auto reversed = children;
+    std::ranges::reverse(reversed);
+    const std::array<YGNodeRef, 2> clones{YGNodeClone(root), YGNodeClone(root)};
+    YGNodeSetChildren(clones[0], children.data(), children.size());
+
+    std::atomic<size_t> running{writers};
+    std::atomic<size_t> passes{0};
+    size_t wrong = 0;
+    std::thread reader([&] {
+      while (running.load(std::memory_order_relaxed) > 0) {
+        for (const YGNodeRef child : children) {
+          for (const YGNodeRef owner :
+               {YGNodeGetOwner(child), YGNodeGetParent(child)}) {
+            if (owner != clones[0] && (writers == 1 || owner != clones[1])) {
+              wrong++;
+            }
+          }
+        }
+        passes.fetch_add(1, std::memory_order_relaxed);
+      }
+    });
+    std::vector<std::thread> editors;
+    for (size_t writer = 0; writer < writers; writer++) {
+      editors.emplace_back([&, writer] {
+        for (int i = 0;
+             i < 1000 || passes.load(std::memory_order_relaxed) < 100;
+             i++) {
+          const auto& list = i % 2 == 0 ? reversed : children;
+          YGNodeSetChildren(clones[writer], list.data(), list.size());
+        }
+        running.fetch_sub(1, std::memory_order_relaxed);
+      });
+    }
+    for (std::thread& editor : editors) {
+      editor.join();
+    }
+    reader.join();
+    EXPECT_EQ(wrong, 0u);
+
+    // The children are of the clone that set them last
+    const YGNodeRef last = YGNodeGetOwner(children[0]);
+    YGNodeFree(root);
+    for (const YGNodeRef clone : clones) {
+      if (clone != last) {
+        YGNodeFree(clone);
+      }
+    }
+    YGNodeFreeRecursive(last);
+  }
 }
 
 // InsertChild takes only a node without an owner, so each thread takes its own

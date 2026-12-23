@@ -3702,17 +3702,17 @@ void calculateLayout(
 
   // A cached measurement can answer a leaf with a size other than that of its
   // last layout. Below an owner, that one is laid out like a new one
-  const bool hasNewSize = node->getOwner() != nullptr && size() != previousSize;
+  const bool hasNewSize = node->hasOwner() && size() != previousSize;
   if (didLayout || hasNewSize) {
     node->setPosition(node->getLayout().direction(), ownerWidth, ownerHeight);
     roundLayoutResultsToPixelGrid(node, markerData.roundedNodes);
     // A layout started below the root writes nodes that the root's next layout
     // and rounding must visit
-    if (node->getOwner() != nullptr) {
+    if (node->hasOwner()) {
       markRoundingStaleUpwards(node->getOwner());
       invalidateOwnerLayouts(node);
     }
-  } else if (node->getOwner() != nullptr) {
+  } else if (node->hasOwner()) {
     // A node with an owner that was answered from its cache at the size it had
     // keeps the position its owner's layout gave it, and the public size: the
     // cache hit wrote the unrounded one, and only a root is rounded again

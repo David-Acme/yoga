@@ -13,6 +13,7 @@
 #include <yoga/Yoga.h>
 #include <yoga/config/Config.h>
 #include <yoga/event/event.h>
+#include <yoga/node/Node.h>
 
 #include <array>
 #include <atomic>
@@ -662,3 +663,31 @@ TEST_F(ConfigChangeTrees, a_change_shows_when_the_count_starts_again) {
 }
 
 } // namespace
+
+// The check a clone makes after a config change reads the nodes it shares with
+// its source, which another thread may be cloning, and writes none of them
+TEST(YogaTest, config_check_of_a_clone_writes_no_shared_node) {
+  const YGConfigRef other = YGConfigNew();
+  const YGNodeRef unrelated = node(other, 10, 10);
+  const YGNodeRef original = YGNodeNew();
+  YGNodeStyleSetWidth(original, 100);
+  const YGNodeRef child = append(original, YGNodeNew());
+  layOut(original);
+  layOut(unrelated);
+  YGConfigSetErrata(other, YGErrataAll);
+  const YGNodeRef clone = YGNodeClone(original);
+  const uint32_t stamp =
+      facebook::yoga::resolveRef(child)->getLayout().configVersion;
+
+  layOut(clone);
+
+  // The clone was checked, so the walk reached the child it shares
+  ASSERT_NE(
+      facebook::yoga::resolveRef(clone)->getLayout().configVersion, stamp);
+  EXPECT_EQ(
+      facebook::yoga::resolveRef(child)->getLayout().configVersion, stamp);
+  YGNodeFree(clone);
+  YGNodeFreeRecursive(original);
+  YGNodeFree(unrelated);
+  YGConfigFree(other);
+}
