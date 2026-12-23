@@ -113,7 +113,9 @@ The first pass can freeze every growing item and leave free space: under the
 default errata it divides by running totals and freezes violations of both
 kinds, and a percentage minimum may resolve only once the line has a size. The
 total is then 0, or what rounding left of it, and an item without a maximum would
-get an infinite or a huge size. `resolveFlexGrowWithoutTotal` then follows the
+get an infinite or a huge size. The same residue can stay where an item is left
+to flex whose factor is far below the others': its share is then that factor over
+the residue, negative or any fraction. `resolveFlexGrowWithoutTotal` follows the
 spec: it clears the freeze marks, freezes what the sum of the violations selects
 and shares the rest until nothing is violated. The second pass keeps the frozen
 items at their bounds.
@@ -123,14 +125,20 @@ its result bit for bit:
 
 - free space is left and the total is at most what rounding can leave of it
   (the item count times the float epsilon times the line's total),
-- the total is 0 or no growing item is left unfrozen,
+- the total is 0, or is not the sum of the factors left to flex, or no growing
+  item is left unfrozen,
 - some growing item that the second pass would divide for has no maximum.
 
 The same path covers factors that add up to 0 because one is negative, which CSS
 does not allow, also in a line that shrinks and has space left, and a factor that
 a far larger one took with it when an item that starts frozen left the total. With
 `FlexFactorSumBelowOneIgnored` off, factors below one in sum take only that
-fraction of the space, as in the rest of the step.
+fraction of the space, as in the rest of the step. Under that erratum, the
+default, the only item left to flex takes all of it, as where the residue is
+exactly 0; Chromium applies the fraction.
+
+A line with free space and no grow factor total in which no item has a factor,
+the usual list, skips the first pass, which would freeze nothing.
 
 ## Size limits
 
