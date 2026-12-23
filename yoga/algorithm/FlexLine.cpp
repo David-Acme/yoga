@@ -99,7 +99,7 @@ FlexLine calculateFlexLine(
   float sizeConsumed = 0.0f;
   float totalFlexGrowFactors = 0.0f;
   float totalFlexShrinkScaledFactors = 0.0f;
-  bool growTotalCanCancel = false;
+  bool hasNegativeGrow = false;
   size_t numberOfAutoMargins = 0;
   yoga::Node* firstElementInLine = nullptr;
 
@@ -178,7 +178,7 @@ FlexLine calculateFlexLine(
       const float flexGrow = child->resolveFlexGrow();
       totalFlexGrowFactors += flexGrow;
       if (flexGrow < 0) [[unlikely]] {
-        growTotalCanCancel = true;
+        hasNegativeGrow = true;
       }
 
       // Unlike the grow factor, the shrink factor is scaled relative to the
@@ -218,7 +218,7 @@ FlexLine calculateFlexLine(
       .layout = FlexLineRunningLayout{
           .totalFlexGrowFactors = totalFlexGrowFactors,
           .totalFlexShrinkScaledFactors = totalFlexShrinkScaledFactors,
-          .growTotalCanCancel = growTotalCanCancel,
+          .growTotalCanVanish = totalFlexGrowFactors != 0 || hasNegativeGrow,
       }};
 }
 

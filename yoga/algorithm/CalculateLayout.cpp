@@ -1910,9 +1910,8 @@ static void resolveFlexibleLength(
   }
 
   // A total no larger than what rounding can leave of the line's may be none
-  if (flexLine.layout.remainingFreeSpace > 0 &&
-      (originalTotalFlexGrowFactors != 0 ||
-       flexLine.layout.growTotalCanCancel) &&
+  if (flexLine.layout.growTotalCanVanish &&
+      flexLine.layout.remainingFreeSpace > 0 &&
       std::abs(flexLine.layout.totalFlexGrowFactors) <=
           std::abs(originalTotalFlexGrowFactors) *
               std::numeric_limits<float>::epsilon() *
@@ -2162,9 +2161,8 @@ static void justifyMainAxis(
 // Update the space a line can fill. Return whether the line sizes itself from
 // its content when distributing free space.
 template <bool useRowContributions>
-// Flattened: runs for every flex line. Where GCC takes it into
-// calculateLayoutImpl, resolveFlexibleLength no longer fits there
-YOGA_FLATTEN YOGA_NOINLINE_GCC static bool sizeFlexLine(
+// Flattened: runs for every flex line
+YOGA_FLATTEN static bool sizeFlexLine(
     yoga::Node* node,
     Direction direction,
     FlexDirection mainAxis,
@@ -2797,8 +2795,6 @@ std::optional<float> calculateLayoutImpl(
                 itemOwnerWidth)) {
           if (flexLine.layout.flexFactorInUse == FlexFactorInUse::Grow) {
             flexLine.layout.totalFlexGrowFactors -= child->resolveFlexGrow();
-            flexLine.layout.growTotalCanCancel |=
-                flexLine.layout.totalFlexGrowFactors == 0;
           } else {
             flexLine.layout.totalFlexShrinkScaledFactors -=
                 -child->resolveFlexShrink() *

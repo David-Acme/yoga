@@ -889,8 +889,6 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   ([reference](reference/layout-algorithm.md#free-space-with-no-grow-factor-left)).
 - **Commits:** `a70474e3`, `43ea400c` and `b91c705a`, tests `a9bcbcea`, `bcf6065f`,
   `833ef47a`, `2088e833` and `2f476118`.
-- **Cost:** none on the bench with GCC or Clang
-  ([what keeps it so](decisions/draft-noinline-gcc.md)).
 - **Upstream:** the code at `b38f9324` has it too; no issue recorded.
 - **Effect:** only those lines change, and Chrome 159 agrees with the new sizes.
   Where rounding left a total below 0, an item was held at its minimum; it now
