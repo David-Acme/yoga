@@ -7,6 +7,7 @@
 
 #include <yoga/Yoga.h>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/PixelGrid.h>
 #include <yoga/node/RoundingEpoch.h>
 #include <yoga/numeric/Comparison.h>
@@ -20,9 +21,7 @@ namespace facebook::yoga {
 namespace {
 
 // Rounds a coordinate in physical pixels to a whole one
-#if __has_cpp_attribute(gnu::always_inline)
-[[gnu::always_inline]]
-#endif
+YOGA_ALWAYS_INLINE
 inline double
 roundPixel(double scaledValue, const bool forceCeil, const bool forceFloor) {
   // We want to calculate `fractional` such that `floor(scaledValue) =

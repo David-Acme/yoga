@@ -111,9 +111,7 @@ bool isHeightDefiniteForFlexBases(yoga::Node* const node) {
 
 // constrainMaxSizeForMode where there is a maximum. Its own function, so that
 // the call without one stays as cheap as it was
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static void constrainToBounds(
     const yoga::Node* node,
     Direction direction,
@@ -191,9 +189,7 @@ static void invalidateOwnerLayouts(const yoga::Node* const node) {
   }
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 void refreshLayoutEdges(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -204,9 +200,7 @@ void refreshLayoutEdges(
 // The edges of a node answered from its cache. A layout writes them. So does a
 // measurement whose baseline callback reads them next; the node then keeps
 // them, and is visited again if they changed.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static void refreshCachedEdges(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -946,9 +940,7 @@ static float flexStartSize(
 
 // Return whether a definite or stretched cross size takes precedence over the
 // ratio
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -1031,9 +1023,7 @@ static bool aspectRatioTransferOverflows(
 
 // Resolves the `max-content` cross size of a flex item in the line loop, kept
 // out of line so that the loop's common path stays small.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -1065,9 +1055,7 @@ static void resolveMaxContentCrossSizeOfItem(
 
 // Recomputes the processed sizes that the line loop replaced, which hold for
 // one pass only. Out of line, as resolveMaxContentCrossSizeOfItem is.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -3535,9 +3523,7 @@ static bool hasChildWithPercentageOfWidth(const yoga::Node* const node) {
 // Out of line: inlined into calculateLayout, the walk and the measurement
 // change its register allocation and cost instructions even when the layout is
 // answered from the cache.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static FloatOptional percentageRootWidth(
     yoga::Node* const node,
     const float ownerWidth,
