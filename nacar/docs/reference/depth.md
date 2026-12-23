@@ -186,6 +186,9 @@ laid out, so its depth differs from that of a new tree only where that box does.
   `YGNodeSetMeasureFunc3D` sets it, and `NULL` from either removes it.
 - With either, `YGNodeHasMeasureFunc` is true, the node type is text and the node
   takes no children. `YGNodeClone` copies it; `YGNodeCopyStyle` does not.
+- A 3D function that replaces a 3D one keeps the depth limit for the next 2D
+  layout, and drops the measured depth. From a 2D function or from none, a node
+  has no limit until a 3D layout.
 - `YGNodeSetMeasureFunc3D` marks the node dirty when it changes the function.
   `YGNodeSetMeasureFunc` does not: after it replaces a function, call
   `YGNodeMarkDirty`, as between two 2D functions.

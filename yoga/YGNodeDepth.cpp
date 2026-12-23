@@ -100,8 +100,14 @@ void YGNodeSetMeasureFunc3D(YGNodeRef nodeRef, YGMeasureFunc3D measureFunc) {
   if (measureFunc == nullptr) {
     node->setMeasureFunc(nullptr);
   } else {
+    // A 2D layout offers the last limit, so a 3D function that replaces
+    // another inherits it. Any other node has none
+    const DepthLeaf last = record != nullptr ? record->leaf : DepthLeaf{};
     node->setMeasureFunc(measureWidthAndHeight);
-    node->ensureDepth().leaf.measure = measureFunc;
+    node->ensureDepth().leaf = {
+        .measure = measureFunc,
+        .offered = last.offered,
+        .offeredMode = last.offeredMode};
     hasMeasureFunc3D.store(true, std::memory_order_relaxed);
   }
   node->markDirtyAndPropagate();
