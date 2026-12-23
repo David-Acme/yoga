@@ -81,6 +81,10 @@ class YG_EXPORT Node : public ::YGNode {
     return measureFunc_ != nullptr;
   }
 
+  YGMeasureFunc getMeasureFunc() const noexcept {
+    return measureFunc_;
+  }
+
   YGSize measure(
       float availableWidth,
       MeasureMode widthMode,
@@ -89,6 +93,10 @@ class YG_EXPORT Node : public ::YGNode {
 
   bool hasMinContentMeasureFunc() const noexcept {
     return rareData_.get(&NodeRareData::minContentMeasureFunc) != nullptr;
+  }
+
+  YGMinContentMeasureFunc getMinContentMeasureFunc() const noexcept {
+    return rareData_.get(&NodeRareData::minContentMeasureFunc);
   }
 
   YGSize measureMinContent(
