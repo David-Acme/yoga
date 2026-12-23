@@ -25,18 +25,28 @@ import tempfile
 # raises one says in its commit which code needs the bytes
 CEILINGS = {"GNU-13": 491299, "GNU-16": 504883, "Clang-23": 384239}
 
-library, compiler, version = sys.argv[1:]
-key = f"{compiler}-{version.split('.')[0]}"
-with tempfile.TemporaryDirectory() as directory:
-    linked = os.path.join(directory, "libyoga.so")
-    whole = ["-Wl,--whole-archive", library, "-Wl,--no-whole-archive"]
-    subprocess.run(
-        ["c++", "-shared", "-Wl,--gc-sections", *whole, "-o", linked], check=True
-    )
-    output = subprocess.run(
-        ["size", linked], capture_output=True, text=True, check=True
-    ).stdout
-text = int(output.splitlines()[-1].split()[0])
-ceiling = CEILINGS.get(key)
-print(f"{key}: {text} bytes of code, ceiling {ceiling or 'not recorded'}")
-sys.exit(1 if ceiling and text > ceiling else 0)
+
+def linked_code(library: str) -> int:
+    with tempfile.TemporaryDirectory() as directory:
+        linked = os.path.join(directory, "libyoga.so")
+        whole = ["-Wl,--whole-archive", library, "-Wl,--no-whole-archive"]
+        subprocess.run(
+            ["c++", "-shared", "-Wl,--gc-sections", *whole, "-o", linked], check=True
+        )
+        output = subprocess.run(
+            ["size", linked], capture_output=True, text=True, check=True
+        ).stdout
+    return int(output.splitlines()[-1].split()[0])
+
+
+def main() -> int:
+    library, compiler, version = sys.argv[1:]
+    key = f"{compiler}-{version.split('.')[0]}"
+    code = linked_code(library)
+    ceiling = CEILINGS.get(key)
+    print(f"{key}: {code} bytes of code, ceiling {ceiling or 'not recorded'}")
+    return 1 if ceiling and code > ceiling else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
