@@ -1910,8 +1910,9 @@ static void resolveFlexibleLength(
   }
 
   // A total no larger than what rounding can leave of the line's may be none
-  if (flexLine.layout.growTotalCanVanish &&
-      flexLine.layout.remainingFreeSpace > 0 &&
+  if (flexLine.layout.remainingFreeSpace > 0 &&
+      (originalTotalFlexGrowFactors != 0 ||
+       flexLine.layout.growTotalCanCancel) &&
       std::abs(flexLine.layout.totalFlexGrowFactors) <=
           std::abs(originalTotalFlexGrowFactors) *
               std::numeric_limits<float>::epsilon() *
@@ -2795,6 +2796,8 @@ std::optional<float> calculateLayoutImpl(
                 itemOwnerWidth)) {
           if (flexLine.layout.flexFactorInUse == FlexFactorInUse::Grow) {
             flexLine.layout.totalFlexGrowFactors -= child->resolveFlexGrow();
+            flexLine.layout.growTotalCanCancel |=
+                flexLine.layout.totalFlexGrowFactors == 0;
           } else {
             flexLine.layout.totalFlexShrinkScaledFactors -=
                 -child->resolveFlexShrink() *
