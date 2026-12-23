@@ -376,7 +376,9 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `yoga/YGNodeDepth.{h,cpp}`, `yoga/algorithm/CalculateDepth.{h,cpp}`,
   `yoga/node/NodeDepth.h`, and `yoga/node/Node.cpp`, where a new measure function
   and a dirty node drop what the record kept.
-- **Commits:** `e2dcbc36`, tests `c459a0ad`, oracle `40a49284`.
+- **Commits:** `e2dcbc36`, `acc64c89` (no offer pass without a 3D leaf) and
+  `f4aabddb` (GCC inlining), `9e451750` (a `display: contents` leaf, test
+  `7a9760a8`), tests `c459a0ad`, oracle `40a49284`.
 - **Upstream:** none.
 - **Effect:** none without a 3D measure function: the 2D layout code is
   unchanged. A depth record grows from 88 to 128 bytes. With `--depth` the oracle

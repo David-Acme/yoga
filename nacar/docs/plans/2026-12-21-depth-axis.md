@@ -39,14 +39,14 @@ pointer shows a cost that the table would not have.
 
 ## Parts
 
-| #   | Part                                                   | State                                                                                                              |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| 0   | The block for rarely used data                         | Done                                                                                                               |
-| 1   | Depth record, style setters and getters                | Done                                                                                                               |
-| 2   | Depth size, padding, insets and alignment              | Done                                                                                                               |
-| 3   | Depth limits and the 3D measure function               | Done ([what depth limits do to history](../spikes/2026-12-22-depth-limits-history.md))                             |
-| 4   | Containers along z: grow, shrink and gap               | After 3                                                                                                            |
-| 5   | A rotated box that changes layout, quarter turns first | After 4                                                                                                            |
+| #   | Part                                                   | State                                                                                  |
+| --- | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| 0   | The block for rarely used data                         | Done                                                                                   |
+| 1   | Depth record, style setters and getters                | Done                                                                                   |
+| 2   | Depth size, padding, insets and alignment              | Done                                                                                   |
+| 3   | Depth limits and the 3D measure function               | Done ([what depth limits do to history](../spikes/2026-12-22-depth-limits-history.md)) |
+| 4   | Containers along z: grow, shrink and gap               | After 3                                                                                |
+| 5   | A rotated box that changes layout, quarter turns first | After 4                                                                                |
 
 Matrices of drawn transforms, projection, hit testing, the paint order and the
 curved row belong to nacar's scene, not to the engine.

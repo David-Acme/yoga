@@ -152,6 +152,8 @@ less than the padding. A minimum alone sets no limit where there is none.
 Percentages resolve only against a known depth here. A node under
 `display: none` is offered nothing and not measured. A `display: contents` box
 has no limit of its own: its children take that of the box that holds them.
+A 3D leaf that is itself a `display: contents` child has no box and is offered
+nothing, also when the automatic minimum size measures it.
 
 A 3D leaf is offered its limit less its depth padding:
 
@@ -226,20 +228,27 @@ layout does, so the original keeps its results.
 ## Cost
 
 Instructions for one layout of a clean tree of 2,101 nodes (100 rows of 20
-leaves), x86-64:
+leaves), x86-64, Release:
 
-| Layout                             | GCC     | Clang   |
-| ---------------------------------- | ------- | ------- |
-| `YGNodeCalculateLayout`            | 887     | 1,000   |
-| 3D, no depth style, no depth given | 918     | 1,036   |
-| 3D, one leaf with a depth          | 10,745  | 14,408  |
-| 3D, every leaf with a depth        | 923,216 | 998,073 |
+| Layout                             | GCC       | Clang     |
+| ---------------------------------- | --------- | --------- |
+| `YGNodeCalculateLayout`            | 666       | 879       |
+| 3D, no depth style, no depth given | 703       | 924       |
+| 3D, one leaf with a depth          | 10,467    | 13,090    |
+| 3D, every leaf with a depth        | 859,760   | 969,652   |
+| 3D, one 3D leaf                    | 15,920    | 19,548    |
+| 3D, every leaf a 3D leaf           | 1,470,554 | 1,666,643 |
+
+The pass that offers the limits runs only once a 3D measure function has been set
+somewhere in the process. From then on every 3D layout of a tree with depth pays
+it, with 3D leaves or without: with a depth on every leaf and no 3D leaf, GCC
+takes 1,288,126 instructions and Clang 1,469,843.
 
 - A node with a depth style, and each of its ancestors, holds a
-  [block](node-storage.md) of 40 bytes and a depth record of 88. Style and tree
+  [block](node-storage.md) of 40 bytes and a depth record of 128. Style and tree
   calls allocate them.
 - A 3D layout visits the nodes with a record and their children. It caches no
-  depth result, so it does that each time.
+  depth result but that of a 3D leaf, so it does that each time.
 - The depth passes allocate nothing, except the record of a root that has none,
   the first time it is given an `availableDepth`, and the copies of shared
   children.
