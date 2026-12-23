@@ -1676,10 +1676,13 @@ static bool resolveFlexGrowWithoutTotal(
   // division, which the second pass skips for an item it keeps at its bound
   bool hasUnfrozen = false;
   bool hasUnbounded = false;
+  float unfrozenTotal = 0;
   for (const auto child : flexLine.itemsInFlow) {
-    if (growFactor(child) != 0) {
+    const float factor = growFactor(child);
+    if (factor != 0) {
       const bool isFrozen = child->getLayout().flexFreeze() != FlexFreeze::None;
       hasUnfrozen |= !isFrozen;
+      unfrozenTotal += isFrozen ? 0.0f : factor;
       hasUnbounded |= !(keepsFreezes && isFrozen) &&
           !std::isfinite(boundAxis(
               child,
@@ -1690,8 +1693,11 @@ static bool resolveFlexGrowWithoutTotal(
               availableInnerWidth));
     }
   }
+  // The total the second pass would divide by is sound where it is the sum of
+  // the factors left to flex. Otherwise it is what rounding left of the others
+  const float runningTotal = flexLine.layout.totalFlexGrowFactors;
   if (!hasUnbounded ||
-      (hasUnfrozen && flexLine.layout.totalFlexGrowFactors != 0)) {
+      (hasUnfrozen && runningTotal != 0 && runningTotal == unfrozenTotal)) {
     return false;
   }
   for (const auto child : flexLine.itemsInFlow) {
