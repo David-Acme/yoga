@@ -1644,9 +1644,7 @@ static bool limitFreeSpaceToFlexFactorSum(
 // size. Then freeze items and share the space as the spec does (css-flexbox-1
 // §9.7), until no item is violated, and leave the second pass a total and the
 // frozen items. Return whether it did.
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 static bool resolveFlexGrowWithoutTotal(
     const yoga::Node* const node,
     FlexLine& flexLine,
