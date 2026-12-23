@@ -162,6 +162,12 @@ fails when the library's code is above the ceiling of its compiler in
 prints the size and passes. A large rise usually means that a flattened
 function now takes in a cold one.
 
+The check links the library first, because the archive counts an inline function
+once for each object file that calls it and a program gets it once. In `5f9dc6d4`
+the archive had 525,540 bytes of code with GCC 16 and the linked library
+491,237. Moving the sorting of children to a source file took 28,644 bytes from
+the archive and 1,059 from the linked library.
+
 ## Footprint
 
 `nacar-footprint` prints the type sizes, the heap of a built tree, and the

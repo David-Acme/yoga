@@ -9,21 +9,33 @@
 A flattened function that starts to take in a cold one shows here
 (yoga/algorithm/Flatten.h). A compiler without a ceiling prints its size.
 
+The library is linked first. Each object file of the archive holds its own copy
+of the inline functions it calls, and the linker keeps one, so the archive
+counts bytes that no program gets.
+
 Usage: check_size.py <libyogacore.a> <compiler id> <compiler version>
 """
 
+import os
 import subprocess
 import sys
+import tempfile
 
 # Bytes of code as binutils `size` counts them, with 3% of room. A change that
 # raises one says in its commit which code needs the bytes
-CEILINGS = {"GNU-13": 518412, "GNU-16": 529711, "Clang-23": 422311}
+CEILINGS = {"GNU-13": 491299, "GNU-16": 504883, "Clang-23": 384239}
 
 library, compiler, version = sys.argv[1:]
 key = f"{compiler}-{version.split('.')[0]}"
-output = subprocess.run(
-    ["size", "-t", library], capture_output=True, text=True, check=True
-).stdout
+with tempfile.TemporaryDirectory() as directory:
+    linked = os.path.join(directory, "libyoga.so")
+    whole = ["-Wl,--whole-archive", library, "-Wl,--no-whole-archive"]
+    subprocess.run(
+        ["c++", "-shared", "-Wl,--gc-sections", *whole, "-o", linked], check=True
+    )
+    output = subprocess.run(
+        ["size", linked], capture_output=True, text=True, check=True
+    ).stdout
 text = int(output.splitlines()[-1].split()[0])
 ceiling = CEILINGS.get(key)
 print(f"{key}: {text} bytes of code, ceiling {ceiling or 'not recorded'}")
