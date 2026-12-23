@@ -594,3 +594,16 @@ TEST(YogaTest, swap_child_marks_dirty_for_a_dirty_shared_child_put_in_place) {
   YGNodeRemoveChild(tree.root, tree.child);
   YGNodeFreeRecursive(clone);
 }
+
+// Two swaps can put a child that the node already owns at another index
+TEST(YogaTest, swap_child_to_another_index_shares_nothing) {
+  Tree tree;
+  const YGNodeRef added = column(10, 10);
+  YGNodeInsertChild(tree.root, added, 1);
+  YGNodeSwapChild(tree.root, added, 0);
+
+  EXPECT_FALSE(facebook::yoga::resolveRef(tree.root)->isMarkedShared());
+  EXPECT_FALSE(facebook::yoga::resolveRef(added)->isMarkedShared());
+
+  YGNodeSwapChild(tree.root, tree.child, 1);
+}

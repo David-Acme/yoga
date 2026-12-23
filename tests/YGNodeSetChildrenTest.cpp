@@ -256,6 +256,34 @@ TEST(YogaTest, set_children_rejects_a_child_listed_twice_on_an_empty_node) {
   YGNodeFreeRecursive(root);
 }
 
+// A node another tree may still hold is shared with it, owner or not
+TEST(YogaTest, set_children_shares_an_empty_node_with_the_holder_of_a_child) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef child = YGNodeNew();
+  facebook::yoga::resolveRef(child)->markShared();
+  YGNodeSetChildren(root, &child, 1);
+
+  EXPECT_TRUE(facebook::yoga::resolveRef(root)->isMarkedShared());
+  YGNodeFreeRecursive(root);
+}
+
+// What the dropped children were held by is read before the new ones join
+TEST(YogaTest, set_children_shares_no_dropped_child_because_of_a_new_one) {
+  const Tree tree;
+  const YGNodeRef other = YGNodeNew();
+  const YGNodeRef borrowed = YGNodeNew();
+  YGNodeInsertChild(other, borrowed, 0);
+  YGNodeSetChildren(tree.root, &borrowed, 1);
+
+  EXPECT_FALSE(
+      facebook::yoga::resolveRef(tree.children[0])->isMarkedShared());
+  YGNodeRemoveAllChildren(tree.root);
+  YGNodeFree(tree.children[0]);
+  YGNodeFree(tree.children[1]);
+  YGNodeFree(other);
+  YGNodeFree(borrowed);
+}
+
 // Two swaps can leave a node twice for a moment
 TEST(YogaTest, set_children_rejects_the_list_two_swaps_left) {
   const Tree tree;
