@@ -6,9 +6,13 @@
 //! The Taffy side of compare.py.
 //!
 //!   taffy-compare boxes [--from-root] [file]
+//!   taffy-compare speed <tree|low> <operation> <repetitions> <file of one tree>
 
 mod boxes;
+mod counters;
+mod low;
 mod measure;
+mod speed;
 mod style;
 mod tree;
 
@@ -29,8 +33,17 @@ fn main() {
                 None => boxes::run(std::io::stdin().lock(), from_root),
             }
         }
+        "speed" if rest.len() == 4 => {
+            let repetitions = rest[2].parse().expect("repetitions");
+            match rest[0].as_str() {
+                "tree" => speed::run::<boxes::Built>(&rest[1], repetitions, &rest[3]),
+                "low" => speed::run::<low::Low>(&rest[1], repetitions, &rest[3]),
+                other => panic!("no such tree: {other}"),
+            }
+        }
         _ => {
             eprintln!("usage: taffy-compare boxes [--from-root] [file]");
+            eprintln!("       taffy-compare speed <tree|low> <operation> <repetitions> <file>");
             std::process::exit(2);
         }
     }

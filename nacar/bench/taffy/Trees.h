@@ -37,14 +37,17 @@ struct Unsupported {
 }
 
 struct Measure {
-  enum class Kind { Words, Ahem };
+  enum class Kind { Words, Ahem, Chars, Intrinsic };
   Kind kind = Kind::Words;
+  // The words, or the characters of Scenarios.cpp's text
   int words = 0;
   float size = 10;
   float line = 10;
   bool vertical = false;
   // The glyphs between the places where a line may break
   std::vector<int> segments;
+  // The text of Yoga's own fixtures
+  std::string text;
 };
 
 enum class Kind { Node, Contents, Helper };
@@ -55,6 +58,8 @@ struct Element {
   std::vector<std::pair<std::string, std::string>> css;
   std::optional<Measure> measure;
   std::vector<std::size_t> children;
+  // The leaf that the leaf operations of the benchmark change
+  bool mid = false;
 };
 
 struct Case {
@@ -62,8 +67,10 @@ struct Case {
   float width = YGUndefined;
   float height = YGUndefined;
   bool round = false;
-  // The page is the box the root sits in: a block box, or none
-  bool page = true;
+  // The page is the box the root sits in: a block box, the viewport of Taffy's
+  // fixtures, or none: the sizes are the owner's
+  enum class Page { Block, Viewport, Owner };
+  Page page = Page::Block;
   std::vector<Element> elements;
 };
 
@@ -180,9 +187,33 @@ inline std::optional<std::string> attribute(
   }
 }
 
+inline std::string percentDecode(std::string_view encoded) {
+  std::string decoded;
+  for (std::size_t i = 0; i < encoded.size(); i++) {
+    if (encoded[i] == '%' && i + 2 < encoded.size()) {
+      const std::string hex(encoded.substr(i + 1, 2));
+      decoded += static_cast<char>(std::strtol(hex.c_str(), nullptr, 16));
+      i += 2;
+    } else {
+      decoded += encoded[i];
+    }
+  }
+  return decoded;
+}
+
 inline Measure parseMeasure(const std::string& text) {
   Measure measure;
   if (text.rfind("words:", 0) == 0) {
+    measure.words = std::atoi(text.c_str() + 6);
+    return measure;
+  }
+  if (text.rfind("intrinsic:", 0) == 0) {
+    measure.kind = Measure::Kind::Intrinsic;
+    measure.text = percentDecode(text.substr(10));
+    return measure;
+  }
+  if (text.rfind("chars:", 0) == 0) {
+    measure.kind = Measure::Kind::Chars;
     measure.words = std::atoi(text.c_str() + 6);
     return measure;
   }
@@ -190,17 +221,7 @@ inline Measure parseMeasure(const std::string& text) {
   measure.kind = Measure::Kind::Ahem;
   measure.size = std::strtof(fields.at(1).c_str(), nullptr);
   measure.line = std::strtof(fields.at(2).c_str(), nullptr);
-  std::string decoded;
-  const std::string& encoded = fields.at(3);
-  for (std::size_t i = 0; i < encoded.size(); i++) {
-    if (encoded[i] == '%' && i + 2 < encoded.size()) {
-      decoded += static_cast<char>(
-          std::strtol(encoded.substr(i + 1, 2).c_str(), nullptr, 16));
-      i += 2;
-    } else {
-      decoded += encoded[i];
-    }
-  }
+  const std::string decoded = percentDecode(fields.at(3));
   // Characters between zero width spaces (E2 80 8B)
   int length = 0;
   for (std::size_t i = 0; i < decoded.size(); i++) {
@@ -245,9 +266,11 @@ inline void parseHtml(const std::string& html, Case& tree) {
     if (attribute(tag, "data-round") == "1") {
       tree.round = true;
     }
-    if (attribute(tag, "data-page") == "none") {
-      tree.page = false;
+    if (const auto page = attribute(tag, "data-page")) {
+      tree.page =
+          *page == "owner" ? Case::Page::Owner : Case::Page::Viewport;
     }
+    element.mid = attribute(tag, "data-mid") == "1";
     if (const auto index = attribute(tag, "data-i");
         index && element.kind == Kind::Node) {
       element.index = std::atoi(index->c_str());
@@ -322,6 +345,19 @@ inline YGSize wordsSize(const Measure& m, float w, YGMeasureMode mode) {
   return {width, 10.0f * static_cast<float>((m.words + per - 1) / per)};
 }
 
+// measureText of Scenarios.cpp: 7 units a character, 18 a line
+inline YGSize charsSize(const Measure& m, float width, YGMeasureMode mode) {
+  const float natural = static_cast<float>(m.words) * 7.0f;
+  if (mode == YGMeasureModeUndefined) {
+    return {natural, 18.0f};
+  }
+  const float available =
+      mode == YGMeasureModeExactly ? width : std::min(width, natural);
+  const float lines =
+      std::max(1.0f, std::ceil(natural / std::max(width, 7.0f)));
+  return {available, lines * 18.0f};
+}
+
 inline YGSize ahemSize(
     const Measure& m,
     float width,
@@ -362,6 +398,58 @@ inline YGSize ahemSize(
                     : YGSize{inlineResult, block};
 }
 
+// IntrinsicSizeMeasure and calculateHeight of tests/util/TestUtil.cpp
+inline float intrinsicHeight(const std::string& text, float width) {
+  if (static_cast<float>(text.size()) * 10 <= width) {
+    return 10;
+  }
+  float lines = 1;
+  float used = 0;
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t space = std::min(text.find(' ', at), text.size());
+    const float length = static_cast<float>(space - at) * 10;
+    at = space + 1;
+    if (length > width) {
+      lines += used > 0 ? 2 : 1;
+      used = 0;
+    } else if (used + length <= width) {
+      used += length + 10;
+    } else {
+      lines++;
+      used = length + 10;
+    }
+  }
+  return 10 * (used == 0 ? lines - 1 : lines);
+}
+
+inline YGSize intrinsicSize(
+    YGNodeConstRef node,
+    const Measure& m,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode) {
+  const float full = static_cast<float>(m.text.size()) * 10;
+  const float measured = widthMode == YGMeasureModeExactly ? width
+      : widthMode == YGMeasureModeAtMost ? std::min(full, width)
+                                         : full;
+  if (heightMode == YGMeasureModeExactly) {
+    return {measured, height};
+  }
+  float longest = 0;
+  for (const auto& word : split(m.text, ' ')) {
+    longest = std::max(longest, static_cast<float>(word.size()) * 10);
+  }
+  const float lines = intrinsicHeight(
+      m.text,
+      YGNodeStyleGetFlexDirection(node) == YGFlexDirectionColumn
+          ? measured
+          : std::max(longest, measured));
+  return {
+      measured,
+      heightMode == YGMeasureModeAtMost ? std::min(lines, height) : lines};
+}
+
 inline YGSize measureLeaf(
     YGNodeConstRef node,
     float width,
@@ -370,9 +458,17 @@ inline YGSize measureLeaf(
     YGMeasureMode heightMode) {
   const auto& measure =
       *static_cast<const Measure*>(YGNodeGetContext(node));
-  return measure.kind == Measure::Kind::Words
-      ? wordsSize(measure, width, widthMode)
-      : ahemSize(measure, width, widthMode, height, heightMode);
+  switch (measure.kind) {
+    case Measure::Kind::Words:
+      return wordsSize(measure, width, widthMode);
+    case Measure::Kind::Chars:
+      return charsSize(measure, width, widthMode);
+    case Measure::Kind::Intrinsic:
+      return intrinsicSize(node, measure, width, widthMode, height, heightMode);
+    case Measure::Kind::Ahem:
+      break;
+  }
+  return ahemSize(measure, width, widthMode, height, heightMode);
 }
 
 // Ahem has an ascent of 0.8 em, in the middle of its line
@@ -1138,11 +1234,13 @@ inline void style(YGNodeRef node, const Element& element) {
 
 struct Config {
   YGConfigRef yoga;
-  explicit Config(long errata) : yoga(YGConfigNew()) {
+  // Errata -1 is that of a new configuration. A point scale of 0 turns
+  // rounding off
+  explicit Config(long errata, float pointScale = 0) : yoga(YGConfigNew()) {
     if (errata >= 0) {
       YGConfigSetErrata(yoga, static_cast<YGErrata>(errata));
     }
-    YGConfigSetPointScaleFactor(yoga, 0);
+    YGConfigSetPointScaleFactor(yoga, pointScale);
     YGConfigSetExperimentalFeatureEnabled(
         yoga, YGExperimentalFeatureGridLanes, true);
   }
@@ -1207,7 +1305,7 @@ inline Built buildCase(Case& tree, const Config& config) {
   Built built;
   built.nodes.assign(tree.elements.size(), nullptr);
   YGNodeRef root = build(tree, config, built.nodes, 0);
-  if (!tree.page &&
+  if (tree.page == Case::Page::Viewport &&
       (!std::isnan(tree.width) || !std::isnan(tree.height))) {
     YGNodeRef viewport = YGNodeNewWithConfig(config.yoga);
     YGNodeStyleSetFlexDirection(viewport, YGFlexDirectionRow);
@@ -1248,8 +1346,10 @@ inline float pageWidth(const Case& tree) {
 inline void calculate(const Case& tree, const Built& built) {
   YGNodeCalculateLayout(
       built.root.get(),
-      tree.page ? pageWidth(tree) : YGUndefined,
-      YGUndefined,
+      tree.page == Case::Page::Owner       ? tree.width
+          : tree.page == Case::Page::Block ? pageWidth(tree)
+                                           : YGUndefined,
+      tree.page == Case::Page::Owner ? tree.height : YGUndefined,
       YGDirectionLTR);
 }
 

@@ -6,29 +6,33 @@
  */
 
 // The Yoga side of compare.py: the trees that taffy-compare reads (src/tree.rs
-// says the format), built with the public C API and printed in the format of
-// the Chrome answers. A property or a value that Yoga cannot express is an
-// error that names it: nothing is skipped in silence.
+// says the format), built with the public C API. A property or a value that
+// Yoga cannot express is an error that names it: nothing is skipped in silence.
 //
-//   yoga-boxes <errata, -1 for the default> [--from-root] [file]
+//   yoga-trees boxes <errata, -1 for the default> [--from-root] [file]
+//   yoga-trees speed <errata> <operation> <repetitions> <file of one tree>
+//
+// `boxes` prints the format of the Chrome answers, without rounding. `speed`
+// counts one operation (full, no-change, leaf-size, leaf-style or root-resize),
+// or with 0 repetitions prints the boxes it leaves.
 
+#include "Speed.h"
 #include "Trees.h"
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 
-int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::fputs("usage: yoga-boxes <errata> [--from-root] [file]\n", stderr);
-    return 2;
-  }
-  const long errata = std::strtol(argv[1], nullptr, 0);
+namespace {
+
+int boxes(int argc, char** argv) {
+  const long errata = std::strtol(argv[0], nullptr, 0);
   bool fromRoot = false;
   const char* path = nullptr;
-  for (int i = 2; i < argc; i++) {
-    if (std::string(argv[i]) == "--from-root") {
+  for (int i = 1; i < argc; i++) {
+    if (std::strcmp(argv[i], "--from-root") == 0) {
       fromRoot = true;
     } else {
       path = argv[i];
@@ -46,12 +50,13 @@ int main(int argc, char** argv) {
   const nacar::Config config(errata);
   std::string line;
   while (std::getline(input, line)) {
+    std::string out;
     nacar::Case tree;
-    if (!nacar::parseLine(line, tree)) {
-      continue;
-    }
-    std::string out = tree.id;
     try {
+      if (!nacar::parseLine(line, tree)) {
+        continue;
+      }
+      out = tree.id;
       for (const auto& box : nacar::layOut(tree, config, fromRoot)) {
         for (const float value : box) {
           char text[32];
@@ -60,9 +65,29 @@ int main(int argc, char** argv) {
         }
       }
     } catch (const nacar::Unsupported& missing) {
-      out += " !" + missing.name;
+      out = tree.id + " !" + missing.name;
     }
     std::puts(out.c_str());
   }
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+  if (argc >= 3 && std::strcmp(argv[1], "boxes") == 0) {
+    return boxes(argc - 2, argv + 2);
+  }
+  if (argc == 6 && std::strcmp(argv[1], "speed") == 0) {
+    return nacar::speed(
+        std::strtol(argv[2], nullptr, 0),
+        argv[3],
+        std::atoi(argv[4]),
+        argv[5]);
+  }
+  std::fputs(
+      "usage: yoga-trees boxes <errata> [--from-root] [file]\n"
+      "       yoga-trees speed <errata> <operation> <repetitions> <file>\n",
+      stderr);
+  return 2;
 }

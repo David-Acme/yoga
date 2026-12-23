@@ -14,19 +14,18 @@ use taffy::prelude::*;
 use taffy::{Direction, Position};
 
 use crate::measure::{self, Context};
-use crate::style::{self, Unsupported};
+use crate::style::{self, Extra, Unsupported};
 use crate::tree::{self, Avail, Case, Kind};
 
-/// What the reading of the layout needs of each node.
-#[derive(Clone, Copy)]
-struct Info {
-    element: usize,
-    order: i32,
-}
-
-struct Built {
-    tree: TaffyTree<Context>,
-    info: Vec<Option<Info>>,
+pub struct Built {
+    pub tree: TaffyTree<Context>,
+    /// The element of each node, by its slot.
+    info: Vec<usize>,
+    /// The node of each element that has a box.
+    pub nodes: Vec<Option<NodeId>>,
+    /// The box that is laid out: the page, or the root element.
+    pub top: Option<NodeId>,
+    pub root: Option<NodeId>,
 }
 
 fn slot(id: NodeId) -> usize {
@@ -34,52 +33,44 @@ fn slot(id: NodeId) -> usize {
     (u64::from(id) & 0xffff_ffff) as usize
 }
 
-fn build(
+/// Walks the elements of a case and makes a node for each that has a box, the
+/// children first: `display: contents` flattened and `order` resolved, both as
+/// CSS does it. `make` gets the element, its style and its children.
+pub fn build(
     case: &Case,
-    built: &mut Built,
     element: usize,
     inherited: Direction,
     out: &mut Vec<(i32, NodeId)>,
+    make: &mut impl FnMut(usize, Style, &Extra, &[NodeId]) -> NodeId,
 ) -> Result<(), Unsupported> {
     let e = &case.elements[element];
     let (style, extra) = style::style_of(e, inherited)?;
     let direction = style.direction;
     if extra.contents {
         for &child in &e.children {
-            build(case, built, child, direction, out)?;
+            build(case, child, direction, out, make)?;
         }
         return Ok(());
     }
     let mut children = Vec::new();
     for &child in &e.children {
-        build(case, built, child, direction, &mut children)?;
+        build(case, child, direction, &mut children, make)?;
     }
-    // Taffy has no `order`: it is resolved here, as CSS does it
+    // Taffy has no `order`
     children.sort_by_key(|&(order, _)| order);
     let ids: Vec<NodeId> = children.into_iter().map(|(_, id)| id).collect();
-    let id = if ids.is_empty() {
-        let id = built.tree.new_leaf(style).expect("leaf");
-        if let Some(measure) = &e.measure {
-            let context = Context {
-                measure: measure.clone(),
-                vertical: extra.vertical,
-            };
-            built.tree.set_node_context(id, Some(context)).expect("context");
-        }
-        id
-    } else {
-        built.tree.new_with_children(style, &ids).expect("node")
-    };
-    let info = Info {
-        element,
-        order: extra.order,
-    };
-    if built.info.len() <= slot(id) {
-        built.info.resize(slot(id) + 1, None);
-    }
-    built.info[slot(id)] = Some(info);
-    out.push((info.order, id));
+    out.push((extra.order, make(element, style, &extra, &ids)));
     Ok(())
+}
+
+/// What the measure function of an element's leaf reads.
+pub fn context_of(case: &Case, element: usize, extra: &Extra) -> Option<Context> {
+    let measure = case.elements[element].measure.clone()?;
+    Some(Context {
+        measure,
+        vertical: extra.vertical,
+        column: extra.column,
+    })
 }
 
 pub fn space(avail: Avail) -> AvailableSpace {
@@ -95,14 +86,40 @@ fn round(v: f32) -> f32 {
     (v + 0.5).floor()
 }
 
-struct Reader<'a> {
-    built: &'a Built,
+/// A tree that has been laid out, as the reading of the boxes sees it.
+pub trait Laid {
+    fn style(&self, id: NodeId) -> &Style;
+    fn unrounded(&self, id: NodeId) -> &Layout;
+    fn kids(&self, id: NodeId) -> Vec<NodeId>;
+    fn element(&self, id: NodeId) -> usize;
+}
+
+impl Laid for Built {
+    fn style(&self, id: NodeId) -> &Style {
+        self.tree.style(id).expect("style")
+    }
+
+    fn unrounded(&self, id: NodeId) -> &Layout {
+        self.tree.unrounded_layout(id)
+    }
+
+    fn kids(&self, id: NodeId) -> Vec<NodeId> {
+        self.tree.children(id).expect("children")
+    }
+
+    fn element(&self, id: NodeId) -> usize {
+        self.info[slot(id)]
+    }
+}
+
+struct Reader<'a, T: Laid> {
+    built: &'a T,
     case: &'a Case,
     from_root: bool,
     boxes: Vec<[f32; 4]>,
 }
 
-impl Reader<'_> {
+impl<T: Laid> Reader<'_, T> {
     /// `parent`, `containing` and `origin` are positions from the page: of the
     /// parent box, of the containing block of absolute boxes and of the box the
     /// answers are relative to.
@@ -115,11 +132,11 @@ impl Reader<'_> {
         origin: [f32; 2],
         is_root: bool,
     ) {
-        let style = self.built.tree.style(id).expect("style");
+        let style = self.built.style(id);
         if style.display == Display::None {
             return;
         }
-        let layout = self.built.tree.unrounded_layout(id);
+        let layout = self.built.unrounded(id);
         // Taffy gives an absolute box from its containing block, the others
         // from their parent
         let base = if style.position == Position::Absolute && parent_static && !is_root {
@@ -128,7 +145,7 @@ impl Reader<'_> {
             parent
         };
         let at = [base[0] + layout.location.x, base[1] + layout.location.y];
-        let element = self.built.info[slot(id)].expect("info").element;
+        let element = self.built.element(id);
         let e = &self.case.elements[element];
         if let Some(index) = e.index {
             let reference = if self.from_root { [0.0, 0.0] } else { origin };
@@ -147,65 +164,102 @@ impl Reader<'_> {
         let is_static = style.position == Position::Static;
         let containing = if is_static && !is_root { containing } else { at };
         let origin = if e.kind == Kind::Node { at } else { origin };
-        for child in self.built.tree.children(id).expect("children") {
+        for child in self.built.kids(id) {
             self.read(child, at, containing, is_static && !is_root, origin, false);
         }
     }
 }
 
-/// The boxes of one tree, by `data-i`.
-pub fn lay_out(case: &Case, from_root: bool) -> Result<Vec<[f32; 4]>, Unsupported> {
-    let mut built = Built {
-        tree: TaffyTree::new(),
-        info: Vec::new(),
-    };
-    built.tree.disable_rounding();
+/// The tree of one case, not yet laid out.
+pub fn prepare(case: &Case) -> Result<Built, Unsupported> {
+    let mut tree = TaffyTree::new();
+    let mut info = Vec::new();
+    let mut nodes = vec![None; case.elements.len()];
     let mut roots = Vec::new();
-    build(case, &mut built, 0, Direction::Ltr, &mut roots)?;
-    let count = case.elements.iter().filter_map(|e| e.index).max();
-    let mut reader_boxes = vec![[0.0; 4]; count.map_or(0, |i| i + 1)];
-    if let Some(&(_, root)) = roots.first() {
+    let mut make = |element: usize, style: Style, extra: &Extra, children: &[NodeId]| {
+        let id = if children.is_empty() {
+            let id = tree.new_leaf(style).expect("leaf");
+            let context = context_of(case, element, extra);
+            if context.is_some() {
+                tree.set_node_context(id, context).expect("context");
+            }
+            id
+        } else {
+            tree.new_with_children(style, children).expect("node")
+        };
+        if info.len() <= slot(id) {
+            info.resize(slot(id) + 1, 0);
+        }
+        info[slot(id)] = element;
+        nodes[element] = Some(id);
+        id
+    };
+    build(case, 0, Direction::Ltr, &mut roots, &mut make)?;
+    let root = roots.first().map(|&(_, id)| id);
+    let mut top = root;
+    if let Some(root) = root.filter(|_| case.page) {
         // The box of the page, which the root sits in as in Chrome
-        let page = built
-            .tree
-            .new_with_children(
-                Style {
-                    display: Display::Block,
-                    ..Default::default()
-                },
-                &[root],
-            )
-            .expect("page");
-        let available = Size {
-            width: space(case.width),
-            height: space(case.height),
+        let style = Style {
+            display: Display::Block,
+            ..Default::default()
         };
-        built
-            .tree
-            .compute_layout_with_measure(page, available, |inputs, _, context, style| {
-                measure::leaf(inputs, context, style)
-            })
-            .expect("layout");
-        let mut reader = Reader {
-            built: &built,
-            case,
-            from_root,
-            boxes: reader_boxes,
-        };
+        top = Some(tree.new_with_children(style, &[root]).expect("page"));
+    }
+    Ok(Built {
+        tree,
+        info,
+        nodes,
+        top,
+        root,
+    })
+}
+
+pub fn compute(case: &Case, built: &mut Built) {
+    let Some(top) = built.top else { return };
+    let available = Size {
+        width: space(case.width),
+        height: space(case.height),
+    };
+    built
+        .tree
+        .compute_layout_with_measure(top, available, |inputs, _, context, style| {
+            measure::leaf(inputs, context, style)
+        })
+        .expect("layout");
+}
+
+/// The boxes of a computed tree, by `data-i`.
+pub fn read<T: Laid>(case: &Case, built: &T, root: Option<NodeId>, from_root: bool) -> Vec<[f32; 4]> {
+    let count = case.elements.iter().filter_map(|e| e.index).max();
+    let mut reader = Reader {
+        built,
+        case,
+        from_root,
+        boxes: vec![[0.0; 4]; count.map_or(0, |i| i + 1)],
+    };
+    if let Some(root) = root {
         let zero = [0.0, 0.0];
         reader.read(root, zero, zero, false, zero, true);
-        reader_boxes = reader.boxes;
     }
     // One row for each node, in the order of data-i: a box of class m has none
-    let mut answered = vec![false; reader_boxes.len()];
+    let mut boxes = reader.boxes;
+    let mut answered = vec![false; boxes.len()];
     for e in &case.elements {
         if let Some(i) = e.index {
             answered[i] = true;
         }
     }
     let mut kept = answered.iter();
-    reader_boxes.retain(|_| *kept.next().expect("row"));
-    Ok(reader_boxes)
+    boxes.retain(|_| *kept.next().expect("row"));
+    boxes
+}
+
+/// The boxes of one tree, without rounding by Taffy.
+pub fn lay_out(case: &Case, from_root: bool) -> Result<Vec<[f32; 4]>, Unsupported> {
+    let mut built = prepare(case)?;
+    built.tree.disable_rounding();
+    compute(case, &mut built);
+    Ok(read(case, &built, built.root, from_root))
 }
 
 pub fn run(input: impl BufRead, from_root: bool) {

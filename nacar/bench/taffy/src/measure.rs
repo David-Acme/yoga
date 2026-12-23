@@ -4,8 +4,8 @@
 // LICENSE file in the root directory of this source tree.
 
 //! The measured leaves, written twice with the same arithmetic: here and in
-//! yoga.cpp. `words` is the measure function of the automatic minimum trees,
-//! `ahem` that of Taffy's own fixtures.
+//! Trees.h. `words` is the measure function of the automatic minimum trees,
+//! `chars` that of Scenarios.cpp, `ahem` that of Taffy's own fixtures.
 
 use taffy::prelude::*;
 use taffy::{Baselines, LayoutInput, LayoutOutput, ResolveOrZero, compute_leaf_layout};
@@ -16,6 +16,33 @@ use crate::tree::Measure;
 pub struct Context {
     pub measure: Measure,
     pub vertical: bool,
+    /// `flex-direction: column`, which Yoga's measure function asks about.
+    pub column: bool,
+}
+
+/// `calculateHeight` of Yoga's tests: words of 10 a character on lines of 10.
+fn intrinsic_height(text: &str, width: f32) -> f32 {
+    if 10.0 * text.len() as f32 <= width {
+        return 10.0;
+    }
+    let (mut lines, mut used) = (1.0f32, 0.0f32);
+    // As `getline` splits: no word after a last space
+    for word in text.split_terminator(' ') {
+        let length = 10.0 * word.len() as f32;
+        if length > width {
+            if used > 0.0 {
+                lines += 1.0;
+            }
+            lines += 1.0;
+            used = 0.0;
+        } else if used + length <= width {
+            used += length + 10.0;
+        } else {
+            lines += 1.0;
+            used = length + 10.0;
+        }
+    }
+    10.0 * if used == 0.0 { lines - 1.0 } else { lines }
 }
 
 pub fn size_of(
@@ -36,6 +63,39 @@ pub fn size_of(
             Size {
                 width,
                 height: known.height.unwrap_or(10.0 * count.div_ceil(per) as f32),
+            }
+        }
+        Measure::Chars(count) => {
+            // Min content is what Yoga asks for with at most 0
+            let natural = 7.0 * *count as f32;
+            let (width, asked) = match (known.width, available.width) {
+                (Some(w), _) => (w, Some(w)),
+                (None, AvailableSpace::MaxContent) => (natural, None),
+                (None, AvailableSpace::MinContent) => (0.0, Some(0.0)),
+                (None, AvailableSpace::Definite(w)) => (w.min(natural), Some(w)),
+            };
+            let lines = asked.map_or(1.0, |w: f32| (natural / w.max(7.0)).ceil().max(1.0));
+            Size {
+                width,
+                height: known.height.unwrap_or(18.0 * lines),
+            }
+        }
+        Measure::Intrinsic(text) => {
+            let full = 10.0 * text.len() as f32;
+            let longest = 10.0 * text.split(' ').map(str::len).max().unwrap_or(0) as f32;
+            let width = known.width.unwrap_or(match available.width {
+                AvailableSpace::MinContent => longest,
+                AvailableSpace::MaxContent => full,
+                AvailableSpace::Definite(w) => w.min(full),
+            });
+            let line = if context.column {
+                width
+            } else {
+                width.max(longest)
+            };
+            Size {
+                width,
+                height: known.height.unwrap_or_else(|| intrinsic_height(text, line)),
             }
         }
         Measure::Ahem { size, line, text } => {
@@ -95,6 +155,7 @@ pub fn leaf(inputs: LayoutInput, context: Option<&mut Context>, style: &Style) -
         Some(Context {
             measure: Measure::Ahem { size, line, .. },
             vertical: false,
+            ..
         }) => Some((*size, *line)),
         _ => None,
     };

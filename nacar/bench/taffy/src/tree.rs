@@ -20,9 +20,13 @@ pub enum Avail {
 pub enum Measure {
     /// `n` boxes of 10 by 10 that wrap as words do.
     Words(u32),
+    /// The text of the benchmark: `n` characters of 7 by 18.
+    Chars(u32),
     /// Ahem text: every glyph is `size` wide, every line `line` tall, and a
     /// zero width space is the only place a line may break.
     Ahem { size: f32, line: f32, text: String },
+    /// The text of Yoga's own fixtures: 10 by 10 a character, broken at spaces.
+    Intrinsic(String),
 }
 
 /// What an element is to the comparison.
@@ -43,6 +47,8 @@ pub struct Element {
     pub css: Vec<(String, String)>,
     pub measure: Option<Measure>,
     pub children: Vec<usize>,
+    /// The leaf that the leaf operations of the benchmark change.
+    pub mid: bool,
 }
 
 pub struct Case {
@@ -51,6 +57,9 @@ pub struct Case {
     pub height: Avail,
     /// Round the edges of every box, as Chrome's `offsetWidth` does.
     pub round: bool,
+    /// The root sits in a block box, as in the sets' pages. Without it the
+    /// sizes are the available space of the root itself.
+    pub page: bool,
     /// The elements in document order. The first is the root.
     pub elements: Vec<Element>,
 }
@@ -77,12 +86,13 @@ pub fn parse_line(line: &str) -> Option<Case> {
             fields.next().expect("html"),
         )
     };
-    let (elements, round) = parse_html(&html);
+    let (elements, round, page) = parse_html(&html);
     Some(Case {
         id,
         width: avail(&width),
         height: avail(&height),
         round,
+        page,
         elements,
     })
 }
@@ -170,6 +180,12 @@ fn parse_measure(text: &str) -> Measure {
     if let Some(count) = text.strip_prefix("words:") {
         return Measure::Words(count.parse().expect("words"));
     }
+    if let Some(words) = text.strip_prefix("intrinsic:") {
+        return Measure::Intrinsic(percent_decode(words));
+    }
+    if let Some(count) = text.strip_prefix("chars:") {
+        return Measure::Chars(count.parse().expect("chars"));
+    }
     let mut fields = text.strip_prefix("ahem:").expect("measure").splitn(3, ':');
     let mut number = || fields.next().and_then(|f| f.parse().ok()).expect("ahem");
     let (size, line) = (number(), number());
@@ -180,10 +196,11 @@ fn parse_measure(text: &str) -> Measure {
     }
 }
 
-fn parse_html(html: &str) -> (Vec<Element>, bool) {
+fn parse_html(html: &str) -> (Vec<Element>, bool, bool) {
     let mut elements: Vec<Element> = Vec::new();
     let mut open: Vec<usize> = Vec::new();
     let mut round = false;
+    let mut page = true;
     for piece in html.split('<').skip(1) {
         let tag = piece.split('>').next().unwrap_or_default();
         if piece.starts_with("/span") {
@@ -199,7 +216,7 @@ fn parse_html(html: &str) -> (Vec<Element>, bool) {
             *measure = Some(match measure {
                 Some(Measure::Words(count)) => Measure::Words(*count + 1),
                 None => Measure::Words(1),
-                Some(Measure::Ahem { .. }) => panic!("spans in a text"),
+                Some(_) => panic!("spans in a text"),
             });
             continue;
         }
@@ -209,6 +226,7 @@ fn parse_html(html: &str) -> (Vec<Element>, bool) {
             _ => Kind::Helper,
         };
         round |= attribute(tag, "data-round") == Some("1");
+        page &= attribute(tag, "data-page").is_none();
         let index = attribute(tag, "data-i")
             .filter(|_| kind == Kind::Node)
             .map(|i| i.parse().expect("data-i"));
@@ -218,6 +236,7 @@ fn parse_html(html: &str) -> (Vec<Element>, bool) {
             css: declarations(attribute(tag, "style").unwrap_or_default()),
             measure: attribute(tag, "data-measure").map(parse_measure),
             children: Vec::new(),
+            mid: attribute(tag, "data-mid") == Some("1"),
         });
         let me = elements.len() - 1;
         if let Some(&parent) = open.last() {
@@ -226,5 +245,5 @@ fn parse_html(html: &str) -> (Vec<Element>, bool) {
         open.push(me);
     }
     assert!(open.is_empty(), "unclosed element");
-    (elements, round)
+    (elements, round, page)
 }

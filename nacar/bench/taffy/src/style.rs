@@ -26,6 +26,7 @@ pub struct Extra {
     pub contents: bool,
     /// Vertical text: only a measured leaf may have it.
     pub vertical: bool,
+    pub column: bool,
 }
 
 /// Declarations that change no box of these trees.
@@ -163,6 +164,7 @@ pub fn style_of(element: &Element, inherited: Direction) -> Result<(Style, Extra
         order: 0,
         contents: element.kind == Kind::Contents,
         vertical: false,
+        column: false,
     };
     let rtl = s.direction == Direction::Rtl;
     for (property, text) in &element.css {
@@ -302,5 +304,6 @@ pub fn style_of(element: &Element, inherited: Direction) -> Result<(Style, Extra
             _ => return Err(k.to_string()),
         }
     }
+    extra.column = s.flex_direction == FlexDirection::Column;
     Ok((s, extra))
 }
