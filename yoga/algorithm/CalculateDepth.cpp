@@ -95,7 +95,7 @@ float depthFromAround(
     return depth;
   }
   if (absolute && !std::isnan(back) && !std::isnan(front)) {
-    return std::max(finite(around - back - front), 0.0f);
+    return finite(around - back - front);
   }
   // Only a depth that no base would resolve stretches, as in CSS
   if (!absolute && align == YGDepthAlignStretch &&
@@ -222,11 +222,9 @@ OfferedBox offerChild(
   }
   float most = around.depth;
   if (absolute && !std::isnan(most)) {
-    most = std::max(
-        finite(
-            most - (std::isnan(back) ? 0.0f : back) -
-            (std::isnan(front) ? 0.0f : front)),
-        0.0f);
+    most = finite(
+        most - (std::isnan(back) ? 0.0f : back) -
+        (std::isnan(front) ? 0.0f : front));
   }
   result.offer = offerWithin(style, most, base, padding);
   return result;
