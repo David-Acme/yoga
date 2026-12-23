@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 using facebook::yoga::test::countAllocations;
@@ -48,6 +49,23 @@ YGNodeRef parentOf(size_t count) {
     YGNodeInsertChild(parent, YGNodeNew(), i);
   }
   return parent;
+}
+
+// A grid of one column whose rows are areas, each with the item of its name
+YGNodeRef gridOfNamedRows(size_t count) {
+  const YGNodeRef grid = YGNodeNew();
+  YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+  YGNodeStyleSetGridTemplateAreasCount(grid, count, 1, count);
+  for (size_t i = 0; i < count; i++) {
+    const std::string name = "row-" + std::to_string(i);
+    const auto row = static_cast<int>(i + 1);
+    YGNodeStyleSetGridTemplateArea(grid, i, name.c_str(), row, row + 1, 1, 2);
+    const YGNodeRef item = YGNodeNew();
+    YGNodeStyleSetGridArea(item, name.c_str());
+    YGNodeStyleSetHeight(item, 1);
+    YGNodeInsertChild(grid, item, i);
+  }
+  return grid;
 }
 
 std::vector<YGNodeRef> childrenOf(YGNodeConstRef parent) {
@@ -154,4 +172,18 @@ TEST(YogaTest, growth_of_freeing_a_tree) {
       },
       1000,
       32000);
+}
+
+TEST(YogaTest, growth_of_placing_items_by_area_name) {
+  expectSameCostPerChild(
+      [](size_t count) {
+        const YGNodeRef grid = gridOfNamedRows(count);
+        const auto instructions = countInstructions([&] {
+          YGNodeCalculateLayout(grid, 100, YGUndefined, YGDirectionLTR);
+        });
+        YGNodeFreeRecursive(grid);
+        return instructions;
+      },
+      200,
+      2000);
 }

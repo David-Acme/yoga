@@ -16,10 +16,14 @@
 #include <yoga/style/GridTemplateAreas.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <numeric>
+#include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -91,6 +95,63 @@ SearchPosition denseSearchStart(
   return gridStart;
 }
 
+// What GridTemplateAreas::find gives, the first area of a name. A long list
+// that many items ask for is sorted once and searched by halves
+class NamedAreas {
+ public:
+  NamedAreas(const GridTemplateAreas& templateAreas, size_t itemCount)
+      : areas_(templateAreas),
+        isSorted_(std::min(templateAreas.areas.size(), itemCount) >= kSorted) {}
+
+  // byName_ may point into inline_ and copy_
+  NamedAreas(const NamedAreas&) = delete;
+  NamedAreas& operator=(const NamedAreas&) = delete;
+
+  const GridNamedArea* find(const std::string& name) {
+    if (!isSorted_) {
+      return areas_.find(name);
+    }
+    if (byName_.empty()) [[unlikely]] {
+      sort();
+    }
+    const auto nameOf = [&](uint32_t index) -> const std::string& {
+      return areas_.areas[index].name;
+    };
+    const auto found = std::ranges::lower_bound(byName_, name, {}, nameOf);
+    return found != byName_.end() && nameOf(*found) == name
+        ? &areas_.areas[*found]
+        : nullptr;
+  }
+
+ private:
+  // With fewer areas or items, the sort costs more than the searches it saves
+  static constexpr size_t kSorted = 48;
+  static constexpr size_t kInlineCapacity = 256;
+
+  void sort() {
+    const size_t count = areas_.areas.size();
+    if (count <= kInlineCapacity) {
+      byName_ = std::span(inline_).first(count);
+    } else {
+      byName_ = copy_.emplace(count);
+    }
+    std::iota(byName_.begin(), byName_.end(), uint32_t{0});
+    // Equal names stay in the order of the list, without the buffer that
+    // std::stable_sort allocates
+    std::ranges::sort(byName_, [&](uint32_t a, uint32_t b) {
+      const int order = areas_.areas[a].name.compare(areas_.areas[b].name);
+      return order != 0 ? order < 0 : a < b;
+    });
+  }
+
+  const GridTemplateAreas& areas_;
+  bool isSorted_;
+  // The indices of the areas, by name
+  std::span<uint32_t> byName_;
+  std::array<uint32_t, kInlineCapacity> inline_;
+  std::optional<std::vector<uint32_t>> copy_;
+};
+
 } // namespace
 
 // 8.5. Grid Item Placement Algorithm
@@ -121,7 +182,8 @@ AutoPlacement AutoPlacement::performAutoPlacement(
     GridLine rowStart;
     GridLine rowEnd;
   };
-  const auto& templateAreas = node->style().gridTemplateAreas();
+  NamedAreas namedAreas{
+      node->style().gridTemplateAreas(), node->getChildCount()};
   const auto firstImplicitColumnLine =
       static_cast<int32_t>(explicitColumnCount) + 2;
   const auto firstImplicitRowLine = static_cast<int32_t>(explicitRowCount) + 2;
@@ -133,7 +195,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         .rowStart = style.gridRowStart(),
         .rowEnd = style.gridRowEnd()};
     if (!style.gridArea().empty()) {
-      const auto* area = templateAreas.find(style.gridArea());
+      const auto* area = namedAreas.find(style.gridArea());
       lines = area != nullptr
           ? ItemLines{.columnStart = GridLine::fromInteger(area->columnStart), .columnEnd = GridLine::fromInteger(area->columnEnd), .rowStart = GridLine::fromInteger(area->rowStart), .rowEnd = GridLine::fromInteger(area->rowEnd)}
           : ItemLines{
