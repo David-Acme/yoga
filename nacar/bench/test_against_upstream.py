@@ -189,6 +189,32 @@ class Report(unittest.TestCase):
         self.assertIn("matched upstream and not in the fork: 1 (seeds 7)", worse)
         self.assertIn("grid histories, errata none: 1 that give a result that is not finite", worse)
 
+    def test_the_trees_of_a_feature_set_are_counted_by_feature(self):
+        data = {
+            "chrome": {
+                "features": {
+                    "trees": 40,
+                    "none": {"upstream": [1, 16, 17, 32], "fork": [17, 24]},
+                    "default": {"upstream": [], "fork": []},
+                }
+            }
+        }
+        match = section(tool.render(data, [], 2.0), "Match with Chrome")
+        self.assertIn("| nothing | 0 (0.0 %) | 2 (100.0 %) |", match)
+        self.assertIn("| wrapping lines | 1 (33.3 %) | 2 (66.7 %) |", match)
+        self.assertIn("| minimums and maximums | 3 (100.0 %) | 2 (66.7 %) |", match)
+        self.assertIn("| wrapping lines and margins | 2 (100.0 %) | 2 (100.0 %) |", match)
+
+    def test_every_set_has_its_answers(self):
+        for name in tool.CHROME_SETS:
+            self.assertTrue((tool.BENCH / "chrome" / f"{name}-159.txt.xz").is_file(), name)
+
+    def test_the_library_is_measured_linked(self):
+        data = {"size": {"g++ 1": {"upstream": 100, "fork": 150}}}
+        report = tool.render(data, [], 2.0)
+        self.assertIn("| g++ 1 | 100 | 150 | +50.0 % |", section(report, "Library size"))
+        self.assertIn("library size, g++ 1: 100 → 150", section(report, "What got worse"))
+
     def test_the_interval_of_equal_samples_is_narrow_and_around_one(self):
         ratio, low, high = tool.ratio_interval([100, 100, 100], [100, 100, 100])
         self.assertEqual((ratio, low, high), (1, 1, 1))
