@@ -922,6 +922,42 @@ TEST(YogaAutoMinSize, min_content_height_follows_given_width) {
   YGConfigFree(config);
 }
 
+// A container's memoized height that read a width answers no read without one.
+// The column walks the box at its width; the row, whose direction change
+// dirties it but not the box, then reads the box with no width.
+TEST(
+    YogaAutoMinSize,
+    container_min_content_height_is_walked_again_without_a_width) {
+  YGConfigRef config = makeWebConfig(/*useAutoMinSize=*/true);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionColumn);
+  YGNodeStyleSetWidth(root, 50);
+  YGNodeStyleSetHeight(root, 5);
+
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(item, YGFlexDirectionColumn);
+  YGNodeStyleSetFlexBasis(item, 100);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(box, YGFlexDirectionColumn);
+  YGNodeInsertChild(item, box, 0);
+
+  YGNodeRef text = YGNodeNewWithConfig(config);
+  YGNodeSetMeasureFunc(text, measureWordWrappingText);
+  YGNodeInsertChild(box, text, 0);
+
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(kLineHeight * 2, YGNodeLayoutGetHeight(item));
+
+  YGNodeStyleSetFlexDirection(item, YGFlexDirectionRow);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(kLineHeight, YGNodeLayoutGetHeight(item));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
+
 // A column sized by its content has no width to give, so the leaf is measured
 // with no limit on either axis.
 TEST(YogaAutoMinSize, min_content_height_without_owner_width_is_unconstrained) {
