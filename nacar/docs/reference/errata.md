@@ -9,10 +9,10 @@ every language. The policy for new bits is
 ## Bits
 
 Bits 0 to 12 come from upstream. The fork adds bits 13
-([decision](../decisions/draft-web-defaults-flex-shorthand.md)), 16
+([decision](../decisions/0039-web-defaults-flex-shorthand.md)), 16
 ([decision](../decisions/0024-pixel-rounding.md)), 17
 ([decision](../decisions/0028-minimum-wins-over-maximum.md)), 18
-([decision](../decisions/draft-aspect-ratio-transfer-sizes.md)), 21
+([decision](../decisions/0040-aspect-ratio-transfer-sizes.md)), 21
 ([decision](../decisions/0027-auto-margin-item-direction.md)), 22
 ([decision](../decisions/0022-cache-exact-sizes.md)), 24
 ([decision](../decisions/0026-flex-basis-from-the-request.md)), 27

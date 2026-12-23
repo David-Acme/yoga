@@ -63,7 +63,9 @@ though a computed one does write the direction, margin, border and padding.
 4. A measurement of a node whose size is already fixed returns here.
 5. It clones shared children before it changes them (copy-on-write).
 6. It dispatches by `display`: grid lanes (only with the experimental feature),
-   grid (`grid/GridLayout.cpp`), or flex.
+   grid (`grid/GridLayout.cpp`), or flex. Code that asks which of these a box is
+   uses `isGridContainer` or `isFlexContainer` (`GridContainer.h`), not
+   `display`: without their feature grid lanes are a flex container.
 
 ## Flex steps
 
@@ -90,7 +92,9 @@ Related code:
 - `Baseline.cpp`: baseline alignment.
 - `AbsoluteLayout.cpp`: absolute children, laid out by their containing block.
 - `MinContent.h`: min-content sizes, used by the automatic minimum size when the
-  `MinSizeUndefinedInsteadOfAuto` erratum is off.
+  `MinSizeUndefinedInsteadOfAuto` erratum is off. It takes a grid's items to make
+  one row where the grid states one row and no more, and one column otherwise,
+  so a grid with several columns and rows gets the width of its widest item.
 
 ## Free space with no grow factor left
 
@@ -243,9 +247,9 @@ containers uses these bytes of stack per level:
 
 | Build             | Flex  | Grid  |
 | ----------------- | ----- | ----- |
-| GCC 16.2, `-O2`   | 1,472 | 2,768 |
-| Clang 23.1, `-O2` | 1,312 | 2,576 |
-| GCC 16.2, Debug   | 1,792 | 3,216 |
+| GCC 16.2, `-O2`   | 1,472 | 2,784 |
+| Clang 23.1, `-O2` | 1,552 | 2,848 |
+| GCC 16.2, Debug   | 1,968 | 3,376 |
 
 MSVC was not measured. The method is in the
 [study](../spikes/2026-12-21-debug-stl-allocations.md#stack-per-level).

@@ -190,7 +190,7 @@ bool tryComputeMaxContentFlexBasis(
     // The aspect ratio transfers the `max-content` width to the height, which
     // is the flex base size (css-flexbox-1 §9.2, step 3B), unless the item's
     // definite height gave the flex base size without a measurement
-    const float height = boundTransferredSize(
+    const float transferred = boundTransferredSize(
         child,
         mainAxis,
         direction,
@@ -204,10 +204,10 @@ bool tryComputeMaxContentFlexBasis(
         ownerHeight,
         ownerWidth);
     // A transfer that is not a size leaves the content's height
-    if (yoga::isDefined(height)) {
+    if (yoga::isDefined(transferred)) {
       child->setLayoutComputedFlexBasis(FloatOptional(
           yoga::maxOrDefined(
-              height,
+              transferred,
               paddingAndBorderForAxis(
                   child, mainAxis, direction, ownerWidth))));
     }

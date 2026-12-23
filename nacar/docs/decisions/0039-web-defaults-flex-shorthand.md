@@ -1,6 +1,6 @@
-# `flex` gives a 0% basis under web defaults
+# 0039. `flex` gives a 0% basis under web defaults
 
-Status: Proposed
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 

@@ -48,6 +48,13 @@ upstream `b38f9324`.
 
 - A line whose growing items all reach a limit at once gives the space left to
   the items held at a minimum, as browsers do, not an infinite or huge size.
+- A grid's `flex-direction` and `flex-wrap` no longer change its min-content
+  width or the width it takes as an item of a row, which browsers take from its
+  columns. A grid with several columns and rows is still taken for one column in
+  its min-content width.
+- Grid lanes without their experimental feature lay out exactly as a flex
+  container, also in the height a percentage resolves against and in
+  `align-self: baseline`.
 - An item of a grid, or of grid lanes with their experimental feature on, with
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
@@ -151,6 +158,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
+  Clang, and no longer changes speed when code is added to an unrelated path.
+  The library's code is about 10 % larger with GCC and 3 % with Clang.
 - Setting the point scale factor of a configuration that no layout has read, as
   React Native does for each node it clones, no longer makes every tree round
   all its nodes again.

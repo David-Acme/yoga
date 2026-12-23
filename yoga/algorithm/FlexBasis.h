@@ -15,6 +15,7 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
 #include <yoga/algorithm/FlexDirection.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/SizingMode.h>
 #include <yoga/node/Node.h>
 #include <yoga/numeric/Comparison.h>
@@ -61,6 +62,8 @@ inline bool isColumnStretchEdge(
   const auto& ownerStyle = owner->style();
   const auto& childStyle = child->style();
   const auto childWidth = child->getProcessedDimension(Dimension::Width);
+  // Not isFlexContainer: no layout of grid lanes without their feature differs
+  // here, and the call costs instructions in every flex tree
   return ownerStyle.display() == Display::Flex &&
       isColumn(ownerStyle.flexDirection()) &&
       ownerStyle.flexWrap() == Wrap::NoWrap &&
@@ -222,9 +225,8 @@ inline bool isHeightFitContentIndependent(const yoga::Node& node) {
       !hasNonZeroFlex(node) && style.boxSizing() == BoxSizing::BorderBox &&
       !style.aspectRatio().isDefined() &&
       style.positionType() != PositionType::Absolute &&
-      style.overflow() != Overflow::Scroll &&
-      style.display() == Display::Flex && isColumn(style.flexDirection()) &&
-      style.alignItems() == Align::Stretch &&
+      style.overflow() != Overflow::Scroll && isFlexContainer(&node) &&
+      isColumn(style.flexDirection()) && style.alignItems() == Align::Stretch &&
       (style.alignSelf() == Align::Auto ||
        style.alignSelf() == Align::Stretch) &&
       style.justifyContent() <= Justify::FlexStart &&
@@ -632,10 +634,12 @@ inline bool computeFlexBasisForChild(
       // all major browsers appear to implement the following logic. A row that
       // shrinks its items to fit the space available would do so in this
       // measure too, and its flex base size in a row is its max-content width
-      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. Other
-      // items keep the space, so that text in them wraps to it.
+      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. So
+      // does a grid, which has no flex-direction. Other items keep the space,
+      // so that text in them wraps to it.
       const bool isRowThatShrinksToFit = isMainAxisRow &&
-          isRow(child->style().flexDirection()) && !child->hasMeasureFunc() &&
+          (isGridContainer(child) || isRow(child->style().flexDirection())) &&
+          !child->hasMeasureFunc() &&
           !child->hasErrata(Errata::StretchFlexBasis) &&
           !child->hasErrata(Errata::FitContentRowKeepsMaxContentWidth);
       if (!isRowThatShrinksToFit &&

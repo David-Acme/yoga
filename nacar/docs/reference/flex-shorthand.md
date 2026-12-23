@@ -25,4 +25,4 @@ A `flex` value of zero or less is not covered: under web defaults it keeps the
 Tests: `tests/YGWebDefaultsFlexShorthandTest.cpp`.
 `tests/generated/YGWebDefaultsFlexBasisTest.cpp` records what Chromium does with
 the longhand form. The reasons are in
-[the decision](../decisions/draft-web-defaults-flex-shorthand.md).
+[the decision](../decisions/0039-web-defaults-flex-shorthand.md).

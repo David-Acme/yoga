@@ -1,6 +1,6 @@
-# An aspect ratio keeps the margin, and no size past the float range
+# 0040. An aspect ratio keeps the margin, and no size past the float range
 
-Status: Proposed
+Status: Accepted, 2026-12-22 (auditor).
 
 ## Context
 
@@ -69,6 +69,11 @@ also held finite sizes, up to the largest float, and `Classic` promises them.
 Chromium fixtures `gentest/fixtures/YGAspectRatioStretchMarginTest.html` and
 `gentest/fixtures/YGAspectRatioOverflowTest.html`.
 [Reference](../reference/aspect-ratio.md).
+
+A program outside the repository laid out three million random new trees with
+extreme ratios, a million for each of three sets of errata. With this bit and
+the one of the [`flex` shorthand](0039-web-defaults-flex-shorthand.md) set,
+every tree that was finite before is the same, bit for bit.
 
 ## Sources
 

@@ -45,7 +45,7 @@ results:
   definite cross size can drop to 0, and layout can report NaN or infinity.
 
 The reasons are in
-[the decision](../decisions/draft-aspect-ratio-transfer-sizes.md). Tests:
+[the decision](../decisions/0040-aspect-ratio-transfer-sizes.md). Tests:
 `tests/YGAspectRatioTest.cpp`, `tests/YGAspectRatioFiniteLayoutTest.cpp`,
 `tests/generated/YGAspectRatioStretchMarginTest.cpp` and
 `tests/generated/YGAspectRatioOverflowTest.cpp`.
