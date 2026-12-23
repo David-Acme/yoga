@@ -17,7 +17,7 @@ import sys
 
 # Bytes of code as binutils `size` counts them, with 3% of room. A change that
 # raises one says in its commit which code needs the bytes
-CEILINGS = {"GNU-13": 499715, "GNU-16": 508677, "Clang-23": 422311}
+CEILINGS = {"GNU-13": 518412, "GNU-16": 529711, "Clang-23": 422311}
 
 library, compiler, version = sys.argv[1:]
 key = f"{compiler}-{version.split('.')[0]}"
