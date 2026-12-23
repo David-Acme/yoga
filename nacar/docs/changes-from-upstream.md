@@ -110,6 +110,21 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   128 to 288 more bytes of stack
   ([layout algorithm](reference/layout-algorithm.md#stack)).
 
+### Grid placement that skips what it cannot find
+
+- **Slow:** to place each grid item, auto-placement compared every place it
+  tried with every area already placed. The cost grew with the square of the
+  items, and with `dense` packing with the cube.
+- **Changed:** areas above the search are out of it, and a `dense` search starts
+  where an item that needs no more room was placed
+  (`yoga/algorithm/grid/AutoPlacement.cpp`,
+  [decision](decisions/draft-grid-placement-search.md)).
+- **Commits:** this change.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change: 2 million random grids get the same places. A
+  layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
+  64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
+
 ### A fixed type for the C enums in C++
 
 - **Wrong:** outside Apple, the complement of an erratum flag was not a valid

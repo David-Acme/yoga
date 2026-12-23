@@ -10,8 +10,9 @@
 //   valgrind --tool=cachegrind --cache-sim=no --instr-at-start=no
 //     <build>/nacar/bench/nacar-bench <shape> <nodes> <operation> [--stats]
 //
-// shape: flat | nested | text | list | grid-flat | grid-nested | grid-text.
-// operation: full | leaf-size | leaf-style | no-change | root-resize |
+// shape: flat | nested | text | list | grid-flat | grid-dense | grid-nested |
+// grid-text. operation: full | leaf-size | leaf-style | no-change | root-resize
+// |
 //            clone-leaf | grow-whole | grow-fraction
 //
 // clone-leaf is leaf-size on a new root and a new path down to the leaf, with
@@ -77,6 +78,7 @@ enum class Shape {
   List,
   Percent,
   GridFlat,
+  GridDense,
   GridNested,
   GridText
 };
@@ -163,8 +165,8 @@ bool isText(Shape shape) {
 }
 
 bool isGrid(Shape shape) {
-  return shape == Shape::GridFlat || shape == Shape::GridNested ||
-      shape == Shape::GridText;
+  return shape == Shape::GridFlat || shape == Shape::GridDense ||
+      shape == Shape::GridNested || shape == Shape::GridText;
 }
 
 void makeGrid(YGNodeRef node, int columns) {
@@ -182,12 +184,19 @@ void buildFlat(Tree& tree, std::size_t nodes, Shape shape) {
   if (isGrid(shape)) {
     makeGrid(tree.root, kGridColumns);
   }
+  if (shape == Shape::GridDense) {
+    YGNodeStyleSetGridAutoFlow(tree.root, YGGridAutoFlowRowDense);
+  }
   for (std::size_t i = 1; i < nodes; ++i) {
     YGNodeRef leaf = YGNodeNew();
     YGNodeStyleSetHeight(leaf, 20.0f + static_cast<float>(i % 5) * 4.0f);
     YGNodeStyleSetMargin(leaf, YGEdgeBottom, 2.0f);
     if (i % 9 == 0) {
       YGNodeStyleSetFlexGrow(leaf, 1.0f);
+    }
+    if (shape == Shape::GridDense && i % 5 == 0) {
+      YGNodeStyleSetGridColumnEndSpan(leaf, 2);
+      YGNodeStyleSetGridRowEndSpan(leaf, 2);
     }
     YGNodeInsertChild(tree.root, leaf, i - 1);
     tree.leaves.push_back(leaf);
@@ -278,7 +287,8 @@ void buildList(Tree& tree, std::size_t nodes) {
 }
 
 void build(Tree& tree, const Options& options) {
-  if (options.shape == Shape::Flat || options.shape == Shape::GridFlat) {
+  if (options.shape == Shape::Flat || options.shape == Shape::GridFlat ||
+      options.shape == Shape::GridDense) {
     buildFlat(tree, options.nodes, options.shape);
   } else if (options.shape == Shape::List) {
     buildList(tree, options.nodes);
@@ -414,6 +424,8 @@ bool parseShape(const std::string& text, Shape& shape) {
     shape = Shape::Percent;
   } else if (text == "grid-flat") {
     shape = Shape::GridFlat;
+  } else if (text == "grid-dense") {
+    shape = Shape::GridDense;
   } else if (text == "grid-nested") {
     shape = Shape::GridNested;
   } else if (text == "grid-text") {
@@ -463,6 +475,8 @@ bool parseOperation(const std::string& text, Operation& operation) {
       return "percent";
     case Shape::GridFlat:
       return "grid-flat";
+    case Shape::GridDense:
+      return "grid-dense";
     case Shape::GridNested:
       return "grid-nested";
     case Shape::GridText:
@@ -520,7 +534,7 @@ void printUsage() {
   std::fprintf(
       stderr,
       "usage: nacar-bench "
-      "<flat|nested|text|list|percent|grid-flat|grid-nested|grid-text> "
+      "<flat|nested|text|list|percent|grid-flat|grid-dense|grid-nested|grid-text> "
       "<nodes> <full|leaf-size|leaf-style|no-change|root-resize|clone-leaf|"
       "grow-whole|grow-fraction|owner-noise> [--stats]\n");
 }

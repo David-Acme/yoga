@@ -24,7 +24,10 @@ every other node shared with the tree before. `list` runs `full`, `clone-leaf`,
 containers, at 200 and 2000 nodes: a flat grid has four columns, and a nested
 one alternates between one and four.
 
-That is 102 scenarios, and `percent 200 owner-noise` makes 103.
+`grid-dense` is `grid-flat` with `dense` packing and a 2 × 2 item in every five.
+It runs only `full`, at 200 and 2000 nodes.
+
+That is 104 scenarios, and `percent 200 owner-noise` makes 105.
 `run_scenarios.py` runs them under cachegrind:
 
 ```sh
