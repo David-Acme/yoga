@@ -33,6 +33,8 @@ void expectSameCostPerChild(
     const std::function<std::optional<uint64_t>(size_t)>& instructions,
     size_t few = 500,
     size_t many = 4000) {
+  // The first count of a process also pays what is done once
+  instructions(few);
   const auto atFew = instructions(few);
   const auto atMany = instructions(many);
   if (!atFew || !atMany) {
