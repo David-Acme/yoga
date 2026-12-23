@@ -173,6 +173,12 @@ Layout reads a node's children through two views.
   document order with the [erratum](errata.md) `GridIgnoresOrder`. Baseline
   alignment uses it too.
 
+Grid auto-placement (`grid/AutoPlacement.cpp`) looks for the first free place for
+each item. It does not compare with areas that end above every later search, and
+a `dense` search starts at the furthest place where an item of the same kind that
+needs no more room was put, because no earlier place can be free
+([decision](../decisions/0046-grid-placement-search.md)).
+
 Once a grid has placed its items, sizing its tracks and aligning them give the
 same result in any order. An absolute child takes no place, so `order` changes
 nothing in its layout.
@@ -185,8 +191,8 @@ original node.
 `OrderedChildren` is a view of the node's child vector when the children are in
 order. It sorts up to 16 children in an inline array, and copies them only for
 more than 16 out of order or for `display: contents`. Sorting and flattening are
-separate functions, so a container that needs neither does not save the
-registers they use.
+separate functions in `OrderedChildren.cpp`, so a container that needs neither
+does not save the registers they use, and the library holds one copy of them.
 
 ## Clones and shared children
 

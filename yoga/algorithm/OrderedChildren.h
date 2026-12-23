@@ -15,7 +15,6 @@
 #include <span>
 #include <vector>
 
-#include <yoga/algorithm/Flatten.h>
 #include <yoga/node/Node.h>
 
 namespace facebook::yoga {
@@ -66,57 +65,11 @@ class OrderedChildren {
     return child->style().order();
   }
 
-  // flatten and sortByOrder stay out of line: inlined, the registers they use
-  // are saved by every container, including those that need neither.
-  YOGA_NOINLINE
-  void flatten(const yoga::Node* node) {
-    copy_.emplace(collectLayoutChildren(node, nullptr));
-    collectLayoutChildren(node, copy_->data());
-    children_ = *copy_;
-  }
-
-  // Counts the layout children, and writes them when `out` is not null. Counted
-  // first, the copy is one allocation however the contents nodes nest.
-  static std::size_t collectLayoutChildren(
-      const yoga::Node* node,
-      yoga::Node** out) {
-    std::size_t count = 0;
-    for (yoga::Node* child : node->getChildren()) {
-      if (child->style().display() == Display::Contents) {
-        count += collectLayoutChildren(
-            child, out == nullptr ? nullptr : out + count);
-      } else {
-        if (out != nullptr) {
-          out[count] = child;
-        }
-        count++;
-      }
-    }
-    return count;
-  }
-
-  YOGA_NOINLINE
-  void sortByOrder() {
-    if (children_.size() <= kInlineCapacity) {
-      // Stable insertion sort: equal `order` keeps document order.
-      std::size_t size = 0;
-      for (yoga::Node* child : children_) {
-        std::size_t slot = size++;
-        while (slot > 0 && orderOf(child) < orderOf(inline_[slot - 1])) {
-          inline_[slot] = inline_[slot - 1];
-          --slot;
-        }
-        inline_[slot] = child;
-      }
-      children_ = std::span<yoga::Node* const>{inline_.data(), size};
-    } else {
-      if (!copy_) {
-        copy_.emplace(children_.begin(), children_.end());
-      }
-      std::ranges::stable_sort(*copy_, {}, orderOf);
-      children_ = *copy_;
-    }
-  }
+  // Out of line: inlined, the registers they use are saved by every container,
+  // including those that need neither. In a source file, so that each file that
+  // orders children does not get its own copy
+  void flatten(const yoga::Node* node);
+  void sortByOrder();
 
   std::span<yoga::Node* const> children_;
   // Engaged only when the children are copied, so a sorted container

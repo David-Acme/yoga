@@ -36,34 +36,15 @@ const char* LayoutPassReasonToString(const LayoutPassReason value) {
   }
 }
 
-namespace {
-
-struct Node {
-  std::function<Event::Subscriber> subscriber = nullptr;
-  Node* next = nullptr;
-
-  explicit Node(std::function<Event::Subscriber>&& subscriber)
-      : subscriber{std::move(subscriber)} {}
+struct Event::Subscription {
+  std::function<Subscriber> subscriber;
+  Subscription* next = nullptr;
 };
 
-constinit std::atomic<Node*> subscribers{nullptr};
-
-Node* push(Node* newHead) {
-  Node* oldHead = nullptr;
-  do {
-    oldHead = subscribers.load(std::memory_order_relaxed);
-    if (newHead != nullptr) {
-      newHead->next = oldHead;
-    }
-  } while (!subscribers.compare_exchange_weak(
-      oldHead, newHead, std::memory_order_release, std::memory_order_relaxed));
-  return oldHead;
-}
-
-} // namespace
+constinit std::atomic<Event::Subscription*> Event::subscribers_{nullptr};
 
 void Event::reset() {
-  auto head = push(nullptr);
+  auto head = subscribers_.exchange(nullptr, std::memory_order_acquire);
   while (head != nullptr) {
     auto current = head;
     head = head->next;
@@ -72,17 +53,24 @@ void Event::reset() {
 }
 
 void Event::subscribe(std::function<Subscriber>&& subscriber) {
-  push(new Node{std::move(subscriber)});
+  auto* subscription = new Subscription{std::move(subscriber)};
+  subscription->next = subscribers_.load(std::memory_order_relaxed);
+  while (!subscribers_.compare_exchange_weak(
+      subscription->next,
+      subscription,
+      std::memory_order_release,
+      std::memory_order_relaxed)) {
+  }
 }
 
 void Event::publish(
     YGNodeConstRef node,
     Type eventType,
     const Data& eventData) {
-  for (auto subscriber = subscribers.load(std::memory_order_relaxed);
-       subscriber != nullptr;
-       subscriber = subscriber->next) {
-    subscriber->subscriber(node, eventType, eventData);
+  for (auto subscription = subscribers_.load(std::memory_order_acquire);
+       subscription != nullptr;
+       subscription = subscription->next) {
+    subscription->subscriber(node, eventType, eventData);
   }
 }
 

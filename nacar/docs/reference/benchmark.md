@@ -24,7 +24,10 @@ every other node shared with the tree before. `list` runs `full`, `clone-leaf`,
 containers, at 200 and 2000 nodes: a flat grid has four columns, and a nested
 one alternates between one and four.
 
-That is 102 scenarios, and `percent 200 owner-noise` makes 103.
+`grid-dense` is `grid-flat` with `dense` packing and a 2 × 2 item in every five.
+It runs only `full`, at 200 and 2000 nodes.
+
+That is 104 scenarios, and `percent 200 owner-noise` makes 105.
 `run_scenarios.py` runs them under cachegrind:
 
 ```sh
@@ -161,6 +164,12 @@ fails when the library's code is above the ceiling of its compiler in
 [`check_size.py`](../../bench/check_size.py). A compiler without a ceiling
 prints the size and passes. A large rise usually means that a flattened
 function now takes in a cold one.
+
+The check links the library first, because the archive counts an inline function
+once for each object file that calls it and a program gets it once. In `5f9dc6d4`
+the archive had 525,540 bytes of code with GCC 16 and the linked library
+491,237. Moving the sorting of children to a source file took 28,644 bytes from
+the archive and 1,059 from the linked library.
 
 ## Footprint
 

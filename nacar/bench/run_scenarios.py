@@ -74,7 +74,11 @@ SHAPES = {
 # The same trees with grid containers.
 GRID_SHAPES = ["grid-flat", "grid-nested", "grid-text"]
 GRID_SIZES = [200, 2000]
-TARGETED = [("percent", 200, "owner-noise")]
+TARGETED = [
+    ("percent", 200, "owner-noise"),
+    ("grid-dense", 200, "full"),
+    ("grid-dense", 2000, "full"),
+]
 MATRIX = [
     (shape, nodes, operation)
     for shape, operations in SHAPES.items()

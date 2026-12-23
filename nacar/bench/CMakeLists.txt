@@ -39,7 +39,8 @@ if(Python3_Interpreter_FOUND)
       COMMAND Python3::Interpreter -B -m unittest discover
           -s ${CMAKE_CURRENT_SOURCE_DIR})
   set_tests_properties(bench_tools PROPERTIES LABELS bench)
-  # The ceilings are bytes of optimized code, as binutils `size` counts them
+  # The ceilings are bytes of optimized code once linked, as binutils `size`
+  # counts them
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_BUILD_TYPE STREQUAL "Release")
     add_test(NAME library_size
         COMMAND Python3::Interpreter -B

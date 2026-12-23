@@ -99,6 +99,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   (`OrderedChildren.h`). The iterator keeps its own linked stack
   (`LayoutableChildren.h`). Flattening, sorting and the measurement of a root
   with percentage-width children are functions that are never inlined.
+  Flattening and sorting are in `OrderedChildren.cpp`, so the library holds one
+  copy of them and not one per file that orders children.
 - **Commits:** `7dd7ee63`, `9d415577`, `900620a3`, `d69bdd26`, `ec112ed7`.
 - **Upstream:** none recorded.
 - **Effect:** no layout change: the determinism hash and the oracle output are
@@ -107,6 +109,36 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   all run fewer instructions, flat full layouts -1.8%. A level of recursion uses
   128 to 288 more bytes of stack
   ([layout algorithm](reference/layout-algorithm.md#stack)).
+
+### Grid placement that skips what it cannot find
+
+- **Slow:** to place each grid item, auto-placement compared every place it
+  tried with every area already placed. The cost grew with the square of the
+  items, and with `dense` packing with the cube.
+- **Changed:** areas above the search are out of it, and a `dense` search starts
+  where an item that needs no more room was placed
+  (`yoga/algorithm/grid/AutoPlacement.cpp`,
+  [decision](decisions/0046-grid-placement-search.md)).
+- **Commits:** this change.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change: 2 million random grids get the same places. A
+  layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
+  64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
+
+### No call for an event that nobody listens to
+
+- **Slow:** layout publishes an event for each node it visits, and each one was a
+  call that found an empty list of subscribers.
+- **Changed:** `Event::publish` looks at the list before the call
+  (`yoga/event/event.h`). A subscriber gets the same events. The call reads the
+  list with acquire order, so a thread that sees a subscription also sees what is
+  in it.
+- **Commits:** this change.
+- **Upstream:** none recorded.
+- **Effect:** no layout change. The 58 benchmark scenarios without grids take 1.2%
+  to 2.8% fewer instructions, and a layout with nothing to do 56 of 713 fewer.
+  Cycles on hardware over 30 function orders, with the change above: 1.8% to 3.4%
+  fewer in five scenarios.
 
 ### A fixed type for the C enums in C++
 
