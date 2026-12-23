@@ -125,6 +125,30 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
   64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
 
+### A cost that grew with the siblings or the named areas
+
+- **Slow:** `YGNodeFreeRecursive` and `YGNodeRemoveChild` searched or shifted the
+  whole child list for each child, `YGNodeSwapChild` of the fork searched it,
+  the count of children through `display: contents` copied an iterator and its
+  heap list at each step, and a grid item placed by name read the list of areas
+  from its start. `YGNodeFreeRecursive` also read a child that the list held
+  twice after it had freed it.
+- **Changed:** a node remembers whether it may list a child twice and only then
+  is a list searched again, a tree is freed without shifting its lists, the
+  iterator is incremented in place, and from 16 areas and 16 items the names go
+  into a table without allocation (`yoga/YGNode.cpp`, `yoga/node/Node.{h,cpp}`,
+  `yoga/algorithm/grid/AutoPlacement.cpp`,
+  [decision](decisions/draft-cost-per-child.md),
+  [study](spikes/2026-12-23-growth-with-size.md)).
+- **Commits:** `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`,
+  `3b7f56445`, `8cfbc0d6b`, `f01a4df1c`.
+- **Upstream:** has the costs of the free, the removal, the count and the names,
+  and the use after free. It does not search on a swap. None recorded.
+- **Effect:** no layout change: 2 million random grids get the same layouts.
+  Instructions per item at 1,000 and 16,000 items: a swap of each child 5,423 and
+  80,422 to 426 and 425, a recursive free 1,014 and 6,669 to 566 and 595.
+  `sizeof(yoga::Node)` stays 680.
+
 ### No call for an event that nobody listens to
 
 - **Slow:** layout publishes an event for each node it visits, and each one was a
@@ -1023,27 +1047,30 @@ function orders. It is off by default.
 
 These can conflict on an upstream merge.
 
-| Files                                                               | Change                                                                               | Commits                                                                                                    |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                                  | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`                                                             |
-| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                                      | this change                                                                                                |
-| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                                  | `504fa966`                                                                                                 |
-| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts                   | `7f6534cb`                                                                                                 |
-| Several files in `tests/`                                           | Tests free what they allocate                                                        | `a3d817ba`                                                                                                 |
-| Several files in `tests/`                                           | Float literals in errata conditions                                                  | `e82b6b6b`                                                                                                 |
-| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests                           | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183`                                                 |
-| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                                   | `feb7806e`                                                                                                 |
-| `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                                |
-| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                                 |
-| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f`, `8bcd0545` |
-| `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                                     |
-| `tests/YGNodeSetChildrenTest.cpp`                                   | Linear child lists                                                                   | `fc2bf3c9`, `68cb90dd`, `3aa0c514`, `45a5a2a5`, `6f1ee663`, `8bcd0545`                                     |
-| `tests/YGSharedTreeThreadsTest.cpp`                                 | Linear child lists                                                                   | `fc2bf3c9`, `1c8f64aa`                                                                                     |
-| `tests/YGConfigChangeTest.cpp`                                      | Linear child lists                                                                   | `1a13aaad`                                                                                                 |
-| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                                |
-| new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                             |
-| `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                                 |
-| new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                                 |
-| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                                     |
-| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                                 |
-| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                     |
+| Files                                                               | Change                                                                               | Commits                                                                                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `CMakeLists.txt`                                                    | The [fork options](reference/build.md#fork-options)                                  | `dad71808`, `2c7abf67`, `6858b3b4`, `2ec6934d`                                                                                       |
+| `yoga/CMakeLists.txt`, `javascript/CMakeLists.txt`, `Package.swift` | Contraction off                                                                      | this change                                                                                                                          |
+| `gentest/src/cli.ts`                                                | Scratch HTML goes to the system temporary directory                                  | `504fa966`                                                                                                                           |
+| `gentest/src/emitters/CppEmitter.ts`, one generated grid test       | A disabled fixture gets the `DISABLED_` prefix, which MSVC accepts                   | `7f6534cb`                                                                                                                           |
+| Several files in `tests/`                                           | Tests free what they allocate                                                        | `a3d817ba`                                                                                                                           |
+| Several files in `tests/`                                           | Float literals in errata conditions                                                  | `e82b6b6b`                                                                                                                           |
+| `tests/`                                                            | New allocation, leak, enum, hidden-subtree and clone tests                           | `f40ac538`, `db38e4c7`, `50059847`, `f7925d86`, `f7c59183`                                                                           |
+| `tests/CMakeLists.txt`                                              | Test discovery may take 120 s, for slow CI runners                                   | `feb7806e`                                                                                                                           |
+| `tests/CMakeLists.txt`                                              | The generated tests are compiled [in groups](reference/build.md#the-generated-tests) | this change                                                                                                                          |
+| `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                                                           |
+| new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f`, `8bcd0545`, `370070c49`, `f01a4df1c` |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                                                               |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | Linear child lists                                                                   | `fc2bf3c9`, `68cb90dd`, `3aa0c514`, `45a5a2a5`, `6f1ee663`, `8bcd0545`                                                               |
+| `tests/YGSharedTreeThreadsTest.cpp`                                 | Linear child lists                                                                   | `fc2bf3c9`, `1c8f64aa`                                                                                                               |
+| `tests/YGConfigChangeTest.cpp`                                      | Linear child lists                                                                   | `1a13aaad`                                                                                                                           |
+| `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                                                          |
+| new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                                                       |
+| `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                                                           |
+| new `tests/YGCloneContentsTest.cpp`                                 | Shared children that switch to `display: contents`                                   | `19502775`                                                                                                                           |
+| `tests/YGLayoutableChildrenTest.cpp`                                | Tests that copy and replace child iterators, also out of memory                      | `b00f0ef4`, `ef346905`                                                                                                               |
+| `tests/YGOrderTest.cpp`, `tests/util/AllocationCounter.*`           | Order at the inline capacity; an allocation that fails on request                    | `ef346905`                                                                                                                           |
+| `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`                                                                                                             |
+| new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`                                                                      |
+| new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`                                                                                                                          |
+| `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                                               |
