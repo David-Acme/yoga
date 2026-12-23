@@ -137,6 +137,24 @@ TEST(YGFlexGrowAllFrozen, factor_total_left_as_a_negative_residue) {
        {0.3f, YGUndefined, 2, 2}});
 }
 
+// An item left to flex beside a residue: the frozen factors leave -6e-8, then
+// +6e-8, and the item's factor is far below that
+TEST(YGFlexGrowAllFrozen, item_left_to_flex_beside_a_negative_residue) {
+  expectSizes(
+      {{0.1f, YGUndefined, 1, 1},
+       {0.9f, YGUndefined, 1, 1},
+       {0.3f, YGUndefined, 1, 1},
+       {1e-9f, YGUndefined, YGUndefined, 97}});
+}
+
+TEST(YGFlexGrowAllFrozen, item_left_to_flex_beside_a_residue) {
+  expectSizes(
+      {{0.2f, YGUndefined, 1, 1},
+       {1.1f, YGUndefined, 1, 1},
+       {0.3f, YGUndefined, 1, 1},
+       {1e-9f, YGUndefined, YGUndefined, 97}});
+}
+
 // A negative grow factor, which CSS does not allow, can cancel the others in a
 // line that shrinks and has space left once the percentage maximums resolve
 TEST(YGFlexGrowAllFrozen, factors_that_add_up_to_zero) {
