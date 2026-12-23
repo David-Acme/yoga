@@ -914,7 +914,8 @@ static bool startsFrozenWithFlexFactor(
 // size, which is its flex basis clamped by its minimum and maximum. Any other
 // item starts from its flex base size (css-flexbox-1 §9.7, steps 2 and 3). The
 // errata FlexFromClampedFlexBasis starts every item from the clamped size.
-static float flexStartSize(
+// Copied into its callers: runs for every item of a flexed line
+YOGA_ALWAYS_INLINE static inline float flexStartSize(
     const yoga::Node* const node,
     const yoga::Node* const child,
     const FlexDirection mainAxis,
@@ -1909,9 +1910,10 @@ static void resolveFlexibleLength(
     flexLine.layout.totalFlexGrowFactors = originalTotalFlexGrowFactors;
   }
 
-  // A total no larger than what rounding can leave of the line's may be none
+  // A total no larger than what rounding can leave of the line's may be none.
+  // Only freezing items or a negative factor gets it there
   if (flexLine.layout.remainingFreeSpace > 0 &&
-      (originalTotalFlexGrowFactors != 0 ||
+      (flexLine.layout.totalFlexGrowFactors != originalTotalFlexGrowFactors ||
        flexLine.layout.growTotalCanCancel) &&
       std::abs(flexLine.layout.totalFlexGrowFactors) <=
           std::abs(originalTotalFlexGrowFactors) *
