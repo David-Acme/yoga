@@ -1,0 +1,230 @@
+// Copyright (c) nacar contributors.
+//
+// This source code is licensed under the MIT license found in the
+// LICENSE file in the root directory of this source tree.
+
+//! The trees both engines read: one per line, as `id<TAB>vw<TAB>vh<TAB>html`
+//! or as the JSON lines of the Chrome sets (`{"seed":1,"html":"..."}`, with
+//! optional `vw` and `vh`). yoga.cpp reads the same format.
+
+/// The width or height of the box the root sits in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Avail {
+    MinContent,
+    MaxContent,
+    Definite(f32),
+}
+
+/// How a measured leaf gets its size.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Measure {
+    /// `n` boxes of 10 by 10 that wrap as words do.
+    Words(u32),
+    /// Ahem text: every glyph is `size` wide, every line `line` tall, and a
+    /// zero width space is the only place a line may break.
+    Ahem { size: f32, line: f32, text: String },
+}
+
+/// What an element is to the comparison.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    /// `class=n`: a box with a row in the answers.
+    Node,
+    /// `class=m`: `display: contents`, no box and no row.
+    Contents,
+    /// Anything else: a box that helps, with no row.
+    Helper,
+}
+
+pub struct Element {
+    pub kind: Kind,
+    /// Its place in the answers.
+    pub index: Option<usize>,
+    pub css: Vec<(String, String)>,
+    pub measure: Option<Measure>,
+    pub children: Vec<usize>,
+}
+
+pub struct Case {
+    pub id: String,
+    pub width: Avail,
+    pub height: Avail,
+    /// Round the edges of every box, as Chrome's `offsetWidth` does.
+    pub round: bool,
+    /// The elements in document order. The first is the root.
+    pub elements: Vec<Element>,
+}
+
+/// Reads one line. `None` for an empty one.
+pub fn parse_line(line: &str) -> Option<Case> {
+    if line.trim().is_empty() {
+        return None;
+    }
+    let (id, width, height, html) = if line.starts_with('{') {
+        let id = json_value(line, "seed").or_else(|| json_value(line, "id"));
+        (
+            id.expect("a tree without seed or id"),
+            json_value(line, "vw").unwrap_or_default(),
+            json_value(line, "vh").unwrap_or_default(),
+            json_value(line, "html").expect("a tree without html"),
+        )
+    } else {
+        let mut fields = line.splitn(4, '\t').map(str::to_string);
+        (
+            fields.next()?,
+            fields.next().expect("vw"),
+            fields.next().expect("vh"),
+            fields.next().expect("html"),
+        )
+    };
+    let (elements, round) = parse_html(&html);
+    Some(Case {
+        id,
+        width: avail(&width),
+        height: avail(&height),
+        round,
+        elements,
+    })
+}
+
+fn avail(text: &str) -> Avail {
+    match text {
+        "" | "max" => Avail::MaxContent,
+        "min" => Avail::MinContent,
+        number => Avail::Definite(number.parse().expect("available space")),
+    }
+}
+
+/// The value of `"name":` in a flat JSON object: a number or a string.
+fn json_value(line: &str, name: &str) -> Option<String> {
+    let key = format!("\"{name}\":");
+    let rest = line[line.find(&key)? + key.len()..].trim_start();
+    let Some(string) = rest.strip_prefix('"') else {
+        let end = rest.find([',', '}'])?;
+        return Some(rest[..end].trim().to_string());
+    };
+    let mut out = String::with_capacity(string.len());
+    let mut chars = string.chars();
+    loop {
+        match chars.next()? {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'r' => out.push('\r'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+}
+
+/// The value of an attribute in the inside of a tag, quoted or not.
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = tag;
+    loop {
+        let at = rest.find(name)?;
+        let before = rest[..at].chars().next_back();
+        let after = &rest[at + name.len()..];
+        if before.is_none_or(char::is_whitespace) && after.starts_with('=') {
+            let value = &after[1..];
+            return Some(match value.strip_prefix('"') {
+                Some(quoted) => &quoted[..quoted.find('"')?],
+                None => &value[..value.find(char::is_whitespace).unwrap_or(value.len())],
+            });
+        }
+        rest = after;
+    }
+}
+
+pub fn declarations(style: &str) -> Vec<(String, String)> {
+    style
+        .split(';')
+        .filter_map(|declaration| declaration.split_once(':'))
+        .map(|(name, value)| (name.trim().to_string(), value.trim().to_string()))
+        .collect()
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).expect("escape");
+            out.push(u8::from_str_radix(hex, 16).expect("escape"));
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).expect("text in UTF-8")
+}
+
+fn parse_measure(text: &str) -> Measure {
+    if let Some(count) = text.strip_prefix("words:") {
+        return Measure::Words(count.parse().expect("words"));
+    }
+    let mut fields = text.strip_prefix("ahem:").expect("measure").splitn(3, ':');
+    let mut number = || fields.next().and_then(|f| f.parse().ok()).expect("ahem");
+    let (size, line) = (number(), number());
+    Measure::Ahem {
+        size,
+        line,
+        text: percent_decode(fields.next().expect("ahem text")),
+    }
+}
+
+fn parse_html(html: &str) -> (Vec<Element>, bool) {
+    let mut elements: Vec<Element> = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    let mut round = false;
+    for piece in html.split('<').skip(1) {
+        let tag = piece.split('>').next().unwrap_or_default();
+        if piece.starts_with("/span") {
+            continue;
+        }
+        if piece.starts_with('/') {
+            open.pop();
+            continue;
+        }
+        if tag.starts_with("span") {
+            let &parent = open.last().expect("a span outside an element");
+            let measure = &mut elements[parent].measure;
+            *measure = Some(match measure {
+                Some(Measure::Words(count)) => Measure::Words(*count + 1),
+                None => Measure::Words(1),
+                Some(Measure::Ahem { .. }) => panic!("spans in a text"),
+            });
+            continue;
+        }
+        let kind = match attribute(tag, "class") {
+            Some("n") => Kind::Node,
+            Some("m") => Kind::Contents,
+            _ => Kind::Helper,
+        };
+        round |= attribute(tag, "data-round") == Some("1");
+        let index = attribute(tag, "data-i")
+            .filter(|_| kind == Kind::Node)
+            .map(|i| i.parse().expect("data-i"));
+        elements.push(Element {
+            kind,
+            index,
+            css: declarations(attribute(tag, "style").unwrap_or_default()),
+            measure: attribute(tag, "data-measure").map(parse_measure),
+            children: Vec::new(),
+        });
+        let me = elements.len() - 1;
+        if let Some(&parent) = open.last() {
+            elements[parent].children.push(me);
+        }
+        open.push(me);
+    }
+    assert!(open.is_empty(), "unclosed element");
+    (elements, round)
+}
