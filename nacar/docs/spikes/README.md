@@ -30,6 +30,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-21 | [Cache residue tolerance](2026-12-21-cache-residue-tolerance.md)     | Can the cache compare the computed size exactly?                           |
 | 2026-12-22 | [Cost of two cache checks](2026-12-22-cache-check-cost.md)           | Can the new cache checks cost nothing in trees that do not need them?      |
 | 2026-12-22 | [Against upstream](2026-12-22-against-upstream.md)                   | What do all the changes since the fork add up to?                          |
+| 2026-12-22 | [Min-content percentages](2026-12-22-min-content-percentages.md)     | Why do the auto-margin trees differ, and what does a percentage count?     |
 | 2026-12-22 | [Depth limits and history](2026-12-22-depth-limits-history.md)       | Do depth limits add differences between a live and a new tree?             |
 
 Tool results that are dated too, kept next to their tools:

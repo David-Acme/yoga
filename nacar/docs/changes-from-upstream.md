@@ -858,6 +858,45 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   ([figures](decisions/0038-inline-shape.md)).
 - **Decision:** [what is inlined](decisions/0038-inline-shape.md).
 
+### Percentages in a min-content width
+
+- **Wrong:** the min-content walk resolved a percentage padding or margin of a
+  box below the sized one against the sized box's owner width. css-sizing-3
+  §5.2.1 counts it as zero, as Chromium does. The fit-content row, the floor of
+  a wrapping row and the contributions of a row's items also left that read out
+  of the cache entry, so a live tree differed from a fresh one.
+- **Changed:** in a walk for a width, those percentages resolve against nothing.
+  No erratum: no bit is free. Under `Classic` only the floor of a wrapping row
+  reads a min-content width, with the experimental `WebFlexBasis`, so
+  [`Classic` does not undo](reference/errata.md#changes-that-classic-does-not-undo)
+  the change there.
+- **Commits:** `cde4fc30` and `2fd4333b` (tests), `5fba8206`.
+- **Upstream:** its automatic minimum size resolves them against the owner
+  width.
+- **Effect:** the determinism corpus does not change. Of 8000 random trees, no
+  tree stops or starts matching Chromium, with no errata, the default ones or
+  `Classic`. The history oracle gives the same flex, grid and grid lanes results
+  seed by seed, and its extended pass goes from 22 mismatched steps in 8 seeds to
+  19 in 7, and from 5 overflow steps in 3 seeds to 3 in 2 (seed 1162).
+- **Decision:** [percentages in a min-content width](decisions/0041-min-content-percentages.md).
+
+### The owner width of a min-content memo
+
+- **Wrong:** a container's memoized min-content held its own padding, and served
+  any owner width within 0.0001 of its own. A float residue answered for zero,
+  and the flex line froze an item on the difference: 40 px in a live tree where
+  a new tree has 0.
+- **Changed:** the memo leaves the node's padding and border out, and each read
+  adds them, so a memo of a width is never compared. A memo of a height that
+  read the width its owner gives matches it exactly, and within 0.0001 under
+  `CacheReusesNearbySizes` (bit 22).
+- **Commits:** `9c1f2703` (tests), `dfe8a476`.
+- **Upstream:** compares within 0.0001.
+- **Effect:** only live output. Of 2,000,000 small trees with percentage padding
+  and margins, 94 differ from a fresh layout on `81b11008`, 10 with the change
+  above alone and 0 with both.
+- **Study:** [min-content percentages](spikes/2026-12-22-min-content-percentages.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
