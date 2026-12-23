@@ -3,7 +3,7 @@
 Everything merged into `integrate` that makes the fork differ from upstream
 `b38f9324`, where it started. Work that is not merged is not listed.
 What it all adds up to in speed and results:
-[against upstream](spikes/2026-12-22-against-upstream.md).
+[the fork against upstream](spikes/2026-12-23-upstream-report.md).
 
 ## Library changes
 
@@ -118,7 +118,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Changed:** areas above the search are out of it, and a `dense` search starts
   where an item that needs no more room was placed
   (`yoga/algorithm/grid/AutoPlacement.cpp`,
-  [decision](decisions/draft-grid-placement-search.md)).
+  [decision](decisions/0046-grid-placement-search.md)).
 - **Commits:** this change.
 - **Upstream:** has the same cost. None recorded.
 - **Effect:** no layout change: 2 million random grids get the same places. A
@@ -137,6 +137,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** none recorded.
 - **Effect:** no layout change. The 58 benchmark scenarios without grids take 1.2%
   to 2.8% fewer instructions, and a layout with nothing to do 56 of 713 fewer.
+  Cycles on hardware over 30 function orders, with the change above: 1.8% to 3.4%
+  fewer in five scenarios.
 
 ### A fixed type for the C enums in C++
 

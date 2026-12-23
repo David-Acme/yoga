@@ -177,6 +177,12 @@ upstream `b38f9324`.
 
 ### Performance
 
+- A grid takes time linear in its items for nearly every kind of placement, where
+  it took the square, or the cube with `dense` packing
+  ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000
+  items runs 64% fewer instructions, and a `dense` one 1,187 million down to 4.7.
+- Layouts with flexbox run 1% to 3% fewer instructions, because an event that
+  nobody listens to is no longer a call.
 - Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
   Clang, and no longer changes speed when code is added to an unrelated path.
   The library's code is about 10 % larger with GCC and 3 % with Clang.

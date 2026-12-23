@@ -32,6 +32,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-22 | [Against upstream](2026-12-22-against-upstream.md)                   | What do all the changes since the fork add up to?                          |
 | 2026-12-22 | [Min-content percentages](2026-12-22-min-content-percentages.md)     | Why do the auto-margin trees differ, and what does a percentage count?     |
 | 2026-12-22 | [Depth limits and history](2026-12-22-depth-limits-history.md)       | Do depth limits add differences between a live and a new tree?             |
+| 2026-12-23 | [Upstream report](2026-12-23-upstream-report.md)                     | What does one command measure between upstream and the fork?               |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in

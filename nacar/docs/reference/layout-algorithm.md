@@ -177,7 +177,7 @@ Grid auto-placement (`grid/AutoPlacement.cpp`) looks for the first free place fo
 each item. It does not compare with areas that end above every later search, and
 a `dense` search starts at the furthest place where an item of the same kind that
 needs no more room was put, because no earlier place can be free
-([decision](../decisions/draft-grid-placement-search.md)).
+([decision](../decisions/0046-grid-placement-search.md)).
 
 Once a grid has placed its items, sizing its tracks and aligning them give the
 same result in any order. An absolute child takes no place, so `order` changes

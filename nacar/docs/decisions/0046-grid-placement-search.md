@@ -1,6 +1,6 @@
-# Grid placement skips what a search cannot find
+# 0046. Grid placement skips what a search cannot find
 
-Status: Proposed, 2026-12-23 (branch `grid-placement`).
+Status: Accepted, 2026-12-23 (auditor).
 
 ## Context
 
@@ -56,6 +56,8 @@ walk them again only if they have an item to place.
   With 1,000 items locked to rows, 8.6 M → 4.5 M, and to columns, 9.0 M → 4.5 M.
   In `dense` packing, 13.8 M → 11.5 M and 343 M → 11.1 M.
 
+- The benchmark scenarios with grids take 11% to 79% fewer instructions, and
+  `grid-dense` with 2,000 nodes 10,502 M → 11.1 M.
 - A placed item takes 32 bytes and not 24, in a list that lives during the
   placement. There is no new allocation.
 - Still quadratic, with a small factor: `dense` packing of items locked to a row

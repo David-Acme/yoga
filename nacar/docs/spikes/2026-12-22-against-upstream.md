@@ -1,9 +1,10 @@
 # The engine against upstream (2026-12-22)
 
 > **Dated study.** Upstream is `b38f9324` (2026-12-10), the commit this fork
-> started from. Head is `81b11008` on `integrate`, 565 commits later. Nothing here is
-> overtaken yet; the cycles are of a later commit. What changed and why is in
-> [changes from upstream](../changes-from-upstream.md).
+> started from. Head is `81b11008` on `integrate`, 565 commits later. The figures are
+> overtaken by [a later run of one command](2026-12-23-upstream-report.md), which
+> also explains the differences; the cycles here are of a later commit. What changed
+> and why is in [changes from upstream](../changes-from-upstream.md).
 
 ## Question
 
