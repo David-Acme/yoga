@@ -207,8 +207,11 @@ error, raised after the list is set with each node once
 
 - `computedFlexBasis`. Dirtying the node drops it. A later layout can otherwise
   keep it (`computeFlexBasisForChild` in `FlexBasis.h`).
-- The min-content sizes, tagged with the generation that computed them. The
-  owner width they were computed against is compared within 0.0001.
+- The min-content sizes, tagged with the generation that computed them. They
+  leave out the node's own padding and border, which each read adds at its own
+  owner width, so a width serves any owner width. A height that read the width
+  its owner gives the node serves that owner width only, exactly, and within
+  0.0001 under `CacheReusesNearbySizes`.
 - The public layout of a subtree that rounding skips. It is what a new pass
   would write, see [rounding](rounding.md).
 

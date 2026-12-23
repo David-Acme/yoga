@@ -5,8 +5,8 @@
 # fingerprint is recorded for reference and is not gated. See README.md.
 seeds=10000
 steps=30
-mismatch_steps=22
-mismatch_seeds=8
+mismatch_steps=19
+mismatch_seeds=7
 nonfinite_steps=0
 nonfinite_seeds=0
 dirty_steps=0
@@ -25,6 +25,6 @@ clone-original-layout_steps=0
 clone-original-layout_seeds=0
 clone-original-dirty_steps=0
 clone-original-dirty_seeds=0
-fingerprint=23fd3053f5cef597
-overflow_steps=5
-overflow_seeds=3
+fingerprint=da0f933901e7dbcc
+overflow_steps=3
+overflow_seeds=2
