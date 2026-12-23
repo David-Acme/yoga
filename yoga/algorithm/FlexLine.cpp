@@ -99,7 +99,6 @@ FlexLine calculateFlexLine(
   float sizeConsumed = 0.0f;
   float totalFlexGrowFactors = 0.0f;
   float totalFlexShrinkScaledFactors = 0.0f;
-  bool growTotalCanCancel = false;
   size_t numberOfAutoMargins = 0;
   yoga::Node* firstElementInLine = nullptr;
 
@@ -175,11 +174,7 @@ FlexLine calculateFlexLine(
         childLeadingGapMainAxis;
 
     if (child->isNodeFlexible()) {
-      const float flexGrow = child->resolveFlexGrow();
-      totalFlexGrowFactors += flexGrow;
-      if (flexGrow < 0) [[unlikely]] {
-        growTotalCanCancel = true;
-      }
+      totalFlexGrowFactors += child->resolveFlexGrow();
 
       // Unlike the grow factor, the shrink factor is scaled relative to the
       // child dimension.
@@ -216,9 +211,8 @@ FlexLine calculateFlexLine(
       .sizeConsumed = sizeConsumed,
       .numberOfAutoMargins = numberOfAutoMargins,
       .layout = FlexLineRunningLayout{
-          .totalFlexGrowFactors = totalFlexGrowFactors,
-          .totalFlexShrinkScaledFactors = totalFlexShrinkScaledFactors,
-          .growTotalCanCancel = growTotalCanCancel,
+          totalFlexGrowFactors,
+          totalFlexShrinkScaledFactors,
       }};
 }
 
