@@ -99,6 +99,8 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   (`OrderedChildren.h`). The iterator keeps its own linked stack
   (`LayoutableChildren.h`). Flattening, sorting and the measurement of a root
   with percentage-width children are functions that are never inlined.
+  Flattening and sorting are in `OrderedChildren.cpp`, so the library holds one
+  copy of them and not one per file that orders children.
 - **Commits:** `7dd7ee63`, `9d415577`, `900620a3`, `d69bdd26`, `ec112ed7`.
 - **Upstream:** none recorded.
 - **Effect:** no layout change: the determinism hash and the oracle output are

@@ -185,8 +185,8 @@ original node.
 `OrderedChildren` is a view of the node's child vector when the children are in
 order. It sorts up to 16 children in an inline array, and copies them only for
 more than 16 out of order or for `display: contents`. Sorting and flattening are
-separate functions, so a container that needs neither does not save the
-registers they use.
+separate functions in `OrderedChildren.cpp`, so a container that needs neither
+does not save the registers they use, and the library holds one copy of them.
 
 ## Clones and shared children
 
