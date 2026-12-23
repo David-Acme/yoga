@@ -66,34 +66,34 @@ constexpr const char* kEdges[] = {"left", "top", "right", "bottom"};
 // The style of a node below the root
 void styleChild(Random& r, YGNodeRef y, std::string& css) {
   if (pick(r, 3) == 0) {
-    const float w = 5 + pick(r, 120);
+    const float w = static_cast<float>(5 + pick(r, 120));
     YGNodeStyleSetWidth(y, w);
     css += "width:" + number(w) + "px;";
   } else if (pick(r, 6) == 0) {
-    const float w = 10 + pick(r, 90);
+    const float w = static_cast<float>(10 + pick(r, 90));
     YGNodeStyleSetWidthPercent(y, w);
     css += "width:" + number(w) + "%;";
   }
   if (pick(r, 3) == 0) {
-    const float h = 5 + pick(r, 120);
+    const float h = static_cast<float>(5 + pick(r, 120));
     YGNodeStyleSetHeight(y, h);
     css += "height:" + number(h) + "px;";
   }
   switch (pick(r, 5)) {
     case 0: {
-      const float basis = pick(r, 120);
+      const float basis = static_cast<float>(pick(r, 120));
       YGNodeStyleSetFlexBasis(y, basis);
       css += "flex-basis:" + number(basis) + "px;";
       break;
     }
     case 1: {
-      const float basis = pick(r, 110);
+      const float basis = static_cast<float>(pick(r, 110));
       YGNodeStyleSetFlexBasisPercent(y, basis);
       css += "flex-basis:" + number(basis) + "%;";
       break;
     }
     case 2: {
-      const float flex = 1 + pick(r, 3);
+      const float flex = static_cast<float>(1 + pick(r, 3));
       YGNodeStyleSetFlex(y, flex);
       css += "flex:" + number(flex) + " 1 0%;";
       break;
@@ -102,19 +102,19 @@ void styleChild(Random& r, YGNodeRef y, std::string& css) {
       break;
   }
   if (css.find("flex:") == std::string::npos) {
-    const float grow = pick(r, 3) ? 0 : 1 + pick(r, 2);
-    const float shrink = pick(r, 2);
+    const float grow = static_cast<float>(pick(r, 3) ? 0 : 1 + pick(r, 2));
+    const float shrink = static_cast<float>(pick(r, 2));
     YGNodeStyleSetFlexGrow(y, grow);
     YGNodeStyleSetFlexShrink(y, shrink);
     css += "flex-grow:" + number(grow) + ";flex-shrink:" + number(shrink) + ";";
   }
   if (pick(r, 6) == 0) {
-    const float m = 20 + pick(r, 100);
+    const float m = static_cast<float>(20 + pick(r, 100));
     YGNodeStyleSetMaxHeight(y, m);
     css += "max-height:" + number(m) + "px;";
   }
   if (pick(r, 8) == 0) {
-    const float m = 20 + pick(r, 100);
+    const float m = static_cast<float>(20 + pick(r, 100));
     YGNodeStyleSetMaxWidth(y, m);
     css += "max-width:" + number(m) + "px;";
   }
@@ -123,13 +123,13 @@ void styleChild(Random& r, YGNodeRef y, std::string& css) {
 void percentages(Random& r, YGNodeRef y, std::string& css, bool isChild) {
   if (pick(r, 3) == 0) {
     const int edge = pick(r, 4);
-    const float p = 5 * (1 + pick(r, 6));
+    const float p = static_cast<float>(5 * (1 + pick(r, 6)));
     YGNodeStyleSetPaddingPercent(y, static_cast<YGEdge>(edge), p);
     css += std::string("padding-") + kEdges[edge] + ":" + number(p) + "%;";
   }
   if (isChild && pick(r, 4) == 0) {
     const int edge = pick(r, 4);
-    const float p = 5 * (1 + pick(r, 6));
+    const float p = static_cast<float>(5 * (1 + pick(r, 6)));
     YGNodeStyleSetMarginPercent(y, static_cast<YGEdge>(edge), p);
     css += std::string("margin-") + kEdges[edge] + ":" + number(p) + "%;";
   }
@@ -169,8 +169,8 @@ int main(int argc, char** argv) {
 
     std::vector<Node> tree;
     const int size = 2 + pick(r, 6);
-    const float width = 80 + pick(r, 200);
-    const float height = pick(r, 2) ? 60 + pick(r, 200) : NAN;
+    const float width = static_cast<float>(80 + pick(r, 200));
+    const float height = pick(r, 2) ? static_cast<float>(60 + pick(r, 200)) : NAN;
     for (int i = 0; i < size; i++) {
       Node node;
       node.parent = i != 0 ? pick(r, i) : -1;
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
         }
       }
       if (pick(r, 4) == 0) {
-        const float p = 1 + pick(r, 12);
+        const float p = static_cast<float>(1 + pick(r, 12));
         YGNodeStyleSetPadding(y, YGEdgeAll, p);
         css += "padding:" + number(p) + "px;";
       }

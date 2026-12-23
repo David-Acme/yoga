@@ -109,6 +109,66 @@ Both builds need the same compiler and flags. It needs
 it on an idle machine. Why several links:
 [decision 0013](../decisions/0013-measure-cycles-over-several-links.md).
 
+## Against upstream
+
+`against_upstream.py` compares the fork with the Yoga it started from and writes
+one report:
+
+```sh
+python3 nacar/bench/against_upstream.py --out build/upstream \
+  --linker <path to ld.lld>
+```
+
+It builds both commits with the same compiler and flags, those of the library's
+Release build, and links the harness sources of `nacar/bench/` against each. It
+needs git, g++, ar, size and valgrind, and lld for cycles; no package. Upstream
+`b38f9324` is in the history of this repository, and is fetched from GitHub if a
+shallow clone lacks it. `--head` and `--upstream` take any revision.
+
+| Section     | What it measures                                                                                                                              | Quiet machine |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- | :-----------: |
+| `speed`     | Instructions of every scenario and of the screen rows, under cachegrind                                                                       |      no       |
+| `cycles`    | Cycles of the screen rows in user mode, and the milliseconds they take at `--clock-ghz` (2 by default)                                        |      yes      |
+| `memory`    | Type sizes, and heap bytes and allocations per node after a first layout                                                                      |      no       |
+| `size`      | Bytes of code of the library, with g++ and with `clang++` if it is there                                                                      |      no       |
+| `chrome`    | Random flex trees that match Chrome 159 within 0.1 ([`ChromeTrees.cpp`](../../bench/ChromeTrees.cpp))                                         |      no       |
+| `histories` | Random flex and grid histories that end unlike a new tree, or with a result that is not finite ([`Histories.cpp`](../../bench/Histories.cpp)) |      no       |
+
+`--sections` runs some of them. Each keeps its figures in `<out>/<section>.json`,
+and `<out>/report.md` is written from all of them, so the sections can run one at
+a time. A section that did not run says so, and figures of other commits are left
+out.
+
+A **screen row** is a tree of 600 nodes (the median mobile page has 594 elements,
+[Web Almanac 2024](https://almanac.httparchive.org/en/2024/markup)) of each shape,
+and each of: first layout, one leaf's size, one leaf's style, the root's size, and
+a leaf changed in a clone. The overall figure is the geometric mean of the ratios
+of the rows that can be compared. A row is listed apart and left out of the mean
+if one engine cannot run it, if the two give a different layout, or if it is too
+noisy. **What got worse** lists every figure where the fork loses, the means
+included or not.
+
+### Cycles
+
+Cycles change with where the linker puts each function
+([Mytkowicz and others](https://doi.org/10.1145/1508244.1508275)), so each engine
+is linked in `--links` function orders (12) and measured `--rounds` times (3), as
+[`run_scenarios.py cycles`](#cycles-on-hardware) does. The two engines take turns
+in a random order within each row, and the rows are shuffled each round
+([random interleaving](https://github.com/google/benchmark/blob/main/docs/random_interleaving.md)
+lowers the spread). Every run is pinned to the CPU whose core was least busy, with
+address space randomisation off where `setarch` may turn it off. The
+[LLVM advice](https://llvm.org/docs/Benchmarking.html) to fix the frequency, to
+reserve cores and to turn off the sibling thread needs root, and the script
+changes none of that.
+
+Each row's figure is upstream's cycles over the fork's, with the 95 % interval of
+[Kalibera and Jones](https://kar.kent.ac.uk/33611/45/p63-kaliber.pdf) (equation 5)
+over one median for each function order. A row whose interval is wider than 2 %
+of the ratio is **too noisy**: it says how many function orders would give 1 %,
+and the interval narrows with the square root of that number. Run the section on
+a quiet machine, or with more `--links`.
+
 ## Inlining
 
 GCC decides what to inline for a whole translation unit, under limits on how
