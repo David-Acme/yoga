@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstddef>
 #include <iostream>
+#include <utility>
 
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/debug/AssertFatal.h>
@@ -330,6 +331,13 @@ void Node::countContentsChildren() {
 }
 
 bool Node::removeChild(Node* child) {
+  // A host that empties a list takes the last child each time. While no child
+  // is listed twice, the last one is the only one equal to it
+  if (!mayListChildTwice_ && !children_.empty() && children_.back() == child) {
+    uncountLeavingChild(child);
+    children_.pop_back();
+    return true;
+  }
   auto p = std::find(children_.begin(), children_.end(), child);
   if (p != children_.end()) {
     uncountLeavingChild(child);
@@ -342,6 +350,12 @@ bool Node::removeChild(Node* child) {
 void Node::removeChild(size_t index) {
   uncountLeavingChild(children_[index]);
   children_.erase(children_.begin() + static_cast<ptrdiff_t>(index));
+}
+
+std::vector<Node*> Node::releaseChildren() {
+  contentsChildrenCount_ = 0;
+  mayListChildTwice_ = false;
+  return std::exchange(children_, {});
 }
 
 void Node::setLayoutDirection(Direction direction) {

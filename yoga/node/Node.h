@@ -489,6 +489,8 @@ class YG_EXPORT Node : public ::YGNode {
   /// Removes the first occurrence of child
   bool removeChild(Node* child);
   void removeChild(size_t index);
+  // Empties the list and returns it, the owners of the children as they were
+  std::vector<Node*> releaseChildren();
 
   void cloneChildrenIfNeeded();
   void cloneChildIfNeeded(size_t index);

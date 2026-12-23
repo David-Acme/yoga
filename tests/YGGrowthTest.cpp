@@ -29,16 +29,17 @@ namespace {
 
 // `instructions` builds n children and counts one operation over all of them
 void expectSameCostPerChild(
-    const std::function<std::optional<uint64_t>(size_t)>& instructions) {
-  constexpr size_t kFew = 500;
-  constexpr size_t kMany = 4000;
-  const auto few = instructions(kFew);
-  const auto many = instructions(kMany);
-  if (!few || !many) {
+    const std::function<std::optional<uint64_t>(size_t)>& instructions,
+    size_t few = 500,
+    size_t many = 4000) {
+  const auto atFew = instructions(few);
+  const auto atMany = instructions(many);
+  if (!atFew || !atMany) {
     GTEST_SKIP() << "needs a counter of instructions";
   }
   EXPECT_LT(
-      static_cast<double>(*many) / kMany, 2 * static_cast<double>(*few) / kFew);
+      static_cast<double>(*atMany) / static_cast<double>(many),
+      2 * static_cast<double>(*atFew) / static_cast<double>(few));
 }
 
 YGNodeRef parentOf(size_t count) {
@@ -100,8 +101,8 @@ TEST(YogaTest, growth_of_copying_a_list) {
   });
 }
 
-// The walk through display: contents holds one entry for each node it is inside.
-// An iterator that is copied at each child copies them all
+// The walk through display: contents holds one entry for each node it is
+// inside. An iterator that is copied at each child copies them all
 TEST(YogaTest, growth_of_counting_children_through_contents) {
   constexpr size_t kDepth = 8;
   constexpr size_t kLeaves = 100;
@@ -124,4 +125,33 @@ TEST(YogaTest, growth_of_counting_children_through_contents) {
   EXPECT_EQ(counted, kLeaves);
   EXPECT_EQ(count.allocations, kDepth);
   YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, growth_of_removing_every_child_from_the_back) {
+  expectSameCostPerChild([](size_t count) {
+    const YGNodeRef parent = parentOf(count);
+    const auto children = childrenOf(parent);
+    const auto instructions = countInstructions([&] {
+      for (size_t i = count; i-- > 0;) {
+        YGNodeRemoveChild(parent, children[i]);
+      }
+    });
+    for (const YGNodeRef child : children) {
+      YGNodeFree(child);
+    }
+    YGNodeFree(parent);
+    return instructions;
+  });
+}
+
+// Moving the list for each child is a small part of freeing it, so it shows
+// only in a long list
+TEST(YogaTest, growth_of_freeing_a_tree) {
+  expectSameCostPerChild(
+      [](size_t count) {
+        const YGNodeRef parent = parentOf(count);
+        return countInstructions([&] { YGNodeFreeRecursive(parent); });
+      },
+      1000,
+      32000);
 }
