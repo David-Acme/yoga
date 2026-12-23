@@ -7,6 +7,7 @@
 
 #include <yoga/algorithm/grid/AutoPlacement.h>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/OrderedChildren.h>
 #include <yoga/algorithm/grid/LinePlacement.h>
 #include <yoga/debug/AssertFatal.h>
@@ -106,14 +107,14 @@ class NamedAreas {
             templateAreas.areas.size() <= kMost && itemCount >= kFewest) {}
 
   const GridNamedArea* find(const std::string& name) {
-    if (!isHashed_) {
-      return areas_.find(name);
+    if (isHashed_) {
+      return findHashed(name);
     }
-    if (mask_ == 0) [[unlikely]] {
-      fill();
-    }
-    const uint16_t number = slotOf(name);
-    return number != 0 ? &areas_.areas[number - 1U] : nullptr;
+    // As GridTemplateAreas::find, which compiled in here takes one instruction
+    // more for each area
+    const auto found =
+        std::ranges::find(areas_.areas, name, &GridNamedArea::name);
+    return found != areas_.areas.end() ? &*found : nullptr;
   }
 
  private:
@@ -121,6 +122,15 @@ class NamedAreas {
   static constexpr size_t kFewest = 16;
   // What the table holds without allocating, in 2 KB
   static constexpr size_t kMost = 512;
+
+  // Out of line, so that a list that is not hashed pays nothing for the table
+  YOGA_NOINLINE const GridNamedArea* findHashed(const std::string& name) {
+    if (mask_ == 0) {
+      fill();
+    }
+    const uint16_t number = slotOf(name);
+    return number != 0 ? &areas_.areas[number - 1U] : nullptr;
+  }
 
   // The slot of the name, or the free one where it goes. A slot holds the place
   // of an area in the list, counted from 1, and 0 while it is free
