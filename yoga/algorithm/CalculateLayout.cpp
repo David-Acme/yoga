@@ -1645,6 +1645,9 @@ static bool limitFreeSpaceToFlexFactorSum(
 // §9.7), until no item is violated, and leave the second pass a total and the
 // frozen items. Return whether it did.
 YOGA_NOINLINE
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
 static bool resolveFlexGrowWithoutTotal(
     const yoga::Node* const node,
     FlexLine& flexLine,
@@ -1913,12 +1916,12 @@ static void resolveFlexibleLength(
 
   // A total no larger than what rounding can leave of the line's may be none
   if (flexLine.layout.remainingFreeSpace > 0 &&
+      (originalTotalFlexGrowFactors != 0 ||
+       flexLine.layout.growTotalCanCancel) &&
       std::abs(flexLine.layout.totalFlexGrowFactors) <=
           std::abs(originalTotalFlexGrowFactors) *
               std::numeric_limits<float>::epsilon() *
               static_cast<float>(flexLine.itemsInFlow.size()) &&
-      (originalTotalFlexGrowFactors != 0 ||
-       flexLine.layout.growTotalCanCancel) &&
       resolveFlexGrowWithoutTotal(
           node,
           flexLine,
@@ -2164,8 +2167,9 @@ static void justifyMainAxis(
 // Update the space a line can fill. Return whether the line sizes itself from
 // its content when distributing free space.
 template <bool useRowContributions>
-// Flattened: runs for every flex line
-YOGA_FLATTEN static bool sizeFlexLine(
+// Flattened: runs for every flex line. Where GCC takes it into
+// calculateLayoutImpl, resolveFlexibleLength no longer fits there
+YOGA_FLATTEN YOGA_NOINLINE_GCC static bool sizeFlexLine(
     yoga::Node* node,
     Direction direction,
     FlexDirection mainAxis,

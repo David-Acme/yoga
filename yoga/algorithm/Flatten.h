@@ -11,6 +11,14 @@
 // anywhere in one could take a hot call out of line. The hot functions state
 // the choice instead. MSVC has neither attribute.
 
+// Keeps a function out of line with GCC alone, for one that GCC keeps out of
+// line until the unit changes and that Clang gains from inlining
+#if defined(__GNUC__) && !defined(__clang__)
+#define YOGA_NOINLINE_GCC [[gnu::noinline]]
+#else
+#define YOGA_NOINLINE_GCC
+#endif
+
 // Inlines every call in the function's body, and the calls inside those, except
 // calls of noinline functions
 #if __has_cpp_attribute(gnu::flatten)

@@ -177,7 +177,9 @@ FlexLine calculateFlexLine(
     if (child->isNodeFlexible()) {
       const float flexGrow = child->resolveFlexGrow();
       totalFlexGrowFactors += flexGrow;
-      growTotalCanCancel |= flexGrow < 0;
+      if (flexGrow < 0) [[unlikely]] {
+        growTotalCanCancel = true;
+      }
 
       // Unlike the grow factor, the shrink factor is scaled relative to the
       // child dimension.
