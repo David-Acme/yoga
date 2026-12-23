@@ -38,7 +38,7 @@ static bool hasCurrentConfigsBelow(
       continue;
     }
     // A node shared with another tree is only read
-    const bool keeps = remember && child->getOwner() == node;
+    const bool keeps = remember && child->isOwnedBy(node);
     // A display: contents node below another has no layout, so nothing was
     // computed with its config. Asked for itself, as the root of a layout, it
     // is laid out like any other node

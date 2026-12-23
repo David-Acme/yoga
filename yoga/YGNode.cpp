@@ -90,9 +90,9 @@ void joinOwner(const yoga::Node* owner, const yoga::Node* child) {
   }
 }
 
-// What a child's owner is while YGNodeSetChildren keeps it: no node, and
-// written only by a call on that owner, so to another tree that takes the child
-// meanwhile it is one more owner
+// What YGNodeSetChildren stores as the owner of a child it keeps, until it is
+// done. Only a call on that owner writes it, and getOwner drops the bit
+static_assert(alignof(yoga::Node) > 1);
 yoga::Node* keptMark(const yoga::Node* owner) {
   return reinterpret_cast<yoga::Node*>(reinterpret_cast<uintptr_t>(owner) | 1U);
 }
@@ -335,12 +335,13 @@ void YGNodeSetChildren(
   // the caller back
   yoga::Node* const kept = keptMark(owner);
   for (yoga::Node* child : childrenVector) {
-    if (child->getOwner() == owner) {
+    if (child->isOwnedBy(owner)) {
       child->storeOwner(kept);
     }
   }
   for (auto* oldChild : owner->getChildren()) {
-    if (oldChild->getOwner() == owner) {
+    // Not a child that stays, which holds the mark
+    if (oldChild->isOwnedBy(owner)) {
       leaveOwner(owner, oldChild);
       detachOwnedChild(oldChild);
     }
@@ -348,10 +349,9 @@ void YGNodeSetChildren(
   bool hasDepth = false;
   bool isListedTwice = false;
   for (yoga::Node*& child : childrenVector) {
-    const auto* const previous = child->getOwner();
-    if (previous != kept) {
+    if (!child->isOwnedBy(kept)) {
       // Only an earlier turn of this loop can have written that
-      if (previous == owner) {
+      if (child->isOwnedBy(owner)) {
         isListedTwice = true;
         child = nullptr;
         continue;

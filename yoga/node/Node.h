@@ -187,7 +187,19 @@ class YG_EXPORT Node : public ::YGNode {
   // of the Node when a Node only belongs to one YogaTree or nullptr when
   // the Node is shared between two or more YogaTrees.
   Node* getOwner() const {
-    return owner_.load();
+    return owner_.node();
+  }
+
+  // Whether `node` is the owner, and whether there is one, without the cost of
+  // getOwner. They compare the word as stored: the mark of a kept child (Owner,
+  // below) equals no node and is not null, so it answers as the owner does for
+  // every node but the owner, on which no call may run meanwhile
+  bool isOwnedBy(const Node* node) const {
+    return owner_.load() == node;
+  }
+
+  bool hasOwner() const {
+    return owner_.load() != nullptr;
   }
 
   const std::vector<Node*>& getChildren() const {
@@ -414,7 +426,7 @@ class YG_EXPORT Node : public ::YGNode {
       float ownerWidth) const;
   float resolveFlexGrow() const {
     // Root nodes flexGrow should always be 0
-    if (getOwner() == nullptr) {
+    if (!hasOwner()) {
       return 0.0;
     }
     const FloatOptional flexGrow = style_.flexGrow();
@@ -429,7 +441,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   float resolveFlexShrink() const {
-    if (getOwner() == nullptr) {
+    if (!hasOwner()) {
       return 0.0;
     }
     const FloatOptional flexShrink = style_.flexShrink();
@@ -475,6 +487,23 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
+  // YGNodeSetChildren sets the low bit of the owner of a child it keeps, for
+  // the length of the call, while other threads may hold the child. Neither a
+  // reader of the owner nor a copy of the node takes that bit
+  struct Owner : NodeAtomic<Node*> {
+    Owner() = default;
+    Owner(const Owner& other) noexcept : NodeAtomic(other.node()) {}
+    Owner& operator=(const Owner& other) noexcept {
+      store(other.node());
+      return *this;
+    }
+
+    Node* node() const noexcept {
+      return reinterpret_cast<Node*>(
+          reinterpret_cast<uintptr_t>(load()) & ~uintptr_t{1});
+    }
+  };
+
   void countContentsChildren();
   void uncountLeavingChild(const Node* child);
 
@@ -511,7 +540,7 @@ class YG_EXPORT Node : public ::YGNode {
   LayoutResults layout_;
   size_t lineIndex_ = 0;
   size_t contentsChildrenCount_ = 0;
-  NodeAtomic<Node*> owner_;
+  Owner owner_;
   std::vector<Node*> children_;
   const Config* config_;
 };
