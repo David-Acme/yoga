@@ -365,3 +365,91 @@ TEST(YogaTest, dirty_propagation_through_child_set_to_display_contents) {
 
   YGNodeFreeRecursive(root);
 }
+
+static YGSize measureSide40(
+    YGNodeConstRef /*node*/,
+    float /*width*/,
+    YGMeasureMode /*widthMode*/,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/) {
+  return {40.0f, 40.0f};
+}
+
+static YGSize measureSide70(
+    YGNodeConstRef /*node*/,
+    float /*width*/,
+    YGMeasureMode /*widthMode*/,
+    float /*height*/,
+    YGMeasureMode /*heightMode*/) {
+  return {70.0f, 70.0f};
+}
+
+TEST(YogaTest, dirty_node_when_measure_func_changes) {
+  const YGNodeRef root = YGNodeNew();
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+  const YGNodeRef leaf = YGNodeNew();
+  YGNodeInsertChild(root, leaf, 0);
+  YGNodeSetMeasureFunc(leaf, measureSide40);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  static int dirtied;
+  dirtied = 0;
+  YGNodeSetDirtiedFunc(leaf, [](YGNodeConstRef /*node*/) { dirtied++; });
+
+  // Hosts set the same function again on every update
+  YGNodeSetMeasureFunc(leaf, measureSide40);
+  EXPECT_FALSE(YGNodeIsDirty(leaf));
+
+  YGNodeSetMeasureFunc(leaf, measureSide70);
+  EXPECT_TRUE(YGNodeIsDirty(leaf));
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  EXPECT_EQ(dirtied, 1);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetHeight(leaf), 70.0f);
+
+  YGNodeSetMeasureFunc(leaf, nullptr);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetHeight(leaf), 0.0f);
+
+  YGNodeSetMeasureFunc(leaf, nullptr);
+  EXPECT_FALSE(YGNodeIsDirty(leaf));
+  YGNodeSetMeasureFunc(leaf, measureSide40);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetHeight(leaf), 40.0f);
+
+  YGNodeFreeRecursive(root);
+}
+
+TEST(YogaTest, dirty_node_when_min_content_measure_func_changes) {
+  // The automatic minimum size on, so that a min-content width shows
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  const YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  YGNodeStyleSetWidth(root, 10);
+  const YGNodeRef leaf = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexShrink(leaf, 1);
+  YGNodeInsertChild(root, leaf, 0);
+  YGNodeSetMeasureFunc(leaf, measureSide40);
+  YGNodeSetMinContentMeasureFunc(leaf, measureSide40);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 40.0f);
+
+  YGNodeSetMinContentMeasureFunc(leaf, measureSide40);
+  EXPECT_FALSE(YGNodeIsDirty(leaf));
+
+  YGNodeSetMinContentMeasureFunc(leaf, measureSide70);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 70.0f);
+
+  // Without it, the measure function answers the min-content width
+  YGNodeSetMinContentMeasureFunc(leaf, nullptr);
+  EXPECT_TRUE(YGNodeIsDirty(root));
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 40.0f);
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
