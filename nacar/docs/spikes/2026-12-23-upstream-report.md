@@ -33,6 +33,15 @@ python3 nacar/bench/against_upstream.py --out build/upstream --head b7bf1618 \
   row and no scenario was one that it cannot run.
 - **Different output** takes 3 of the 103 scenarios out of the mean of
   instructions. None of the screen rows.
+- **Visits of nested trees** did not get better. Of 280 comparable cells the fork
+  makes as many visits as upstream in 265, fewer in 4 and more in 11, at most 24 %
+  more. Baseline grids give another layout from depth 8, so they cannot be
+  compared, and the fork visits up to 11 % more there. In several shapes the count
+  still grows exponentially with the depth, in both engines.
+- **A second run** of the whole command gave the same memory, library size, Chrome
+  and history figures, instruction counts within 7 of the first on the rows of
+  clones, and 1.47x in time (95 % 1.40 to 1.55, with 2 function orders and 1
+  round). Two runs of the visits gave the same counts.
 - **The percent trees that only upstream matches** show one gap. The one that was cut
   down (seed 448) is a column of automatic height holding an item with a flex basis
   of 10 px around 41 px of content. The fork gives the item 10, upstream 41 and
@@ -68,7 +77,8 @@ So the differences below come from the later commits and from what is counted:
   16,619.
 - **Histories:** the fork's four figures fell to 1,070, 1,113, 989 and 1,023.
 - **Chrome flex trees and type sizes:** the same.
-- **Library size, percent trees, allocations and results that are not finite:**
+- **Library size, percent trees, allocations, visits and results that are not
+  finite:**
   not in the earlier study.
 
 The speed figures of the earlier study were of trees of 2,000 nodes, and its
@@ -103,6 +113,7 @@ quoting a time.
 - **Time:** 1.47x faster (95 % 1.45 to 1.50), which is 32.2 % less time: the geometric mean of the cycles of 35 of 35 screen rows. Rows too noisy on their own: 30.
 - **Instructions:** 1.55x fewer (35.6 % less) over 35 of 35 screen rows.
 - **All scenarios:** 1.52x fewer instructions (34.4 % less), the geometric mean of 100 of 103.
+- **Visits of nested trees:** in 280 comparable cells the fork makes as many visits as upstream in 265, fewer in 4 and more in 11 (at most +23.9 %).
 - **Chrome, flex trees:** 90.8 % match, against 72.9 % upstream.
 - **Chrome, percent trees:** 72.1 % match, against 59.9 % upstream.
 - **Flex histories:** 2.7 % end unlike a new tree, against 32.4 % upstream.
@@ -111,6 +122,22 @@ quoting a time.
 ### What got worse
 
 - instructions, percent-200-owner-noise: 1,041 → 16,079
+- visits, errata none, baseline grids, new tree: at depth 12 (18,555 → 20,615, another layout), 16 (295,067 → 327,859, another layout)
+- visits, errata none, baseline grids, deepest text changed: at depth 12 (18,516 → 20,576, another layout), 16 (295,016 → 327,808, another layout)
+- visits, errata none, baseline grids, new width: at depth 8 (526 → 529, another layout), 12 (8,211 → 8,217, another layout), 16 (131,095 → 131,105, another layout)
+- visits, errata none, baseline rows, wrapping ones and columns in turn, new tree: at depth 32 (1,548 → 1,918)
+- visits, errata none, baseline rows, wrapping ones and columns in turn, deepest text changed: at depth 32 (1,438 → 1,439)
+- visits, errata none, baseline rows, wrapping ones and columns in turn, new width: at depth 24 (536 → 538)
+- visits, errata default, baseline rows, new tree: at depth 32 (34,203 → 34,274)
+- visits, errata default, baseline rows, deepest text changed: at depth 32 (35,483 → 35,544)
+- visits, errata default, baseline grids, new tree: at depth 12 (18,555 → 20,615, another layout), 16 (295,067 → 327,859, another layout)
+- visits, errata default, baseline grids, deepest text changed: at depth 12 (18,516 → 20,576, another layout), 16 (295,016 → 327,808, another layout)
+- visits, errata default, baseline grids, new width: at depth 8 (526 → 529, another layout), 12 (8,211 → 8,217, another layout), 16 (131,095 → 131,105, another layout)
+- visits, errata default, stretching rows under a baseline root, new tree: at depth 32 (31,378 → 31,451)
+- visits, errata default, stretching rows under a baseline root, deepest text changed: at depth 32 (35,644 → 35,681)
+- visits, errata default, stretching rows under a baseline root, new width: at depth 24 (5,814 → 5,857), 32 (65,024 → 65,046)
+- visits, errata default, baseline rows with a percentage minimum height, new tree: at depth 32 (34,203 → 34,274)
+- visits, errata default, baseline rows with a percentage minimum height, deepest text changed: at depth 32 (35,483 → 35,544)
 - memory, sizeof style: 160 → 176 bytes
 - memory, sizeof layout_results: 396 → 412 bytes
 - memory, sizeof config: 48 → 64 bytes
@@ -276,6 +303,73 @@ Cycles are of one CPU, user mode, 12 function orders and 3 rounds, interleaved; 
 | percent-200-owner-noise      |       1,041 |      16,079 |  0.06x | different output |
 
 A scenario or screen row where the fork allocates more, holds more bytes or asks for more measurements is under What got worse.
+
+### Visits of nested trees
+
+A visit is one node laid out or measured. Each level of a tree holds the next one, a leaf and a text leaf. A cell is upstream → fork. Each engine leaves a shape after its first depth past 60,000 visits: `stopped` marks the depths it did not run. † marks two layouts that differ, which is different work: such a cell is not counted as comparable.
+
+Errata none:
+
+| Shape                                            | Layout               |   Depth 4 |       Depth 8 |          Depth 12 |            Depth 16 |          Depth 24 |          Depth 32 |          Depth 48 |
+| :----------------------------------------------- | :------------------- | --------: | ------------: | ----------------: | ------------------: | ----------------: | ----------------: | ----------------: |
+| baseline rows                                    | new tree             |   30 → 30 |       54 → 54 |         101 → 101 |           138 → 138 |         205 → 205 |         270 → 270 |         398 → 398 |
+| baseline rows                                    | deepest text changed |   16 → 16 |       28 → 28 |           64 → 64 |             84 → 84 |         124 → 124 |         164 → 164 |         244 → 244 |
+| baseline rows                                    | new width            |     2 → 2 |       19 → 19 |           30 → 30 |             28 → 28 |           24 → 24 |           24 → 24 |           18 → 18 |
+| wrapping baseline rows                           | new tree             |   30 → 30 |       54 → 54 |           78 → 78 |           108 → 108 |         172 → 172 |         238 → 238 |         366 → 366 |
+| wrapping baseline rows                           | deepest text changed |   16 → 16 |       28 → 28 |           42 → 42 |             62 → 62 |         102 → 102 |         142 → 142 |         222 → 222 |
+| wrapping baseline rows                           | new width            |     2 → 2 |         2 → 2 |           10 → 10 |             18 → 18 |           34 → 34 |           50 → 50 |           82 → 82 |
+| columns and baseline rows in turn                | new tree             |   49 → 49 |     184 → 184 |         641 → 641 |       2,302 → 2,302 |   30,839 → 30,839 | stopped → stopped | stopped → stopped |
+| columns and baseline rows in turn                | deepest text changed |   36 → 36 |     158 → 158 |         603 → 603 |       2,252 → 2,252 |   75,857 → 75,857 | stopped → stopped | stopped → stopped |
+| columns and baseline rows in turn                | new width            |   19 → 19 |       64 → 64 |         235 → 235 |           869 → 869 | 119,818 → 119,818 | stopped → stopped | stopped → stopped |
+| baseline grids                                   | new tree             | 147 → 147 | 1,371 → 1,371 | 18,555 → 20,615 † | 295,067 → 327,859 † | stopped → stopped | stopped → stopped | stopped → stopped |
+| baseline grids                                   | deepest text changed | 112 → 112 | 1,344 → 1,344 | 18,516 → 20,576 † | 295,016 → 327,808 † | stopped → stopped | stopped → stopped | stopped → stopped |
+| baseline grids                                   | new width            |   41 → 41 |   526 → 529 † |   8,211 → 8,217 † | 131,095 → 131,105 † | stopped → stopped | stopped → stopped | stopped → stopped |
+| stretching rows under a baseline root            | new tree             |   41 → 41 |       81 → 81 |         133 → 133 |           187 → 187 |         281 → 281 |         371 → 371 |         547 → 547 |
+| stretching rows under a baseline root            | deepest text changed |   24 → 24 |       48 → 48 |           97 → 97 |           133 → 133 |         200 → 200 |         265 → 265 |         393 → 393 |
+| stretching rows under a baseline root            | new width            |     2 → 2 |       47 → 47 |           78 → 78 |             50 → 50 |           42 → 42 |           42 → 42 |           30 → 30 |
+| baseline rows, wrapping ones and columns in turn | new tree             |   42 → 42 |       89 → 89 |         145 → 145 |           268 → 268 |         780 → 780 |     1,548 → 1,918 |     5,073 → 5,073 |
+| baseline rows, wrapping ones and columns in turn | deepest text changed |   28 → 28 |       63 → 63 |         107 → 107 |           285 → 285 |         703 → 703 |     1,438 → 1,439 |     4,907 → 4,907 |
+| baseline rows, wrapping ones and columns in turn | new width            |     2 → 2 |         2 → 2 |           56 → 56 |           177 → 177 |         536 → 538 |     1,153 → 1,153 |     2,833 → 2,833 |
+| stretching wrapping rows under a baseline root   | new tree             |   49 → 49 |       89 → 89 |         129 → 129 |           244 → 244 |         662 → 662 |     1,326 → 1,326 |     3,204 → 3,204 |
+| stretching wrapping rows under a baseline root   | deepest text changed |   35 → 35 |       63 → 63 |         109 → 109 |           239 → 239 |         652 → 652 |     1,269 → 1,269 |     3,119 → 3,119 |
+| stretching wrapping rows under a baseline root   | new width            |     2 → 2 |         2 → 2 |           72 → 72 |           229 → 229 |         663 → 663 |     1,301 → 1,301 |     3,192 → 3,192 |
+| baseline rows with a percentage minimum height   | new tree             |   30 → 30 |       54 → 54 |         101 → 101 |           138 → 138 |         205 → 205 |         270 → 270 |         398 → 398 |
+| baseline rows with a percentage minimum height   | deepest text changed |   16 → 16 |       28 → 28 |           64 → 64 |             84 → 84 |         124 → 124 |         164 → 164 |         244 → 244 |
+| baseline rows with a percentage minimum height   | new width            |     2 → 2 |       19 → 19 |           30 → 30 |             28 → 28 |           24 → 24 |           24 → 24 |           18 → 18 |
+
+Errata default:
+
+| Shape                                            | Layout               |   Depth 4 |       Depth 8 |          Depth 12 |            Depth 16 |          Depth 24 |          Depth 32 |            Depth 48 |
+| :----------------------------------------------- | :------------------- | --------: | ------------: | ----------------: | ------------------: | ----------------: | ----------------: | ------------------: |
+| baseline rows                                    | new tree             |   38 → 38 |       89 → 89 |         282 → 282 |           610 → 610 |     3,234 → 3,234 |   34,203 → 34,274 | stopped → 4,300,003 |
+| baseline rows                                    | deepest text changed |   24 → 24 |       63 → 63 |         258 → 258 |           569 → 569 |     3,356 → 3,356 |   35,483 → 35,544 | stopped → 4,762,609 |
+| baseline rows                                    | new width            |     7 → 7 |       68 → 68 |         181 → 181 |           471 → 471 |     5,423 → 5,415 |   60,407 → 59,931 | stopped → 5,762,615 |
+| wrapping baseline rows                           | new tree             |   38 → 38 |       89 → 89 |         170 → 170 |           194 → 194 |         242 → 242 |         272 → 272 |           368 → 368 |
+| wrapping baseline rows                           | deepest text changed |   24 → 24 |       63 → 63 |           99 → 99 |           111 → 111 |         135 → 135 |         159 → 159 |           207 → 207 |
+| wrapping baseline rows                           | new width            |     7 → 7 |       13 → 13 |           29 → 29 |             45 → 45 |           77 → 77 |         109 → 109 |           173 → 173 |
+| columns and baseline rows in turn                | new tree             |   49 → 49 |     184 → 184 |         641 → 641 |       2,302 → 2,302 |   30,839 → 30,839 | 863,761 → 863,761 |   stopped → stopped |
+| columns and baseline rows in turn                | deepest text changed |   36 → 36 |     158 → 158 |         603 → 603 |       2,252 → 2,252 |   53,823 → 53,823 | 844,532 → 844,532 |   stopped → stopped |
+| columns and baseline rows in turn                | new width            |   19 → 19 |       64 → 64 |         235 → 235 |           869 → 869 |   41,537 → 41,537 | 596,335 → 596,335 |   stopped → stopped |
+| baseline grids                                   | new tree             | 147 → 147 | 1,371 → 1,371 | 18,555 → 20,615 † | 295,067 → 327,859 † | stopped → stopped | stopped → stopped |   stopped → stopped |
+| baseline grids                                   | deepest text changed | 112 → 112 | 1,344 → 1,344 | 18,516 → 20,576 † | 295,016 → 327,808 † | stopped → stopped | stopped → stopped |   stopped → stopped |
+| baseline grids                                   | new width            |   41 → 41 |   526 → 529 † |   8,211 → 8,217 † | 131,095 → 131,105 † | stopped → stopped | stopped → stopped |   stopped → stopped |
+| stretching rows under a baseline root            | new tree             |   48 → 48 |     125 → 125 |         349 → 349 |           737 → 737 |     3,399 → 3,399 |   31,378 → 31,451 |   stopped → stopped |
+| stretching rows under a baseline root            | deepest text changed |   33 → 33 |       98 → 98 |         327 → 327 |           715 → 715 |     3,583 → 3,583 |   35,644 → 35,681 |   stopped → stopped |
+| stretching rows under a baseline root            | new width            |     7 → 7 |     118 → 118 |         309 → 309 |           693 → 693 |     5,814 → 5,857 |   65,024 → 65,046 |   stopped → stopped |
+| baseline rows, wrapping ones and columns in turn | new tree             |   46 → 46 |     162 → 162 |         526 → 526 |       2,270 → 2,270 |   75,772 → 75,772 | stopped → stopped |   stopped → stopped |
+| baseline rows, wrapping ones and columns in turn | deepest text changed |   32 → 32 |     136 → 136 |         488 → 488 |       2,860 → 2,860 |   98,142 → 98,142 | stopped → stopped |   stopped → stopped |
+| baseline rows, wrapping ones and columns in turn | new width            |     9 → 9 |       26 → 26 |         434 → 434 |       2,833 → 2,833 | 100,823 → 100,823 | stopped → stopped |   stopped → stopped |
+| stretching wrapping rows under a baseline root   | new tree             |   56 → 56 |     136 → 136 |         270 → 270 |           630 → 630 |     1,657 → 1,657 |     2,571 → 2,571 |       5,006 → 5,006 |
+| stretching wrapping rows under a baseline root   | deepest text changed |   42 → 42 |     110 → 110 |         261 → 261 |           583 → 583 |     1,345 → 1,345 |     2,234 → 2,234 |       4,398 → 4,398 |
+| stretching wrapping rows under a baseline root   | new width            |     7 → 7 |       27 → 27 |         220 → 220 |           467 → 467 |     1,048 → 1,048 |     1,759 → 1,759 |       3,571 → 3,571 |
+| baseline rows with a percentage minimum height   | new tree             |   38 → 38 |       89 → 89 |         282 → 282 |           610 → 610 |     3,234 → 3,234 |   34,203 → 34,274 | stopped → 4,300,003 |
+| baseline rows with a percentage minimum height   | deepest text changed |   24 → 24 |       63 → 63 |         258 → 258 |           569 → 569 |     3,356 → 3,356 |   35,483 → 35,544 | stopped → 4,762,609 |
+| baseline rows with a percentage minimum height   | new width            |     7 → 7 |       68 → 68 |         181 → 181 |           471 → 471 |     5,423 → 5,415 |   60,407 → 59,931 | stopped → 5,762,615 |
+
+Not comparable:
+
+- baseline grids, errata none: another layout at depth 8, 12, 16.
+- baseline grids, errata default: another layout at depth 8, 12, 16.
 
 ### Memory
 
