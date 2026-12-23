@@ -9,6 +9,11 @@
 
 #include <yoga/Yoga.h>
 
+#if NACAR_ORACLE_HAS_DEPTH_LEAVES
+#include <yoga/node/Node.h>
+#endif
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -19,13 +24,15 @@
 #include "nacar/oracle/src/Layout.h"
 #include "nacar/oracle/src/Random.h"
 
-/** The depth axis of a run with RunOptions::depth. Its styles are edited from
- * each step's entropy, apart from the planner, so the 2D edits of a seed are
- * those of a run without them; the fresh tree copies the live depth styles. */
+/** The depth axis of a run with RunOptions::depth. Its styles and 3D measure
+ * functions are edited from each step's entropy, apart from the planner, so the
+ * 2D edits of a seed are those of a run without them; the fresh tree copies the
+ * live depth styles and functions. */
 
 namespace nacar::oracle {
 
 inline constexpr std::uint64_t DEPTH_SALT = 0xD3B7'4A2F'9C15'86E1ULL;
+inline constexpr std::uint64_t DEPTH_LEAF_SALT = 0x3A91'E6C4'07BD'52F9ULL;
 
 /** A node's depth and z, as bits. */
 using DepthValues = std::array<std::uint32_t, 2>;
@@ -122,7 +129,117 @@ inline void editDepth(
   }
 }
 
-/** Gives `to`, a node with no depth style yet, the depth style of `from`. */
+#if NACAR_ORACLE_HAS_DEPTH_LEAVES
+
+/** A model of the leaf's parameters, which shrinks as a whole to the depth it
+ * is offered. Its depth also shrinks with a box narrower than it. */
+inline YGSize3D solidSize(
+    const LeafParams& leaf,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  const float sum = leaf.width * 3.0F + leaf.height;
+  const float natural =
+      std::isfinite(sum) ? std::fabs(std::fmod(sum, 160.0F)) : 0.0F;
+  const float scale = depthMode != YGMeasureModeUndefined && natural > 0
+      ? std::min(1.0F, depth / natural)
+      : 1.0F;
+  const LeafParams scaled{
+      .width = leaf.width * scale, .height = leaf.height * scale};
+  const YGSize size =
+      measureParams(scaled, width, widthMode, height, heightMode);
+  const float crop = scaled.width > 0
+      ? std::clamp(size.width / scaled.width, 0.0F, 1.0F)
+      : 1.0F;
+  return {
+      .width = size.width,
+      .height = size.height,
+      .depth =
+          depthMode == YGMeasureModeExactly ? depth : natural * scale * crop};
+}
+
+inline YGSize3D measureSolid(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  return solidSize(
+      *static_cast<const LeafParams*>(YGNodeGetContext(node)),
+      width,
+      widthMode,
+      height,
+      heightMode,
+      depth,
+      depthMode);
+}
+
+/** The control of measureSolid: the depth offered changes none of its sizes. */
+inline YGSize3D measureSolidBlind(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float /*depth*/,
+    YGMeasureMode /*depthMode*/) {
+  return solidSize(
+      *static_cast<const LeafParams*>(YGNodeGetContext(node)),
+      width,
+      widthMode,
+      height,
+      heightMode,
+      YGUndefined,
+      YGMeasureModeUndefined);
+}
+
+/** The 3D measure function of a node, which the public API does not report. */
+inline YGMeasureFunc3D measureFunc3DOf(YGNodeConstRef node) {
+  const auto* record = facebook::yoga::resolveRef(node)->getDepth();
+  return record == nullptr ? nullptr : record->leaf.measure;
+}
+
+/** Gives some measured nodes of `nodes` a 3D measure function, and now and then
+ * one of them its 2D function back. The setters also make the node a text node,
+ * which the planner does not know about, so the node type is put back. */
+inline void editDepthLeaves(
+    std::uint64_t entropy,
+    const std::vector<YGNodeRef>& nodes,
+    bool blind) {
+  Random random{entropy ^ DEPTH_LEAF_SALT};
+  for (const auto node : nodes) {
+    if (!YGNodeHasMeasureFunc(node)) {
+      continue;
+    }
+    const auto type = YGNodeGetNodeType(node);
+    if (measureFunc3DOf(node) == nullptr) {
+      if (random.below(3) == 0) {
+        YGNodeSetMeasureFunc3D(node, blind ? measureSolidBlind : measureSolid);
+      }
+    } else if (random.below(32) == 0) {
+      YGNodeSetMeasureFunc(node, measureLeaf);
+      YGNodeMarkDirty(node);
+    }
+    YGNodeSetNodeType(node, type);
+  }
+}
+
+#else
+
+inline void editDepthLeaves(
+    std::uint64_t /*entropy*/,
+    const std::vector<YGNodeRef>& /*nodes*/,
+    bool /*blind*/) {}
+
+#endif
+
+/** Gives `to`, a node with no depth style yet, the depth style of `from` and,
+ * when it has one, its 3D measure function. */
 inline void copyDepthStyle(YGNodeConstRef from, YGNodeRef to) {
   const auto set =
       [](YGValue value, auto&& points, auto&& percent, auto&& automatic) {
@@ -176,6 +293,13 @@ inline void copyDepthStyle(YGNodeConstRef from, YGNodeRef to) {
   }
   YGNodeStyleSetDepthAlignItems(to, YGNodeStyleGetDepthAlignItems(from));
   YGNodeStyleSetDepthAlignSelf(to, YGNodeStyleGetDepthAlignSelf(from));
+#if NACAR_ORACLE_HAS_DEPTH_LEAVES
+  if (const auto measure = measureFunc3DOf(from)) {
+    const auto type = YGNodeGetNodeType(to);
+    YGNodeSetMeasureFunc3D(to, measure);
+    YGNodeSetNodeType(to, type);
+  }
+#endif
 }
 
 #else
@@ -200,6 +324,11 @@ inline void layoutWithDepth(
 inline void editDepth(
     std::uint64_t /*entropy*/,
     const std::vector<YGNodeRef>& /*nodes*/) {}
+
+inline void editDepthLeaves(
+    std::uint64_t /*entropy*/,
+    const std::vector<YGNodeRef>& /*nodes*/,
+    bool /*blind*/) {}
 
 inline void copyDepthStyle(YGNodeConstRef /*from*/, YGNodeRef /*to*/) {}
 
