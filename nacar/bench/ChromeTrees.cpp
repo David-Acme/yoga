@@ -170,7 +170,8 @@ int main(int argc, char** argv) {
     std::vector<Node> tree;
     const int size = 2 + pick(r, 6);
     const float width = static_cast<float>(80 + pick(r, 200));
-    const float height = pick(r, 2) ? static_cast<float>(60 + pick(r, 200)) : NAN;
+    const float height =
+        pick(r, 2) ? static_cast<float>(60 + pick(r, 200)) : NAN;
     for (int i = 0; i < size; i++) {
       Node node;
       node.parent = i != 0 ? pick(r, i) : -1;

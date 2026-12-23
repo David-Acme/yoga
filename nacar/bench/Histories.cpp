@@ -48,8 +48,8 @@ float length(Random& r, int n) {
 }
 
 float percent(Random& r) {
-  static constexpr std::array<float, 8> kValues =
-      {0, 10, 25, 33.3f, 50, 75, 100, 130};
+  static constexpr std::array<float, 8> kValues = {
+      0, 10, 25, 33.3f, 50, 75, 100, 130};
   return kValues[pick(r, 8)];
 }
 
@@ -172,8 +172,7 @@ void style(Random& r, YGNodeRef x, bool grid) {
       YGDisplayGrid};
   switch (pick(r, 30)) {
     case 0:
-      YGNodeStyleSetFlexDirection(
-          x, static_cast<YGFlexDirection>(pick(r, 4)));
+      YGNodeStyleSetFlexDirection(x, static_cast<YGFlexDirection>(pick(r, 4)));
       break;
     case 1:
       YGNodeStyleSetFlexWrap(x, static_cast<YGWrap>(pick(r, 3)));
@@ -245,8 +244,7 @@ void style(Random& r, YGNodeRef x, bool grid) {
       YGNodeStyleSetDisplay(x, kDisplays[pick(r, 5)]);
       break;
     case 24:
-      YGNodeStyleSetPositionType(
-          x, static_cast<YGPositionType>(pick(r, 3)));
+      YGNodeStyleSetPositionType(x, static_cast<YGPositionType>(pick(r, 3)));
       if (pick(r, 2)) {
         // Drawn in this order, so that every compiler draws the same history
         const float value = percent(r);
@@ -369,8 +367,10 @@ std::array<Result, 8> run(int seed, long errata, bool grid, int only) {
   const float height0 = 60 + length(r, 200);
   float width = pick(r, 4) ? width0 : NAN;
   float height = pick(r, 2) ? height0 : NAN;
-  static constexpr std::array<float, 4> kWidthSteps = {0.3f, -0.3f, 0.00005f, -7};
-  static constexpr std::array<float, 4> kHeightSteps = {0.3f, -0.3f, 0.00005f, 9};
+  static constexpr std::array<float, 4> kWidthSteps = {
+      0.3f, -0.3f, 0.00005f, -7};
+  static constexpr std::array<float, 4> kHeightSteps = {
+      0.3f, -0.3f, 0.00005f, 9};
   for (int step = 0; step < 8; step++) {
     if (step) {
       switch (pick(r, 6)) {
@@ -384,8 +384,8 @@ std::array<Result, 8> run(int seed, long errata, bool grid, int only) {
           width = std::isnan(width) ? width0 : width + kWidthSteps[pick(r, 4)];
           break;
         case 3:
-          height = std::isnan(height) ? height0
-                                      : height + kHeightSteps[pick(r, 4)];
+          height =
+              std::isnan(height) ? height0 : height + kHeightSteps[pick(r, 4)];
           break;
         default: {
           const int i = pick(r, size);
