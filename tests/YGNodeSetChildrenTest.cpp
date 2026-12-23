@@ -10,6 +10,7 @@
 #include <yoga/node/Node.h>
 
 #include <array>
+#include <cstdint>
 #include <stdexcept>
 #include <vector>
 
@@ -284,6 +285,19 @@ TEST(YogaTest, set_children_keeps_the_depth_of_the_children_it_keeps) {
   EXPECT_EQ(YGNodeLayoutGetZ(tree.children[0]), 2);
 }
 
+// The owner needs a depth record when any child has one, not only the last
+TEST(YogaTest, set_children_records_the_depth_of_a_child_before_a_flat_one) {
+  const YGNodeRef owner = YGNodeNew();
+  const std::array<YGNodeRef, 2> children{YGNodeNew(), YGNodeNew()};
+  YGNodeStyleSetDepth(children[0], 3);
+
+  YGNodeSetChildren(owner, children.data(), children.size());
+  YGNodeCalculateLayout3D(owner, 100, 100, YGUndefined, YGDirectionLTR);
+
+  EXPECT_EQ(YGNodeLayoutGetDepth(children[0]), 3);
+  YGNodeFreeRecursive(owner);
+}
+
 // A clone still says that it reads its z from its owner and has none, so the
 // owner it is given must make it forget that before it lays out
 TEST(YogaTest, set_children_forgets_the_depth_a_clone_read) {
@@ -315,6 +329,22 @@ TEST(YogaTest, set_children_lays_out_the_children_of_a_contents_child) {
   EXPECT_EQ(YGNodeLayoutGetHeight(root), 10);
   EXPECT_EQ(YGNodeLayoutGetWidth(item), 100);
   YGNodeFreeRecursive(root);
+}
+
+// A copy made while a call keeps the node is not left with the mark, which a
+// later call on that owner would take for its own
+TEST(YogaTest, set_children_mark_stays_out_of_readers_and_copies) {
+  facebook::yoga::Node owner;
+  auto* const self = &owner;
+  facebook::yoga::Node child;
+  child.storeOwner(
+      reinterpret_cast<facebook::yoga::Node*>(
+          reinterpret_cast<uintptr_t>(self) | 1U));
+
+  const facebook::yoga::Node copy{child};
+
+  EXPECT_EQ(child.getOwner(), self);
+  EXPECT_TRUE(copy.isOwnedBy(self));
 }
 
 // The C++ Node::setChildren changes the list alone, so a child that left it
