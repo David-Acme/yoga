@@ -36,22 +36,27 @@ const DepthStyle& depthStyle(YGNodeConstRef node) {
   return resolveRef(node)->getDepthStyle();
 }
 
-// The 2D measure function of a 3D leaf: the 3D one, at the depth offered
+// The 2D measure function of a 3D leaf: the 3D one, at the depth offered. A
+// display: contents child is offered nothing: the min-content walk measures it,
+// but the pass that offers does not reach it, so what it holds is out of date.
 YGSize measureWidthAndHeight(
     YGNodeConstRef node,
     float width,
     YGMeasureMode widthMode,
     float height,
     YGMeasureMode heightMode) {
-  const DepthLeaf& leaf = resolveRef(node)->getDepth()->leaf;
+  const Node& self = *resolveRef(node);
+  const DepthLeaf& leaf = self.getDepth()->leaf;
+  const bool boxless =
+      self.style().display() == Display::Contents && self.getOwner() != nullptr;
   const YGSize3D size = leaf.measure(
       node,
       width,
       widthMode,
       height,
       heightMode,
-      offeredDepth(leaf),
-      leaf.offeredMode);
+      boxless ? YGUndefined : offeredDepth(leaf),
+      boxless ? YGMeasureModeUndefined : leaf.offeredMode);
   return {.width = size.width, .height = size.height};
 }
 
