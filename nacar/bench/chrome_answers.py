@@ -12,7 +12,7 @@ but Python and Chrome.
 
 Usage:
   chrome_answers.py --trees <chrome-trees> --chrome <chrome> --out <file.xz>
-      [--percent] [--count N]
+      --set <0-4> --count N
 """
 
 import argparse
@@ -86,13 +86,12 @@ def main() -> int:
     parser.add_argument("--trees", required=True, type=os.path.abspath)
     parser.add_argument("--chrome", required=True)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--percent", action="store_true")
-    parser.add_argument("--count", type=int, help="8000, or 6000 with --percent")
+    parser.add_argument("--set", required=True, type=int, help="see ChromeTrees.cpp")
+    parser.add_argument("--count", required=True, type=int, help="seeds, from 1")
     args = parser.parse_args()
-    count = args.count or (6000 if args.percent else 8000)
 
     printed = subprocess.run(
-        [args.trees, str(int(args.percent)), "0", str(count), "html"],
+        [args.trees, str(args.set), "0", str(args.count), "html"],
         capture_output=True,
         text=True,
         check=True,

@@ -45,6 +45,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parents[1]
 sys.path.insert(0, str(BENCH))
+import check_size  # noqa: E402
 import run_scenarios  # noqa: E402
 
 UPSTREAM = "b38f93241eed496eeceeec049f4f9da6c4b86a86"
@@ -65,10 +66,15 @@ SCREEN_SHAPES = [
 SCREEN_OPERATIONS = [
     "full", "leaf-size", "leaf-style", "root-resize", "clone-leaf"
 ]
-# Name, percent flag of chrome-trees, answers file
-CHROME_SETS = [
-    ("flex", 0, "flex-159.txt.xz"),
-    ("percent", 1, "percent-159.txt.xz"),
+# The sets of ChromeTrees.cpp, by number. Each has its answers in chrome/
+CHROME_SETS = ["flex", "percent", "baseline", "features", "content"]
+# What each tree of these two sets adds to a plain one, by its seed modulo 16
+FEATURE_SETS = ["features", "content"]
+FEATURES = [
+    "nothing", "wrapping lines", "gaps", "auto margins", "borders",
+    "right to left", "absolute items", "order", "minimums and maximums",
+    "aspect ratio", "percentage sizes", "relative offsets", "margins",
+    "content-box", "wrapping lines and gaps", "wrapping lines and margins",
 ]
 ERRATA = {"none": 0, "default": -1}
 # The shapes of Visits.cpp, by number
@@ -325,14 +331,6 @@ def memory(engines: Dict[str, Engine], args, work: Path) -> dict:
     return result
 
 
-def size_of(library: Path) -> Dict[str, int]:
-    output = subprocess.run(
-        ["size", "-t", str(library)], capture_output=True, text=True, check=True
-    ).stdout.splitlines()
-    text, data, bss = (int(v) for v in output[-1].split()[:3])
-    return {"text": text, "data": data, "bss": bss}
-
-
 def version_of(compiler: str) -> str:
     return subprocess.run(
         [compiler, "--version"], capture_output=True, text=True, check=True
@@ -349,7 +347,7 @@ def size(engines: Dict[str, Engine], args, work: Path) -> dict:
                 built = Engine(
                     engine.commit, work / f"{name}-{Path(compiler).name}", compiler, args.jobs
                 )
-            sizes[name] = size_of(built.library)
+            sizes[name] = check_size.linked_code(str(built.library))
         result[version_of(compiler)] = sizes
     return result
 
@@ -375,15 +373,15 @@ def mismatches(chrome: Dict[str, List[float]], engine: Dict[str, List[float]]) -
 def chrome(engines: Dict[str, Engine], args, work: Path) -> dict:
     programs = {name: e.program("ChromeTrees.cpp") for name, e in engines.items()}
     result = {}
-    for set_name, percent, answers_file in CHROME_SETS:
-        with lzma.open(BENCH / "chrome" / answers_file, "rt") as f:
+    for number, set_name in enumerate(CHROME_SETS):
+        with lzma.open(BENCH / "chrome" / f"{set_name}-159.txt.xz", "rt") as f:
             expected = answers_of(f.read())
         jobs = [(mode, engine) for mode in ERRATA for engine in ENGINES]
 
         def differ(job):
             mode, engine = job
             output = subprocess.run(
-                [programs[engine], str(percent), str(ERRATA[mode]), str(len(expected))],
+                [programs[engine], str(number), str(ERRATA[mode]), str(len(expected))],
                 capture_output=True,
                 text=True,
             )
@@ -840,11 +838,11 @@ def size_report(results: dict, worse: List[str]) -> List[str]:
         return lines + ["Not run (`--sections size`).", ""]
     body = []
     for compiler, sizes in data.items():
-        up, fork = sizes["upstream"]["text"], sizes["fork"]["text"]
+        up, fork = sizes["upstream"], sizes["fork"]
         body.append([compiler, f"{up:,}", f"{fork:,}", f"{(fork / up - 1) * 100:+.1f} %"])
         if fork > up:
             worse.append(f"library size, {compiler}: {up:,} → {fork:,} bytes of code")
-    lines += ["Bytes of code of the static library (`size -t`), same flags.", ""]
+    lines += ["Bytes of code of the linked library, same flags.", ""]
     return lines + table(["Compiler", "Upstream", "Fork", "Change"], body) + [""]
 
 
@@ -853,14 +851,16 @@ def chrome_report(results: dict, worse: List[str], summary: List[str]) -> List[s
     data = results.get("chrome")
     if data is None:
         return lines + ["Not run (`--sections chrome`).", ""]
+
+    def matched(total: int, missed: int) -> str:
+        return f"{total - missed:,} ({(total - missed) / total * 100:.1f} %)"
+
     body = []
     for set_name, sets in data.items():
         total = sets["trees"]
         for mode in ERRATA:
             up, fork = sets[mode]["upstream"], sets[mode]["fork"]
-            body.append([set_name, mode] + [
-                f"{total - len(s):,} ({(total - len(s)) / total * 100:.1f} %)" for s in (up, fork)
-            ])
+            body.append([set_name, mode] + [matched(total, len(s)) for s in (up, fork)])
             lost = sorted(set(fork) - set(up))
             if lost:
                 worse.append(
@@ -873,7 +873,22 @@ def chrome_report(results: dict, worse: List[str], summary: List[str]) -> List[s
                     f"match, against {(total - len(up)) / total * 100:.1f} % upstream."
                 )
     lines += ["Trees where every box is within 0.1 of Chrome 159.", ""]
-    return lines + table(["Trees", "Errata", "Upstream", "Fork"], body, 2) + [""]
+    lines += table(["Trees", "Errata", "Upstream", "Fork"], body, 2) + [""]
+    for set_name in FEATURE_SETS:
+        if set_name not in data:
+            continue
+        total = data[set_name]["trees"]
+        body = []
+        for number, feature in enumerate(FEATURES):
+            trees = len(range(number or len(FEATURES), total + 1, len(FEATURES)))
+            missed = [
+                sum(seed % len(FEATURES) == number for seed in data[set_name]["none"][engine])
+                for engine in ENGINES
+            ]
+            body.append([feature] + [matched(trees, count) for count in missed])
+        lines += [f"The {set_name} trees by what they add to a plain one, without errata.", ""]
+        lines += table(["Feature", "Upstream", "Fork"], body) + [""]
+    return lines
 
 
 def history_report(results: dict, worse: List[str], summary: List[str]) -> List[str]:
