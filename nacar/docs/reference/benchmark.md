@@ -115,14 +115,18 @@ GCC decides what to inline for a whole translation unit, under limits on how
 far the unit and each large function may grow. `CalculateLayout.cpp` reaches
 them, so code added anywhere in it, cold code too, can take a hot call out of
 line and raise rows that the change does not touch. The hot functions therefore
-state the choice, with the two attributes of
+state the choice, with the attributes of
 [`Flatten.h`](../../../yoga/algorithm/Flatten.h)
-([record](../decisions/0038-inline-shape.md)):
+(records [0038](../decisions/0038-inline-shape.md) and
+[inline edges](../decisions/draft-inline-edges.md)):
 
 - `YOGA_FLATTEN` inlines every call in the function's body and the calls inside
   those: `measureNodeWithoutChildren`, `measureNodeWithFixedSize`,
   `distributeFreeSpaceFirstPass` and `SecondPass`, `justifyMainAxis`,
-  `sizeFlexLine` and `calculateFlexLine`.
+  `sizeFlexLine`, `calculateFlexLine`, `setLayoutEdges` and the item
+  constraints of a grid.
+- `YOGA_ALWAYS_INLINE` copies a function into every caller:
+  `paddingAndBorderForAxis`, `setLayoutEdges` and the rounding of a coordinate.
 - `YOGA_NOINLINE` is where that stops: `calculateLayoutInternal`, the
   min-content walk and the content sizing.
 
@@ -145,6 +149,12 @@ shows in the functions that the change edits. For the first, look at which
 calls GCC refused and why, with `-fopt-info-inline-missed` on the one file.
 Then mark the caller, not the callee: an attribute on a callee changes every
 site that calls it.
+
+An inline function in a header is the exception. The library holds one copy of
+it, from whichever unit the linker takes first, and each unit compiles its copy
+differently, so a change to one file can change what the code of another runs.
+`nm -CS` on the object files shows copies of different sizes. State the
+inlining of such a function on the function itself.
 
 `ctest -R library_size`, in a Release build with `NACAR_BENCH=ON` on Linux,
 fails when the library's code is above the ceiling of its compiler in
