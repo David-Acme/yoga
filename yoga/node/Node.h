@@ -191,7 +191,7 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   // Whether `node` is the owner, and whether there is one, without the cost of
-  // getOwner. They compare the word as stored: the mark of a kept child (Owner,
+  // getOwner. They compare the word as stored: the mark of a taken child (Owner,
   // below) equals no node and is not null, so it answers as the owner does for
   // every node but the owner, on which no call may run meanwhile
   bool isOwnedBy(const Node* node) const {
@@ -387,8 +387,10 @@ class YG_EXPORT Node : public ::YGNode {
 
   void setDirty(bool isDirty);
   void setChildren(const std::vector<Node*>& children);
-  // setChildren without the copy
-  void takeChildren(std::vector<Node*>&& children);
+  // setChildren without the copy. It also leaves every child owned by this node
+  // with no mark (Owner, below) and returns whether one of them has a depth
+  // record
+  bool takeChildren(std::vector<Node*>&& children);
   void setLayoutLastOwnerDirection(Direction direction);
   void setLayoutComputedFlexBasis(FloatOptional computedFlexBasis) {
     layout_.computedFlexBasis = computedFlexBasis;
@@ -487,8 +489,8 @@ class YG_EXPORT Node : public ::YGNode {
       float axisSize) const;
 
  private:
-  // YGNodeSetChildren sets the low bit of the owner of a child it keeps, for
-  // the length of the call, while other threads may hold the child. Neither a
+  // YGNodeSetChildren sets the low bit of the owner of each child it has taken,
+  // for the length of the call, while other threads may hold the child. Neither a
   // reader of the owner nor a copy of the node takes that bit
   struct Owner : NodeAtomic<Node*> {
     Owner() = default;

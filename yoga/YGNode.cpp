@@ -83,15 +83,36 @@ void leaveOwner(const yoga::Node* owner, const yoga::Node* child) {
 
 // The owner takes a child that another tree may still hold
 void joinOwner(const yoga::Node* owner, const yoga::Node* child) {
-  auto* const previous = child->getOwner();
-  if (child->isMarkedShared() || (previous != nullptr && previous != owner)) {
+  if (child->isMarkedShared() ||
+      (child->hasOwner() && !child->isOwnedBy(owner))) {
     child->markShared();
     owner->markShared();
   }
 }
 
-// What YGNodeSetChildren stores as the owner of a child it keeps, until it is
-// done. Only a call on that owner writes it, and getOwner drops the bit
+// The list of a node that has none, while nobody owns its children: the owner
+// written at once shows a second time in the list, so no mark is needed. False
+// at the first child with an owner, which only the marks can place
+bool takeUnownedChildren(
+    yoga::Node* owner,
+    const std::vector<yoga::Node*>& children) {
+  for (yoga::Node* child : children) {
+    if (child->hasOwner()) {
+      return false;
+    }
+    forgetBorrowedDepth(child);
+    // With no owner, only a child already shared has anything to join
+    if (child->isMarkedShared()) {
+      joinOwner(owner, child);
+    }
+    child->storeOwner(owner);
+  }
+  return true;
+}
+
+// What YGNodeSetChildren stores as the owner of a child it has taken into the
+// list, until it is done. Only a call on that owner writes it, and getOwner
+// drops the bit
 static_assert(alignof(yoga::Node) > 1);
 yoga::Node* keptMark(const yoga::Node* owner) {
   return reinterpret_cast<yoga::Node*>(reinterpret_cast<uintptr_t>(owner) | 1U);
@@ -329,45 +350,46 @@ void YGNodeSetChildren(
             return child->laysOutAs(*previous);
           });
 
-  // The children this node owns and keeps are marked, so that one walk of each
-  // list finds the others. Only they are written: another tree may be copying
-  // the rest. Until no mark is left, nothing below allocates, throws or calls
-  // the caller back
-  yoga::Node* const kept = keptMark(owner);
-  for (yoga::Node* child : childrenVector) {
-    if (child->isOwnedBy(owner)) {
+  // Until takeChildren has removed every mark, nothing below allocates, throws
+  // or calls the caller back
+  bool isListedTwice = false;
+  if (owner->getChildCount() > 0 ||
+      !takeUnownedChildren(owner, childrenVector)) {
+    // Each child of the new list is taken and left marked, so that a second
+    // time in the list and the old children that stay both show
+    yoga::Node* const kept = keptMark(owner);
+    // Read before a child of another tree joins: it says what the dropped ones,
+    // which leave first, were held by
+    const bool wasShared = owner->isMarkedShared();
+    for (yoga::Node*& child : childrenVector) {
+      if (!child->isOwnedBy(owner)) {
+        // Only an earlier turn of this loop can have written that
+        if (child->isOwnedBy(kept)) {
+          isListedTwice = true;
+          child = nullptr;
+          continue;
+        }
+        forgetBorrowedDepth(child);
+        joinOwner(owner, child);
+      }
       child->storeOwner(kept);
     }
-  }
-  for (auto* oldChild : owner->getChildren()) {
-    // Not a child that stays, which holds the mark
-    if (oldChild->isOwnedBy(owner)) {
-      leaveOwner(owner, oldChild);
-      detachOwnedChild(oldChild);
-    }
-  }
-  bool hasDepth = false;
-  bool isListedTwice = false;
-  for (yoga::Node*& child : childrenVector) {
-    if (!child->isOwnedBy(kept)) {
-      // Only an earlier turn of this loop can have written that
-      if (child->isOwnedBy(owner)) {
-        isListedTwice = true;
-        child = nullptr;
-        continue;
+    for (auto* oldChild : owner->getChildren()) {
+      // Owned, and not in the new list
+      if (oldChild->isOwnedBy(owner)) {
+        if (wasShared) {
+          leaveOwner(owner, oldChild);
+        }
+        detachOwnedChild(oldChild);
       }
-      forgetBorrowedDepth(child);
-      joinOwner(owner, child);
     }
-    child->storeOwner(owner);
-    hasDepth = hasDepth || child->getDepth() != nullptr;
-  }
-  if (isListedTwice) {
-    std::erase(childrenVector, nullptr);
+    if (isListedTwice) {
+      std::erase(childrenVector, nullptr);
+    }
   }
 
-  owner->takeChildren(std::move(childrenVector));
-  if (hasDepth) {
+  // Which removes the marks
+  if (owner->takeChildren(std::move(childrenVector))) {
     owner->ensureDepth();
   }
   if (isStale || isListedTwice) {

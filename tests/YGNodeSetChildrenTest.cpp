@@ -240,6 +240,22 @@ TEST(YogaTest, set_children_rejects_a_new_child_listed_twice) {
   expectChildren(tree, {first, added, second});
 }
 
+TEST(YogaTest, set_children_rejects_a_child_listed_twice_on_an_empty_node) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef first = YGNodeNew();
+  const YGNodeRef second = YGNodeNew();
+  const std::array<YGNodeRef, 3> list{first, second, first};
+
+  EXPECT_THROW(
+      YGNodeSetChildren(root, list.data(), list.size()), std::logic_error);
+  ASSERT_EQ(YGNodeGetChildCount(root), 2);
+  EXPECT_EQ(YGNodeGetChild(root, 0), first);
+  EXPECT_EQ(YGNodeGetChild(root, 1), second);
+  EXPECT_EQ(YGNodeGetOwner(first), root);
+  EXPECT_EQ(YGNodeGetOwner(second), root);
+  YGNodeFreeRecursive(root);
+}
+
 // Two swaps can leave a node twice for a moment
 TEST(YogaTest, set_children_rejects_the_list_two_swaps_left) {
   const Tree tree;
@@ -355,4 +371,18 @@ TEST(YogaTest, set_children_takes_back_a_child_the_cpp_list_let_go) {
   YGNodeSetChildren(tree.root, tree.children.data(), tree.children.size());
 
   expectChildren(tree, {tree.children[0], tree.children[1]});
+}
+
+// So a list on an empty node can hold new children and owned ones, and only the
+// second kind may show the owner once
+TEST(YogaTest, set_children_tells_a_child_let_go_from_one_listed_twice) {
+  const Tree tree;
+  const auto [first, second] = tree.children;
+  facebook::yoga::resolveRef(tree.root)->setChildren({});
+  const YGNodeRef added = YGNodeNew();
+  const std::array<YGNodeRef, 4> list{added, first, second, added};
+
+  EXPECT_THROW(
+      YGNodeSetChildren(tree.root, list.data(), list.size()), std::logic_error);
+  expectChildren(tree, {added, first, second});
 }

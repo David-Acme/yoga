@@ -280,9 +280,17 @@ void Node::setChildren(const std::vector<Node*>& children) {
   countContentsChildren();
 }
 
-void Node::takeChildren(std::vector<Node*>&& children) {
+bool Node::takeChildren(std::vector<Node*>&& children) {
   children_ = std::move(children);
-  countContentsChildren();
+  size_t contents = 0;
+  bool hasDepth = false;
+  for (Node* const child : children_) {
+    child->storeOwner(this);
+    contents += child->style().display() == Display::Contents ? 1 : 0;
+    hasDepth = hasDepth || child->getDepth() != nullptr;
+  }
+  contentsChildrenCount_ = contents;
+  return hasDepth;
 }
 
 void Node::countContentsChildren() {
