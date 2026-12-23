@@ -649,4 +649,14 @@ void Node::reset() {
   *this = Node{getConfig()};
 }
 
+size_t Node::countLayoutChildren() const {
+  size_t count = 0;
+  for (auto iter = getLayoutChildren().begin();
+       iter != getLayoutChildren().end();
+       ++iter) {
+    count++;
+  }
+  return count;
+}
+
 } // namespace facebook::yoga

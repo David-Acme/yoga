@@ -232,18 +232,13 @@ class YG_EXPORT Node : public ::YGNode {
   }
 
   size_t getLayoutChildCount() const {
-    if (contentsChildrenCount_ == 0) {
-      return children_.size();
-    } else {
-      size_t count = 0;
-      for (auto iter = getLayoutChildren().begin();
-           iter != getLayoutChildren().end();
-           ++iter) {
-        count++;
-      }
-      return count;
-    }
+    return contentsChildrenCount_ == 0 ? children_.size()
+                                       : countLayoutChildren();
   }
+
+  // getLayoutChildCount() of a node with display: contents children, out of
+  // line so that the other one is inlined
+  size_t countLayoutChildren() const;
 
   const Config* getConfig() const {
     return config_;
