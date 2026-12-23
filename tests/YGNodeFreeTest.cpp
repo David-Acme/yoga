@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/event/event.h>
+#include <yoga/node/Node.h>
 
 #include "util/TestUtil.h"
 
@@ -109,6 +110,46 @@ TEST(YogaTest, free_recursive_frees_a_later_child_listed_twice_once) {
 
   const std::vector<YGNodeConstRef> expected{first, twice, root};
   EXPECT_EQ(freedBy(root), expected);
+}
+
+// The count only picks how the children are walked, so no layout shows it
+TEST(YogaTest, remove_child_from_the_back_uncounts_a_contents_child) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef contents = YGNodeNew();
+  YGNodeStyleSetDisplay(contents, YGDisplayContents);
+  YGNodeInsertChild(root, YGNodeNew(), 0);
+  YGNodeInsertChild(root, contents, 1);
+
+  YGNodeRemoveChild(root, contents);
+
+  EXPECT_FALSE(facebook::yoga::resolveRef(root)->hasContentsChildren());
+  YGNodeFree(contents);
+  YGNodeFreeRecursive(root);
+}
+
+// The engine does not call Node::replaceChild by node, a C++ host can
+TEST(
+    YogaTest,
+    remove_child_takes_the_first_place_of_a_child_put_twice_by_replace) {
+  const YGNodeRef root = YGNodeNew();
+  const YGNodeRef twice = YGNodeNew();
+  const YGNodeRef between = YGNodeNew();
+  const YGNodeRef replaced = YGNodeNew();
+  YGNodeInsertChild(root, twice, 0);
+  YGNodeInsertChild(root, between, 1);
+  YGNodeInsertChild(root, replaced, 2);
+  facebook::yoga::resolveRef(root)->replaceChild(
+      facebook::yoga::resolveRef(replaced), facebook::yoga::resolveRef(twice));
+
+  YGNodeRemoveChild(root, twice);
+
+  ASSERT_EQ(YGNodeGetChildCount(root), 2);
+  EXPECT_EQ(YGNodeGetChild(root, 0), between);
+  EXPECT_EQ(YGNodeGetChild(root, 1), twice);
+  YGNodeRemoveChild(root, twice);
+  YGNodeFree(twice);
+  YGNodeFree(replaced);
+  YGNodeFreeRecursive(root);
 }
 
 TEST(YogaTest, remove_child_takes_the_first_place_of_a_child_listed_twice) {
