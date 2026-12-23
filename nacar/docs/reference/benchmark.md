@@ -129,6 +129,7 @@ shallow clone lacks it. `--head` and `--upstream` take any revision.
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- | :-----------: |
 | `speed`     | Instructions of every scenario and of the screen rows, under cachegrind                                                                       |      no       |
 | `cycles`    | Cycles of the screen rows in user mode, and the milliseconds they take at `--clock-ghz` (2 by default)                                        |      yes      |
+| `visits`    | Nodes laid out or measured in nested trees of depth 4 to 48 ([`Visits.cpp`](../../bench/Visits.cpp))                                          |      no       |
 | `memory`    | Type sizes, and heap bytes and allocations per node after a first layout                                                                      |      no       |
 | `size`      | Bytes of code of the library, with g++ and with `clang++` if it is there                                                                      |      no       |
 | `chrome`    | Random flex trees that match Chrome 159 within 0.1 ([`ChromeTrees.cpp`](../../bench/ChromeTrees.cpp))                                         |      no       |
@@ -146,6 +147,12 @@ a leaf changed in a clone. The overall figure is the geometric mean of the ratio
 of the rows that can be compared. A row is listed apart and left out of the mean
 if one engine cannot run it, or if the two give a different layout. **What got
 worse** lists every figure where the fork loses, in the means or not.
+
+**Visits** count the nodes laid out or measured, in eight shapes of nested trees:
+for the new tree, after its deepest text changes, and at a new width. They do not
+depend on the machine. An engine leaves a shape after its first depth past 60,000
+visits, since some shapes grow without end. A cell where the two engines give
+another layout is marked and not counted as comparable.
 
 Chrome's answers for the trees are kept in [`chrome/`](../../bench/chrome), so a
 run needs no browser.

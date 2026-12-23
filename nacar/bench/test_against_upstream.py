@@ -52,6 +52,37 @@ def figures():
     }
 
 
+def visited(counts, layout_hash="a"):
+    return {"visits": counts, "hashes": [layout_hash] * 3}
+
+
+def visits():
+    """Two shapes without errata; every other shape was not run."""
+    return {
+        "visits": {
+            "rows": {
+                "none": {
+                    "0": {
+                        "upstream": {
+                            "4": visited([40, 10, 30]),
+                            "8": visited([80, 20, 60]),
+                            "12": visited([90, 30, 70]),
+                        },
+                        "fork": {
+                            "4": visited([10, 15, 30]),
+                            "8": visited([1, 1, 1], "b"),
+                        },
+                    },
+                    "3": {
+                        "upstream": {"4": {"error": "no grid"}},
+                        "fork": {"4": visited([7, 7, 7])},
+                    },
+                }
+            }
+        }
+    }
+
+
 def section(report, title):
     return report.split(f"## {title}")[1].split("\n## ")[0]
 
@@ -98,8 +129,36 @@ class Report(unittest.TestCase):
         self.assertIn(f"**Time:** {mean:.2f}x faster (95 % ", self.report)
         self.assertIn(f"{(1 - 1 / mean) * 100:.1f} % less time", self.report)
 
+    def test_more_visits_show_as_worse(self):
+        worse = section(tool.render(visits(), [], 2.0), "What got worse")
+        where = f"visits, errata none, {tool.VISIT_SHAPES[0]}"
+        self.assertIn(f"{where}, deepest text changed: at depth 4 (10 \u2192 15)", worse)
+        self.assertIn(f"{where}, new tree: the fork did not reach depth 12", worse)
+        self.assertNotIn(f"{where}, new width: at depth", worse)
+
+    def test_visits_of_another_layout_are_marked_and_left_out_of_the_mean(self):
+        report = tool.render(visits(), [], 2.0)
+        table = section(report, "Visits of nested trees")
+        self.assertIn("80 \u2192 1 \u2020", table)
+        self.assertIn("90 \u2192 stopped", table)
+        # Only depth 4 compares: 40 to 10, 10 to 15, 30 to 30
+        self.assertIn(
+            "in 3 comparable cells the fork makes as many visits as upstream in 1, "
+            "fewer in 1 and more in 1 (at most +50.0 %)",
+            report,
+        )
+        self.assertIn(f"{tool.VISIT_SHAPES[0]}, errata none: another layout at depth 8", table)
+
+    def test_a_shape_without_visits_does_not_vanish(self):
+        table = section(tool.render(visits(), [], 2.0), "Visits of nested trees")
+        for name in tool.VISIT_SHAPES:
+            self.assertIn(f"| {name} | new tree |", table)
+        self.assertIn("fails \u2192 7", table)
+        self.assertIn(f"{tool.VISIT_SHAPES[3]}, errata none: upstream cannot run it: no grid", table)
+        self.assertIn("not run", table)
+
     def test_a_section_that_did_not_run_says_so(self):
-        for title in ("Memory", "Library size", "Match with Chrome", "Histories"):
+        for title in ("Visits of nested trees", "Memory", "Library size", "Match with Chrome", "Histories"):
             self.assertIn("Not run", section(self.report, title))
 
     def test_trees_and_histories_that_only_the_fork_loses_are_listed(self):

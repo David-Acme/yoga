@@ -13,7 +13,7 @@ trust it.
 
 Usage:
   against_upstream.py --out <dir> [--head REV] [--upstream REV]
-      [--sections speed,cycles,memory,size,chrome,histories] [--jobs N]
+      [--sections speed,cycles,visits,memory,size,chrome,histories] [--jobs N]
 
 Each section keeps its figures in <out>/<section>.json, and every run writes
 <out>/report.md from all of them, so sections can run one at a time. A section
@@ -56,7 +56,7 @@ FLAGS = [
     "-fdata-sections", "-fno-fast-math", "-ffp-contract=off",
 ]
 ENGINES = ["upstream", "fork"]
-SECTIONS = ["speed", "cycles", "memory", "size", "chrome", "histories"]
+SECTIONS = ["speed", "cycles", "visits", "memory", "size", "chrome", "histories"]
 # The median mobile page has 594 elements (Web Almanac 2024, Markup)
 SCREEN_NODES = 600
 SCREEN_SHAPES = [
@@ -71,6 +71,22 @@ CHROME_SETS = [
     ("percent", 1, "percent-159.txt.xz"),
 ]
 ERRATA = {"none": 0, "default": -1}
+# The shapes of Visits.cpp, by number
+VISIT_SHAPES = [
+    "baseline rows",
+    "wrapping baseline rows",
+    "columns and baseline rows in turn",
+    "baseline grids",
+    "stretching rows under a baseline root",
+    "baseline rows, wrapping ones and columns in turn",
+    "stretching wrapping rows under a baseline root",
+    "baseline rows with a percentage minimum height",
+]
+VISIT_DEPTHS = [4, 8, 12, 16, 24, 32, 48]
+VISIT_LAYOUTS = ["new tree", "deepest text changed", "new width"]
+# A shape stops after the first depth past this: the counts grow without end
+VISIT_LIMIT = 60000
+VISIT_TIMEOUT = 600
 HISTORY_CHUNK = 2000
 # Above this, in percent of the ratio, a row's 95 % interval is too wide to
 # trust it
@@ -430,6 +446,46 @@ def histories(engines: Dict[str, Engine], args, work: Path) -> dict:
     return result
 
 
+def visit_depths(program: str, errata: int, shape: int) -> dict:
+    cells: Dict[str, dict] = {}
+    for depth in VISIT_DEPTHS:
+        try:
+            output = subprocess.run(
+                [program, str(errata), str(shape), str(depth)],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=VISIT_TIMEOUT,
+            ).stdout.split()
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            cells[str(depth)] = {"error": str(error)[-200:]}
+            break
+        counts = [int(v) for v in output[:3]]
+        cells[str(depth)] = {"visits": counts, "hashes": output[3:]}
+        if max(counts) > VISIT_LIMIT:
+            break
+    return cells
+
+
+def visits(engines: Dict[str, Engine], args, work: Path) -> dict:
+    programs = {name: e.program("Visits.cpp") for name, e in engines.items()}
+    jobs = [
+        (mode, shape, engine)
+        for mode in ERRATA
+        for shape in range(len(VISIT_SHAPES))
+        for engine in ENGINES
+    ]
+    found = parallel(
+        args.jobs,
+        lambda j: visit_depths(programs[j[2]], ERRATA[j[0]], j[1]),
+        jobs,
+    )
+    rows: Dict[str, dict] = {}
+    for (mode, shape, engine), cells in zip(jobs, found):
+        rows.setdefault(mode, {}).setdefault(str(shape), {})[engine] = cells
+    return {"rows": rows}
+
+
 def ratio_interval(upstream: Sequence[float], fork: Sequence[float]) -> Tuple[float, float, float]:
     """Upstream over fork, with the 95 % interval of Fieller for two means
     (Kalibera and Jones 2013, equation 5)."""
@@ -651,6 +707,94 @@ def matrix_report(results: dict, worse: List[str], summary: List[str]) -> List[s
     return lines
 
 
+def visits_report(results: dict, worse: List[str], summary: List[str]) -> List[str]:
+    lines = ["## Visits of nested trees", ""]
+    rows = results.get("visits", {}).get("rows")
+    if rows is None:
+        return lines + ["Not run (`--sections visits`).", ""]
+    lines += [
+        "A visit is one node laid out or measured. Each level of a tree holds the "
+        "next one, a leaf and a text leaf. A cell is upstream → fork. Each engine "
+        f"leaves a shape after its first depth past {VISIT_LIMIT:,} visits: `stopped` "
+        "marks the depths it did not run. † marks two layouts that differ, which is "
+        "different work: such a cell is not counted as comparable.",
+        "",
+    ]
+    changes: List[float] = []  # The fork over upstream, of comparable cells
+    apart: List[str] = []
+    for mode in ERRATA:
+        body = []
+        for shape, name in enumerate(VISIT_SHAPES):
+            sides = rows.get(mode, {}).get(str(shape))
+            found: List[List[str]] = [[] for _ in VISIT_LAYOUTS]
+            more: List[List[str]] = [[] for _ in VISIT_LAYOUTS]
+            unreached = []
+            differ = []
+            for side, who in (("upstream", "upstream"), ("fork", "the fork")):
+                for cell in (sides or {}).get(side, {}).values():
+                    if "error" in cell:
+                        apart.append(f"- {name}, errata {mode}: {who} cannot run it: {cell['error']}")
+            for depth in VISIT_DEPTHS:
+                if sides is None:
+                    for texts in found:
+                        texts.append("not run")
+                    continue
+                up, fork = (sides.get(e, {}).get(str(depth)) for e in ENGINES)
+                have = [c is not None and "visits" in c for c in (up, fork)]
+                if have[0] and not have[1]:
+                    unreached.append(depth)
+                for layout in range(len(VISIT_LAYOUTS)):
+                    values = [
+                        f"{c['visits'][layout]:,}" if ok
+                        else "fails" if c else "stopped"
+                        for c, ok in zip((up, fork), have)
+                    ]
+                    other = all(have) and up["hashes"][layout] != fork["hashes"][layout]
+                    found[layout].append(
+                        f"{values[0]} → {values[1]}" + (" †" if other else "")
+                    )
+                    if not all(have):
+                        continue
+                    before, after = up["visits"][layout], fork["visits"][layout]
+                    if not other:
+                        changes.append(after / before)
+                    elif depth not in differ:
+                        differ.append(depth)
+                    if after > before:
+                        more[layout].append(
+                            f"{depth} ({before:,} → {after:,}{', another layout' if other else ''})"
+                        )
+            if differ:
+                apart.append(
+                    f"- {name}, errata {mode}: another layout at depth "
+                    f"{', '.join(map(str, differ))}."
+                )
+            for layout, what in enumerate(VISIT_LAYOUTS):
+                body.append([name, what] + found[layout])
+                where = f"visits, errata {mode}, {name}, {what}"
+                if more[layout]:
+                    worse.append(f"{where}: at depth {', '.join(more[layout])}")
+                if unreached:
+                    worse.append(
+                        f"{where}: the fork did not reach depth "
+                        f"{', '.join(map(str, unreached))}, which upstream did"
+                    )
+        lines += [f"Errata {mode}:", ""]
+        lines += table(["Shape", "Layout"] + [f"Depth {d}" for d in VISIT_DEPTHS], body, 2)
+        lines.append("")
+    if changes:
+        higher = [c for c in changes if c > 1]
+        rise = f" (at most +{(max(higher) - 1) * 100:.1f} %)" if higher else ""
+        summary.append(
+            f"- **Visits of nested trees:** in {len(changes):,} comparable cells the fork "
+            f"makes as many visits as upstream in {changes.count(1):,}, fewer in "
+            f"{sum(c < 1 for c in changes):,} and more in {len(higher):,}{rise}."
+        )
+    if apart:
+        lines += ["Not comparable:", ""] + apart + [""]
+    return lines
+
+
 def memory_report(results: dict, worse: List[str]) -> List[str]:
     lines = ["## Memory", ""]
     data = results.get("memory")
@@ -779,6 +923,7 @@ def render(results: dict, meta: List[str], clock: float) -> str:
     summary: List[str] = []
     detail = speed_report(results, clock, worse, summary)
     detail += matrix_report(results, worse, summary)
+    detail += visits_report(results, worse, summary)
     detail += memory_report(results, worse)
     detail += size_report(results, worse)
     detail += chrome_report(results, worse, summary)
@@ -843,6 +988,7 @@ def main() -> int:
     runners = {
         "speed": speed,
         "cycles": cycles,
+        "visits": visits,
         "memory": memory,
         "size": size,
         "chrome": chrome,
