@@ -2,7 +2,7 @@
 
 > **Dated study.** Upstream is `b38f9324` (2026-12-10), the commit this fork
 > started from. Head is `81b11008` on `integrate`, 565 commits later. Nothing here is
-> overtaken yet. What changed and why is in
+> overtaken yet; the cycles are of a later commit. What changed and why is in
 > [changes from upstream](../changes-from-upstream.md).
 
 ## Question
@@ -35,6 +35,29 @@ result for the other size. Head computes the exact one, by
 [decision](../decisions/0031-containers-exact-sizes.md). `CacheReusesNearbySizes` brings the old answer
 back.
 
+## Time
+
+Added later the same day, with `a2b13787` as head: 99 commits further, with the hot
+functions [flattened](../decisions/0038-inline-shape.md). Core cycles per node on
+one core of a Ryzen 7 5825U with other builds frozen. Each engine was linked in 14
+different orders, so that a lucky placement of the code does not decide the result, and
+the two took turns. The last column is two standard errors of the change in cycles.
+
+| Scenario                | Upstream |  Head | Cycles | Instructions | Error |
+| ----------------------- | -------: | ----: | -----: | -----------: | ----: |
+| list, 2000, first       |    1,311 | 1,096 |   -16% |         -19% |  1.4% |
+| flat, 2000, first       |    1,062 |   841 |   -21% |         -21% |  2.4% |
+| nested, 2000, first     |    2,916 | 2,483 |   -15% |         -19% |  0.9% |
+| text, 2000, first       |    7,253 | 5,685 |   -22% |         -21% |  1.0% |
+| flat, 2000, one leaf    |      712 |   478 |   -33% |         -34% |  1.6% |
+| nested, 2000, one leaf  |      410 |   251 |   -39% |         -45% |  0.8% |
+| text, 2000, one leaf    |      721 |   487 |   -32% |         -32% |  1.2% |
+| text, 2000, root's size |    6,967 | 5,060 |   -27% |         -27% |  1.3% |
+
+Time follows the instructions within a few points. Where it falls short, in
+nested and list trees, the rest is likely time spent waiting for memory, which this
+run did not separate.
+
 ## Results
 
 | Check                                                             |       Upstream |          Head |
@@ -65,7 +88,6 @@ few nodes use moved to a [separate block](../reference/node-storage.md).
 
 ## Not measured
 
-- Time and cycles. The machine was busy, and instructions do not show cache
-  misses.
+- Cycles of the other 95 scenarios, and cache misses on their own.
 - Clang and MSVC.
 - Memory of a built tree beyond the types above.
