@@ -117,14 +117,18 @@ YGSize measureEmulated(
     float height,
     YGMeasureMode heightMode) {
   const Leaf& leaf = *leafOf(node);
+  // The min-content walk measures a display: contents child, which is offered
+  // nothing
+  const bool boxless = YGNodeStyleGetDisplay(node) == YGDisplayContents &&
+      YGNodeGetOwner(const_cast<YGNodeRef>(node)) != nullptr;
   const YGSize3D size = solid(
       leaf.natural,
       width,
       widthMode,
       height,
       heightMode,
-      leaf.limit,
-      leaf.limitMode);
+      boxless ? YGUndefined : leaf.limit,
+      boxless ? YGMeasureModeUndefined : leaf.limitMode);
   return {size.width, size.height};
 }
 
@@ -865,6 +869,8 @@ TEST(YogaTest, depth_of_random_trees_agrees_with_a_direct_solver) {
 
 TEST(YogaTest, depth_of_random_3d_leaves_agrees_with_a_direct_solver) {
   const YGConfigRef config = YGConfigNew();
+  // The automatic minimum size on: its min-content walk measures leaves too
+  YGConfigSetErrata(config, YGErrataNone);
   // The boxes read back are then the ones that were measured
   YGConfigSetPointScaleFactor(config, 0);
   size_t offers = 0;
@@ -958,6 +964,8 @@ TEST(YogaTest, depth_of_random_3d_leaves_agrees_with_a_direct_solver) {
 // 2D layout remembers is all the history a 3D one has
 TEST(YogaTest, depth_of_random_3d_leaves_lays_out_2d_as_a_host_would) {
   const YGConfigRef config = YGConfigNew();
+  // The automatic minimum size on: its min-content walk measures leaves too
+  YGConfigSetErrata(config, YGErrataNone);
   size_t changed = 0;
   for (uint32_t seed = 0; seed < 500; seed++) {
     Fuzzer deep{seed, config, true};
