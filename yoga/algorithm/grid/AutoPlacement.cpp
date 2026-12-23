@@ -17,11 +17,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
-#include <numeric>
-#include <optional>
 #include <span>
 #include <string>
 #include <tuple>
@@ -95,61 +95,63 @@ SearchPosition denseSearchStart(
   return gridStart;
 }
 
-// What GridTemplateAreas::find gives, the first area of a name. A long list
-// that many items ask for is sorted once and searched by halves
+// What GridTemplateAreas::find gives, the first area of a name. When many items
+// ask a long list, the names go once into a hash table held in the call
 class NamedAreas {
  public:
   NamedAreas(const GridTemplateAreas& templateAreas, size_t itemCount)
       : areas_(templateAreas),
-        isSorted_(std::min(templateAreas.areas.size(), itemCount) >= kSorted) {}
-
-  // byName_ may point into inline_ and copy_
-  NamedAreas(const NamedAreas&) = delete;
-  NamedAreas& operator=(const NamedAreas&) = delete;
+        isHashed_(
+            templateAreas.areas.size() >= kFewest &&
+            templateAreas.areas.size() <= kMost && itemCount >= kFewest) {}
 
   const GridNamedArea* find(const std::string& name) {
-    if (!isSorted_) {
+    if (!isHashed_) {
       return areas_.find(name);
     }
-    if (byName_.empty()) [[unlikely]] {
-      sort();
+    if (mask_ == 0) [[unlikely]] {
+      fill();
     }
-    const auto nameOf = [&](uint32_t index) -> const std::string& {
-      return areas_.areas[index].name;
-    };
-    const auto found = std::ranges::lower_bound(byName_, name, {}, nameOf);
-    return found != byName_.end() && nameOf(*found) == name
-        ? &areas_.areas[*found]
-        : nullptr;
+    const uint16_t number = slotOf(name);
+    return number != 0 ? &areas_.areas[number - 1U] : nullptr;
   }
 
  private:
-  // With fewer areas or items, the sort costs more than the searches it saves
-  static constexpr size_t kSorted = 48;
-  static constexpr size_t kInlineCapacity = 256;
+  // With fewer areas or items, filling the table costs more than it saves
+  static constexpr size_t kFewest = 16;
+  // What the table holds without allocating, in 2 KB
+  static constexpr size_t kMost = 512;
 
-  void sort() {
-    const size_t count = areas_.areas.size();
-    if (count <= kInlineCapacity) {
-      byName_ = std::span(inline_).first(count);
-    } else {
-      byName_ = copy_.emplace(count);
+  // The slot of the name, or the free one where it goes. A slot holds the place
+  // of an area in the list, counted from 1, and 0 while it is free
+  uint16_t& slotOf(const std::string& name) {
+    const size_t hash = std::hash<std::string>{}(name);
+    size_t at = hash & mask_;
+    while (slots_[at] != 0 && areas_.areas[slots_[at] - 1U].name != name) {
+      at = (at + 1) & mask_;
     }
-    std::iota(byName_.begin(), byName_.end(), uint32_t{0});
-    // Equal names stay in the order of the list, without the buffer that
-    // std::stable_sort allocates
-    std::ranges::sort(byName_, [&](uint32_t a, uint32_t b) {
-      const int order = areas_.areas[a].name.compare(areas_.areas[b].name);
-      return order != 0 ? order < 0 : a < b;
-    });
+    return slots_[at];
+  }
+
+  void fill() {
+    // At most half of the slots are taken, so every search ends
+    const size_t size = std::bit_ceil(2 * areas_.areas.size());
+    mask_ = size - 1;
+    std::fill_n(slots_.begin(), size, uint16_t{0});
+    uint16_t number = 0;
+    for (const GridNamedArea& area : areas_.areas) {
+      number++;
+      // The first area of a name keeps its slot
+      if (uint16_t& slot = slotOf(area.name); slot == 0) {
+        slot = number;
+      }
+    }
   }
 
   const GridTemplateAreas& areas_;
-  bool isSorted_;
-  // The indices of the areas, by name
-  std::span<uint32_t> byName_;
-  std::array<uint32_t, kInlineCapacity> inline_;
-  std::optional<std::vector<uint32_t>> copy_;
+  bool isHashed_;
+  size_t mask_ = 0;
+  std::array<uint16_t, 2 * kMost> slots_;
 };
 
 } // namespace

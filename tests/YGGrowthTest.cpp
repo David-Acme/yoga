@@ -51,8 +51,9 @@ YGNodeRef parentOf(size_t count) {
   return parent;
 }
 
-// A grid of one column whose rows are areas, each with the item of its name
-YGNodeRef gridOfNamedRows(size_t count) {
+// A grid of one column whose rows are areas, each with an item placed by its
+// name or by its lines
+YGNodeRef gridOfRows(size_t count, bool byName) {
   const YGNodeRef grid = YGNodeNew();
   YGNodeStyleSetDisplay(grid, YGDisplayGrid);
   YGNodeStyleSetGridTemplateAreasCount(grid, count, 1, count);
@@ -61,7 +62,14 @@ YGNodeRef gridOfNamedRows(size_t count) {
     const auto row = static_cast<int>(i + 1);
     YGNodeStyleSetGridTemplateArea(grid, i, name.c_str(), row, row + 1, 1, 2);
     const YGNodeRef item = YGNodeNew();
-    YGNodeStyleSetGridArea(item, name.c_str());
+    if (byName) {
+      YGNodeStyleSetGridArea(item, name.c_str());
+    } else {
+      YGNodeStyleSetGridRowStart(item, row);
+      YGNodeStyleSetGridRowEnd(item, row + 1);
+      YGNodeStyleSetGridColumnStart(item, 1);
+      YGNodeStyleSetGridColumnEnd(item, 2);
+    }
     YGNodeStyleSetHeight(item, 1);
     YGNodeInsertChild(grid, item, i);
   }
@@ -174,16 +182,24 @@ TEST(YogaTest, growth_of_freeing_a_tree) {
       32000);
 }
 
+// What the names add to a layout of the same grid placed by lines. The whole
+// layout would hide it
 TEST(YogaTest, growth_of_placing_items_by_area_name) {
   expectSameCostPerChild(
-      [](size_t count) {
-        const YGNodeRef grid = gridOfNamedRows(count);
-        const auto instructions = countInstructions([&] {
-          YGNodeCalculateLayout(grid, 100, YGUndefined, YGDirectionLTR);
-        });
-        YGNodeFreeRecursive(grid);
-        return instructions;
+      [](size_t count) -> std::optional<uint64_t> {
+        std::optional<uint64_t> instructions[2];
+        for (const bool byName : {false, true}) {
+          const YGNodeRef grid = gridOfRows(count, byName);
+          instructions[byName ? 1 : 0] = countInstructions([&] {
+            YGNodeCalculateLayout(grid, 100, YGUndefined, YGDirectionLTR);
+          });
+          YGNodeFreeRecursive(grid);
+        }
+        if (!instructions[0] || !instructions[1]) {
+          return std::nullopt;
+        }
+        return *instructions[1] - *instructions[0];
       },
-      200,
-      2000);
+      32,
+      512);
 }

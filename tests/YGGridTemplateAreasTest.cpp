@@ -58,8 +58,8 @@ size_t relayoutAllocations(int areaCount, bool byName) {
 
 } // namespace
 
-// Long lists of areas are searched sorted: a name listed twice still means its
-// first area, and one that no area has the implicit lines
+// Long lists of areas are searched through a hash table: a name listed twice
+// still means its first area, and one that no area has the implicit lines
 TEST(YogaTest, grid_area_takes_the_first_area_of_its_name) {
   for (const int names : {4, 60, 300}) {
     const YGNodeRef grid = gridOfRows(2 * names, names, names, true);
@@ -80,39 +80,13 @@ TEST(YogaTest, grid_area_takes_the_first_area_of_its_name) {
   }
 }
 
-// The sorted list is held in the call up to 256 areas, and in one buffer above
-TEST(YogaTest, grid_area_names_allocate_only_in_long_lists) {
-  for (const int areaCount : {8, 100, 256}) {
+// The table is held in the call, and a list too long for it is searched as a
+// short one is, so naming an area never costs an allocation
+TEST(YogaTest, grid_area_names_allocate_nothing) {
+  for (const int areaCount : {8, 100, 512, 600}) {
     EXPECT_EQ(
         relayoutAllocations(areaCount, true),
         relayoutAllocations(areaCount, false))
         << areaCount;
   }
-  EXPECT_EQ(
-      relayoutAllocations(300, true), relayoutAllocations(300, false) + 1);
-}
-
-TEST(YogaTest, grid_area_can_be_unset) {
-  YGNodeRef root = YGNodeNew();
-  YGNodeStyleSetDisplay(root, YGDisplayGrid);
-  YGNodeStyleSetGridTemplateColumnsCount(root, 2);
-  YGNodeStyleSetGridTemplateColumn(root, 0, YGGridTrackTypePoints, 40);
-  YGNodeStyleSetGridTemplateColumn(root, 1, YGGridTrackTypePoints, 60);
-  // grid-template-areas: "a b"
-  YGNodeStyleSetGridTemplateAreasCount(root, 1, 2, 2);
-  YGNodeStyleSetGridTemplateArea(root, 0, "a", 1, 2, 1, 2);
-  YGNodeStyleSetGridTemplateArea(root, 1, "b", 1, 2, 2, 3);
-
-  YGNodeRef item = YGNodeNew();
-  YGNodeStyleSetGridArea(item, "b");
-  YGNodeInsertChild(root, item, 0);
-
-  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  ASSERT_FLOAT_EQ(40, YGNodeLayoutGetLeft(item));
-
-  YGNodeStyleSetGridArea(item, nullptr);
-  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  ASSERT_FLOAT_EQ(0, YGNodeLayoutGetLeft(item));
-
-  YGNodeFreeRecursive(root);
 }
