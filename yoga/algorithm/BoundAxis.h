@@ -17,6 +17,9 @@
 
 namespace facebook::yoga {
 
+// Copied into its callers: the linker keeps one copy of an inline function for
+// all units, and each unit compiles it differently
+YOGA_ALWAYS_INLINE
 inline float paddingAndBorderForAxis(
     const yoga::Node* const node,
     const FlexDirection axis,

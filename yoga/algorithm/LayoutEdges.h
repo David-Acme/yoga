@@ -20,8 +20,8 @@ struct MarginAxis {
 
 // Writes the margins, borders and paddings of `node` for a direction and owner
 // width, and returns its margins along each axis.
-YOGA_ALWAYS_INLINE
-inline MarginAxis setLayoutEdges(
+// Flattened too, or GCC takes some of the style reads out of line
+YOGA_FLATTEN YOGA_ALWAYS_INLINE inline MarginAxis setLayoutEdges(
     yoga::Node* const node,
     const Direction direction,
     const float ownerWidth) {

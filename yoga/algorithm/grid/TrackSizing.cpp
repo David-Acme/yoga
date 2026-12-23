@@ -11,6 +11,7 @@
 #include <yoga/algorithm/Baseline.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/PixelGrid.h>
 #include <yoga/algorithm/grid/GridLayout.h>
 #include <yoga/numeric/Comparison.h>
@@ -1485,6 +1486,8 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
       item, containingBlockWidth, containingBlockHeight);
 }
 
+// Flattened: runs for every grid item
+YOGA_FLATTEN
 TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
     const GridItem& item,
     float containingBlockWidth,
