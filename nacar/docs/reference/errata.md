@@ -66,7 +66,10 @@ A new bit below 31 is part of `Classic` and `All` without any edit.
   `flex-direction: row-reverse`, right to left, an absolute child with a
   horizontal inset had the grid's offset subtracted again in each pass, with bit
   27 on ([decision](../decisions/0021-grid-absolute-static-position.md)). It now
-  has the value of one pass.
+  has the value of one pass;
+- a percentage padding or margin in the floor of a fit-content wrapping row,
+  with the experimental `WebFlexBasis`, which now counts as zero
+  ([decision](../decisions/draft-min-content-percentages.md)).
 
 ## Effect on the cache
 

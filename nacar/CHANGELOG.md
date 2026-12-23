@@ -43,6 +43,13 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A percentage padding or margin inside a box whose min-content width is being
+  found counts as zero in it, as in browsers. It changes the automatic minimum
+  size, a fit-content row wider than its space and, with `WebFlexBasis`, a
+  wrapping row sized to fit, in every errata mode, `Classic` included.
+- A layout after another no longer differs from a new tree through a min-content
+  width: after a change of the owner width, and where a percentage leaves a
+  width that is float residue.
 - An item of a grid, or of grid lanes with their experimental feature on, with
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a

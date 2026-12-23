@@ -90,7 +90,11 @@ Related code:
 - `Baseline.cpp`: baseline alignment.
 - `AbsoluteLayout.cpp`: absolute children, laid out by their containing block.
 - `MinContent.h`: min-content sizes, used by the automatic minimum size when the
-  `MinSizeUndefinedInsteadOfAuto` erratum is off.
+  `MinSizeUndefinedInsteadOfAuto` erratum is off, by a fit-content row wider
+  than its space when `FitContentRowKeepsMaxContentWidth` is off, and by the
+  floor of a fit-content wrapping row under `WebFlexBasis`. A percentage padding
+  or margin of a box inside the one being sized counts as zero in its width
+  ([css-sizing-3 §5.2.1](https://www.w3.org/TR/css-sizing-3/#cyclic-percentage-contribution)).
 
 ## Size limits
 
