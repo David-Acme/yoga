@@ -667,6 +667,26 @@ TEST(YogaTest, depth_limit_of_a_2d_layout_is_that_of_the_last_3d_one) {
   EXPECT_OFFER(model, YGMeasureModeAtMost, 40.0f);
 }
 
+// The limit is what a 2D layout offers until the next 3D one, so a new 3D
+// function inherits it. A leaf that was not 3D has none to give
+TEST(YogaTest, depth_limit_is_kept_by_a_change_of_3d_function) {
+  Model model;
+  Tree tree;
+  const YGNodeRef leaf = Tree::add(tree.root, model);
+  tree.layout(40);
+  YGNodeSetMeasureFunc3D(leaf, rigid);
+  YGNodeCalculateLayout(tree.root, 200, 100, YGDirectionLTR);
+  EXPECT_OFFER(model, YGMeasureModeAtMost, 40.0f);
+
+  for (const YGMeasureFunc between : {YGMeasureFunc{flat}, YGMeasureFunc{}}) {
+    tree.layout(40);
+    YGNodeSetMeasureFunc(leaf, between);
+    YGNodeSetMeasureFunc3D(leaf, fit);
+    YGNodeCalculateLayout(tree.root, 200, 100, YGDirectionLTR);
+    EXPECT_NO_OFFER(model);
+  }
+}
+
 // The function is asked after the 2D layout, with the content box of the node
 // as laid out, which the host draws. The unrounded size that 2D keeps can
 // depend on the layouts before it.

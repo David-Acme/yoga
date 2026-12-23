@@ -31,6 +31,10 @@ struct Leaf {
   YGSize3D natural{};
   bool deep{true};
   std::vector<std::pair<float, YGMeasureMode>> offers;
+  // Which of two 3D functions, which measure alike, and which one the host
+  // installed last
+  bool other{false};
+  bool installedOther{false};
   // A host that stands in for the engine with 2D functions only: the limit it
   // says the leaf has, and whether it installed the 3D leaf's stand-in
   bool emulated{false};
@@ -92,6 +96,18 @@ YGSize3D measureSolid(
       leaf.natural, width, widthMode, height, heightMode, depth, depthMode);
 }
 
+YGSize3D measureSolidToo(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  return measureSolid(
+      node, width, widthMode, height, heightMode, depth, depthMode);
+}
+
 YGSize measureFlat(
     YGNodeConstRef node,
     float width,
@@ -147,14 +163,18 @@ void setLeafFunc(YGNodeRef node) {
     YGNodeMarkDirty(node);
     leaf.installed = false;
   } else if (!leaf.emulated) {
-    YGNodeSetMeasureFunc3D(node, measureSolid);
+    YGNodeSetMeasureFunc3D(node, leaf.other ? measureSolidToo : measureSolid);
   } else if (!had || !leaf.installed) {
     YGNodeSetMeasureFunc(node, measureEmulated);
     YGNodeMarkDirty(node);
     leaf.installed = true;
     leaf.limit = YGUndefined;
     leaf.limitMode = YGMeasureModeUndefined;
+  } else if (leaf.installedOther != leaf.other) {
+    // From one 3D function to another: the host keeps the limit
+    YGNodeMarkDirty(node);
   }
+  leaf.installedOther = leaf.other;
 }
 
 // The slow and direct solver. It keeps nothing between questions and reads only
@@ -632,7 +652,7 @@ class Fuzzer {
 
   // Changes what a childless node measures, or whether it does
   void editLeaf(YGNodeRef node) {
-    switch (pick(4)) {
+    switch (pick(5)) {
       case 0:
         YGNodeSetMeasureFunc3D(node, nullptr);
         break;
@@ -642,6 +662,11 @@ class Fuzzer {
         break;
       case 2:
         leaf(node).deep = true;
+        setLeafFunc(node);
+        break;
+      case 3:
+        leaf(node).deep = true;
+        leaf(node).other = !leaf(node).other;
         setLeafFunc(node);
         break;
       default:
@@ -985,9 +1010,11 @@ TEST(YogaTest, depth_of_random_3d_leaves_lays_out_2d_as_a_host_would) {
       const auto nodes = deep.nodes();
       const auto expected = flat.nodes();
       ASSERT_EQ(nodes.size(), expected.size());
+      // A 2D layout of the 3D tree offers what the last 3D one did
+      const bool only2D = host() % 3 == 0;
       const Solver solver{flat.root(), around};
       for (const auto node : expected) {
-        if (!isDeepLeaf(node) || !solver.shown(node)) {
+        if (only2D || !isDeepLeaf(node) || !solver.shown(node)) {
           continue;
         }
         const auto [limit, mode] = solver.offered(node);
@@ -1001,7 +1028,12 @@ TEST(YogaTest, depth_of_random_3d_leaves_lays_out_2d_as_a_host_would) {
         }
       }
       YGNodeCalculateLayout(flat.root(), width, 100, YGDirectionLTR);
-      YGNodeCalculateLayout3D(deep.root(), width, 100, around, YGDirectionLTR);
+      if (only2D) {
+        YGNodeCalculateLayout(deep.root(), width, 100, YGDirectionLTR);
+      } else {
+        YGNodeCalculateLayout3D(
+            deep.root(), width, 100, around, YGDirectionLTR);
+      }
       for (size_t i = 0; i < nodes.size(); i++) {
         ASSERT_EQ(results2D(nodes[i]), results2D(expected[i]))
             << describe(seed, step, i);
