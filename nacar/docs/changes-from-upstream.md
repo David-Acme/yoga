@@ -833,7 +833,10 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** no issue or pull request recorded.
 - **Effect:** no change of any layout. Fewer instructions, more code
   ([figures](decisions/0038-inline-shape.md)).
-- **Decision:** [what is inlined](decisions/0038-inline-shape.md).
+- **Decision:** [what is inlined](decisions/0038-inline-shape.md) and
+  [the edges and the grid item limits](decisions/0042-inline-edges.md), which
+  flattens `setLayoutEdges` and the item constraints of a grid and copies
+  `paddingAndBorderForAxis` into its callers.
 
 ### Percentages in a min-content width
 
