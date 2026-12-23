@@ -94,6 +94,17 @@ YGSize3D rigid(
       depthMode);
 }
 
+YGSize3D asDeepAsHigh(
+    YGNodeConstRef /*node*/,
+    float width,
+    YGMeasureMode /*widthMode*/,
+    float height,
+    YGMeasureMode /*heightMode*/,
+    float /*depth*/,
+    YGMeasureMode /*depthMode*/) {
+  return {width, height, height};
+}
+
 // Another function, for the tests that replace one
 YGSize3D twiceAsDeep(
     YGNodeConstRef node,
@@ -318,6 +329,42 @@ TEST(YogaTest, depth_that_is_no_number_from_a_measure_function) {
       EXPECT_TRUE(std::isfinite(YGNodeLayoutGetZ(leaf))) << depth;
     }
   }
+}
+
+TEST(YogaTest, depth_that_is_no_number_is_logged) {
+  static int warnings;
+  static float returned;
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetLogger(
+      config,
+      [](YGConfigConstRef /*config*/,
+         YGNodeConstRef /*node*/,
+         YGLogLevel level,
+         const char* /*format*/,
+         va_list /*args*/) {
+        warnings += level == YGLogLevelWarn ? 1 : 0;
+        return 0;
+      });
+  for (const float depth : {10.0f, 0.0f, -5.0f, YGUndefined}) {
+    returned = depth;
+    warnings = 0;
+    const YGNodeRef leaf = YGNodeNewWithConfig(config);
+    YGNodeSetMeasureFunc3D(
+        leaf,
+        [](YGNodeConstRef /*node*/,
+           float /*width*/,
+           YGMeasureMode /*widthMode*/,
+           float /*height*/,
+           YGMeasureMode /*heightMode*/,
+           float /*depth*/,
+           YGMeasureMode /*depthMode*/) -> YGSize3D {
+          return {10.0f, 10.0f, returned};
+        });
+    YGNodeCalculateLayout3D(leaf, 200, 100, YGUndefined, YGDirectionLTR);
+    EXPECT_EQ(warnings, depth >= 0.0f ? 0 : 1) << depth;
+    YGNodeFree(leaf);
+  }
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, depth_limit_is_exact_where_the_depth_is_known) {
@@ -740,6 +787,69 @@ TEST(YogaTest, depth_of_a_leaf_is_kept_until_the_node_is_marked_dirty) {
   EXPECT_EQ(model.calls, 4);
   YGNodeCalculateLayout3D(tree.root, 200, 100, YGUndefined, YGDirectionRTL);
   EXPECT_EQ(model.calls, 5);
+}
+
+// A box can change around a leaf that stays clean
+TEST(YogaTest, depth_of_a_leaf_follows_a_box_that_stretches) {
+  Tree tree;
+  YGNodeStyleSetFlexDirection(tree.root, YGFlexDirectionRow);
+  YGNodeStyleSetHeight(tree.root, 40);
+  const YGNodeRef leaf = Tree::add(tree.root);
+  YGNodeStyleSetWidth(leaf, 30);
+  YGNodeSetMeasureFunc3D(leaf, asDeepAsHigh);
+  tree.layout();
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 40.0f);
+
+  YGNodeStyleSetHeight(tree.root, 70);
+  EXPECT_FALSE(YGNodeIsDirty(leaf));
+  tree.layout();
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 70.0f);
+}
+
+// A node taken out of its parent is dirty already, and YGNodeMarkDirty is then
+// the only word that its content changed
+TEST(YogaTest, depth_of_a_leaf_marked_dirty_while_out_of_the_tree) {
+  Model model;
+  Tree tree;
+  const YGNodeRef leaf = Tree::add(tree.root, model);
+  tree.layout();
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 80.0f);
+
+  YGNodeRemoveChild(tree.root, leaf);
+  EXPECT_TRUE(YGNodeIsDirty(leaf));
+  model.depth = 60;
+  YGNodeMarkDirty(leaf);
+  YGNodeInsertChild(tree.root, leaf, 0);
+  tree.layout();
+  EXPECT_EQ(YGNodeLayoutGetDepth(leaf), 60.0f);
+}
+
+// With FlexBasisKeptBetweenPasses a basis measured from content outlives its
+// layout, so marking a leaf whose limit changed has to drop it
+TEST(YogaTest, depth_limit_that_changes_drops_a_kept_flex_basis) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataFlexBasisKeptBetweenPasses);
+  Model model;
+  model.width = 100;
+  const YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+  const YGNodeRef leaf = YGNodeNewWithConfig(config);
+  const YGNodeRef other = YGNodeNewWithConfig(config);
+  for (const YGNodeRef child : {leaf, other}) {
+    YGNodeStyleSetFlexBasis(child, 0);
+    YGNodeStyleSetFlexGrow(child, 1);
+    YGNodeInsertChild(root, child, YGNodeGetChildCount(root));
+  }
+  YGNodeSetContext(leaf, &model);
+  YGNodeSetMeasureFunc3D(leaf, fit);
+
+  YGNodeCalculateLayout3D(root, YGUndefined, 100, 40, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 50.0f);
+  YGNodeCalculateLayout3D(root, 300, 100, 80, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(leaf), 150.0f);
+  EXPECT_EQ(YGNodeLayoutGetWidth(other), 150.0f);
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
 }
 
 TEST(YogaTest, depth_of_a_leaf_follows_its_config) {
