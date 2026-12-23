@@ -841,13 +841,15 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   the square of the children. A list that named a node twice was accepted, and
   freeing that node left a pointer to freed memory.
 - **Changed:** the call marks the owned children that stay and walks each list
-  once. A repeat is a fatal error. `yoga/YGNode.{h,cpp}` and
-  `yoga/node/Node.{h,cpp}`.
+  once. A repeat is a fatal error. The mark is the owner with its low bit set,
+  which `getOwner` and a copy of a node drop; layout asks `isOwnedBy` and
+  `hasOwner`, which need not. `yoga/YGNode.{h,cpp}`, `yoga/node/Node.{h,cpp}`,
+  `yoga/node/NodeAtomic.h` and `yoga/algorithm/`.
 - **Upstream:** the code at `b38f9324` searches and accepts repeats; no issue or
   pull request recorded.
-- **Effect:** the same 10,000 children cost 0.62 million instructions instead of
-  188 million (GCC -O3). Building a list of 100 on an empty node costs 4,905
-  instead of 3,924. No layout changes.
+- **Effect:** the same 10,000 children cost 0.65 million instructions instead of
+  188 million (GCC -O3). Building a list of 100 on an empty node costs 5,207
+  instead of 3,926. No layout changes.
 - **Decision:** [linear child lists](decisions/draft-set-children-linear.md).
 
 ## Tools
@@ -888,8 +890,8 @@ These can conflict on an upstream merge.
 | `tests/YGMaxContentRootTest.cpp`, one test                          | Frees the tree before the node a swap let go of                                      | `7e4d421d`                                                                                     |
 | new `tests/YGNodeSwapChildTest.cpp`                                 | Children replaced by a swap                                                          | `05763c69`, `23365604`, `11ab5591`, `51cc2333`, `a09e1e29`, `9dc626f0`, `0f66d64a`, `d06bcc4f` |
 | `tests/YGNodeSetChildrenTest.cpp`                                   | The cache and the dropped children of a new list                                     | `70c1a8fb`, `4d6feeab`                                                                         |
-| `tests/YGNodeSetChildrenTest.cpp`                                   | Linear child lists                                                                   | `fc2bf3c9`, `68cb90dd`, `3aa0c514`                                                             |
-| `tests/YGSharedTreeThreadsTest.cpp`                                 | Linear child lists                                                                   | `fc2bf3c9`                                                                                     |
+| `tests/YGNodeSetChildrenTest.cpp`                                   | Linear child lists                                                                   | `fc2bf3c9`, `68cb90dd`, `3aa0c514`, `45a5a2a5`                                                 |
+| `tests/YGSharedTreeThreadsTest.cpp`                                 | Linear child lists                                                                   | `fc2bf3c9`, `1c8f64aa`                                                                         |
 | `tests/NodeSizeTest.cpp`, new `tests/YGNodeDepth*Test.cpp`          | The depth axis                                                                       | with [its commits](#an-optional-depth-axis)                                                    |
 | new `tests/YGConfigChangeTest.cpp`, `tests/YGConfigThreadsTest.cpp` | Configurations that change below a node, and on several threads                      | `9df8af92`, `c401cd00`, `5b05f9f5`, `109b9e89`                                                 |
 | `tests/YGPersistentNodeCloningTest.cpp`, one comment                | It described the config version that a cache holds                                   | `c401cd00`                                                                                     |
