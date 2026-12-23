@@ -272,13 +272,8 @@ inline MinContentSize measureOrWalkMinContentMainSize(
   layout.setMinContentResolvesAgainstOwnerWidth(
       dimension(requestedAxis), resolvesAgainstOwnerWidth);
   layout.minContentGeneration[axisIndex] = generationCount;
-  // As memoizedMinContentSize() reads it. Calling it here made GCC outline
-  // other functions of the layout pass: 2 % more instructions in flat trees.
-  minContent += node->style().computeFlexStartPaddingAndBorder(
-                    requestedAxis, direction, ownerWidth) +
-      node->style().computeFlexEndPaddingAndBorder(
-          requestedAxis, direction, ownerWidth);
-  return {minContent, resolvesAgainstOwnerWidth};
+  return memoizedMinContentSize(
+      node, requestedAxis, ownerDirection, ownerWidth);
 }
 
 inline MinContentSize computeChildMinContentMainSize(
