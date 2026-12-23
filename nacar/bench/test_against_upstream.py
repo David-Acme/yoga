@@ -6,6 +6,7 @@
 
 """The report of against_upstream.py, on figures made up here."""
 
+import statistics
 import sys
 import unittest
 from pathlib import Path
@@ -85,15 +86,16 @@ class Report(unittest.TestCase):
         matrix = section(self.report, "Instructions of every")
         self.assertIn("not measured with upstream", matrix)
 
-    def test_only_comparable_and_quiet_rows_are_in_the_means(self):
+    def test_noise_does_not_take_a_row_out_of_the_mean(self):
         self.assertIn("too noisy", self.row(NOISY))
         self.assertIn("the output differs", self.speed)
-        out = [SLOWER, NO_UPSTREAM, OTHER_OUTPUT, MISSING, NOISY]
-        kept = len(ROWS) - len(out) + 1
+        kept = len(ROWS) - 3  # No upstream, other output, not measured
         self.assertIn(f"cycles of {kept} of {len(ROWS)} screen rows", self.report)
-        # The slower row counts: (2^(kept - 1) / 1.5)^(1 / kept)
-        mean = (2 ** (kept - 1) * (2 / 3)) ** (1 / kept)
-        self.assertIn(f"**Time:** {mean:.2f}x faster", self.report)
+        self.assertIn("Rows too noisy on their own: 1.", self.report)
+        # For each order the geometric mean of the rows, then as one row
+        fork = [100 * (3 * noisy / 100) ** (1 / kept) for noisy in (50, 150, 100)]
+        mean = 200 / statistics.mean(fork)
+        self.assertIn(f"**Time:** {mean:.2f}x faster (95 % ", self.report)
 
     def test_a_section_that_did_not_run_says_so(self):
         for title in ("Memory", "Library size", "Match with Chrome", "Histories"):

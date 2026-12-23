@@ -497,12 +497,14 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
             f"and {measured['rounds']} rounds, interleaved; load {min(measured['load']):.0f} "
             f"to {max(measured['load']):.0f}. Milliseconds are cycles at {clock:g} GHz. "
             f"A row whose 95 % interval is wider than {NOISE_LIMIT:g} % is too noisy to "
-            "trust and stays out of the mean.",
+            "trust on its own. It stays in the mean, because leaving noisy rows out "
+            "keeps mostly the long ones.",
             "",
         ]
     body = []
     apart = []
-    in_cycles: List[float] = []
+    in_cycles: List[Tuple[List[float], List[float]]] = []
+    noisy_rows = 0
     in_instructions: List[float] = []
     for row in screen_rows():
         name = name_of(row)
@@ -548,8 +550,9 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
                 if noisy:
                     needed = math.ceil(len(ups) * half**2) if math.isfinite(half) else None
                     note = "too noisy" + (f", about {needed} orders for 1 %" if needed else "")
-                elif reason is None:
-                    in_cycles.append(ratio)
+                if reason is None:
+                    in_cycles.append((ups, forks))
+                    noisy_rows += noisy
                 if high < 1:
                     worse.append(f"cycles, {name}: {times(ratio)} ({low:.2f} to {high:.2f})")
                 elif ratio < 1:
@@ -557,6 +560,8 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
         if reason:
             apart.append(f"- `{name}`: {reason}.")
             note = "not in the mean"
+        elif note:
+            note = f"yes, {note}"
         body.append(cells + cycle_cells + [note or "yes"])
     lines += table(
         ["Tree", "Operation", "Instr. upstream", "Instr. fork", "Fewer",
@@ -567,12 +572,20 @@ def speed_report(results: dict, clock: float, worse: List[str], summary: List[st
     )
     lines.append("")
     if in_cycles:
+        # One geometric mean of the rows for each function order, so that the
+        # interval carries what the rows of one linked program share
+        ups, forks = (
+            [geometric_mean(order) for order in zip(*(row[side] for row in in_cycles))]
+            for side in (0, 1)
+        )
+        ratio, low, high = ratio_interval(ups, forks)
         summary.append(
-            f"- **Time:** {times(geometric_mean(in_cycles))} faster, the geometric mean of the "
-            f"cycles of {len(in_cycles)} of {len(screen_rows())} screen rows."
+            f"- **Time:** {times(ratio)} faster (95 % {low:.2f} to {high:.2f}), the geometric "
+            f"mean of the cycles of {len(in_cycles)} of {len(screen_rows())} screen rows. "
+            f"Rows too noisy on their own: {noisy_rows}."
         )
     elif measured:
-        summary.append("- **Time:** no screen row was both comparable and quiet enough.")
+        summary.append("- **Time:** no screen row can be compared.")
     if in_instructions:
         summary.append(
             f"- **Instructions:** {times(geometric_mean(in_instructions))} fewer over "

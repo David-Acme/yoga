@@ -144,9 +144,8 @@ A **screen row** is a tree of 600 nodes (the median mobile page has 594 elements
 and each of: first layout, one leaf's size, one leaf's style, the root's size, and
 a leaf changed in a clone. The overall figure is the geometric mean of the ratios
 of the rows that can be compared. A row is listed apart and left out of the mean
-if one engine cannot run it, if the two give a different layout, or if it is too
-noisy. **What got worse** lists every figure where the fork loses, the means
-included or not.
+if one engine cannot run it, or if the two give a different layout. **What got
+worse** lists every figure where the fork loses, in the means or not.
 
 ### Cycles
 
@@ -168,6 +167,10 @@ over one median for each function order. A row whose interval is wider than 2 %
 of the ratio is **too noisy**: it says how many function orders would give 1 %,
 and the interval narrows with the square root of that number. Run the section on
 a quiet machine, or with more `--links`.
+
+A noisy row stays in the overall mean. Short rows are the noisiest, so leaving
+them out would report the long ones alone. The interval of the overall figure
+takes one geometric mean of all rows for each function order.
 
 ## Inlining
 
