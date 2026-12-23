@@ -6,9 +6,6 @@
 > fixes, the two percentage rules and their small trees.
 >
 > **Overtaken:** nothing yet.
->
-> **Still to be counted:** 226 of the trees are not grouped. See
-> [what is left to count](#what-is-left-to-count).
 
 ## Question
 
@@ -46,7 +43,7 @@ The 1,672 trees of the last row that miss Chromium. Each is counted once.
 | percentage width or flex basis in a box sized by its content         | 19    | no branch          |
 | either of the two rules above, as both re-lay the box                | 134   | no branch          |
 | percentage padding or margin in a min-content height (not confirmed) | 48    | no branch          |
-| not grouped                                                          | 226   | no branch          |
+| [counted later](#the-226-trees-no-branch-or-probe-explained)         | 226   | no branch          |
 
 `baseline`, `percent-rounding`, `margins-grid` and `grow-frozen` fix none of
 these trees.
@@ -121,8 +118,18 @@ Chromium: A 0 0 100 100
 Yoga:     A 0 0 100 0
 ```
 
-Not confirmed as a count: the probe that passes the row's content width down
-gains 48 trees and loses 54, so the width it passes is wrong in some of them.
+The probe that passes the width on offer down gains 48 trees and loses 54. The 54
+have a box that is not stretched, so it is narrower than the width on offer:
+
+```text
+root (column, width 100, align-items: flex-start) { A (row, flex-basis 0, flex-shrink 0) { B { margin-top: 100% } } }
+Chromium: A is 0 wide and 0 high
+Probe:    A 100 high
+```
+
+It is one mechanism with the 48: the height walk does not know the width the box
+takes. It has none for the items of a row, and the width on offer for a box that
+is not stretched. `MinContent.h` states the second limit.
 
 ## Probes and what each gains
 
@@ -148,9 +155,12 @@ width or over the width offered, and then again at that width as a definite one.
      the probe does not do.
    - Risk: high. A second layout of a box can repeat at every depth, so the
      measurement cache has to answer it.
-   - Legacy output: it changes fresh layouts. `ContentSizedPercentWidthUnresolved`
-     (512) is the same rule for the root and is in the default errata, so sharing
-     it needs no new bit and keeps legacy output.
+   - Legacy output: it changes fresh layouts, so by
+     [decision 0003](../decisions/0003-errata-policy.md) it applies by
+     default. `ContentSizedPercentWidthUnresolved` (512) is the same rule for the
+     root and is in the default errata, so it cannot be shared: a default
+     configuration would not get the fix. Bit 19, the legacy sizing of a box by
+     its content, is in Classic only and can.
    - Cost: a scan of the children of each box sized by its content, and one more
      layout where one of them has a percentage.
 2. **Percentage base of a row's items in the min-content height walk.** Up to 48
@@ -162,6 +172,33 @@ width or over the width offered, and then again at that width as a definite one.
      `MinSizeUndefinedInsteadOfAuto` turns off in the default errata. It also
      serves content-sized rows, so check that path before deciding on a bit.
    - Cost: in the walk only.
+
+## The 226 trees no branch or probe explained
+
+Counted later the same day, with one more probe and with each tree laid out
+again after removing one feature. A tree is counted in the first group that
+applies. The last column lays the same trees out with the engine of
+`cyclic-percent` at `fe7a3204`, which has the first fix below.
+
+| Group                                                         | Trees | Match `cyclic-percent` |
+| ------------------------------------------------------------- | ----- | ---------------------- |
+| match with the shrink factor weighted by the inner flex base  | 95    | 0                      |
+| match once the automatic minimum is removed (minimums of `0`) | 111   | 57                     |
+| match once vertical percentages are removed                   | 6     | 1                      |
+| match once `max-*` or horizontal percentages are removed      | 13    | 0                      |
+| match once another single feature is removed                  | 1     | 0                      |
+| **total**                                                     | 226   | 58                     |
+
+- The first group is a known gap:
+  [css-flexbox-1 §9.7](https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths)
+  weighs a shrink factor by the inner flex base size, and Yoga includes padding
+  and border in it.
+- The other groups say which feature a tree needs in order to differ, not which
+  function is wrong.
+- One shape was counted apart: an item with a vertical percentage in a stretched
+  row, inside a column sized by its content. 28 of the 6,000 trees have it, 4 of
+  these 226 and 6 of the 387 that the percentage probes gain. Removing its
+  percentages makes none of the still differing ones match.
 
 ## Trees from measurement reuse
 
@@ -183,11 +220,8 @@ decision.
 
 ## What is left to count
 
-- The 226 trees no branch and no probe explains. Their minimal trees show at
-  least: a vertical percentage that leaves a box too tall or too short, a
-  percentage flex basis beside padding, padding larger than `max-width`, and 21
-  trees with no percentage at all. None of these has a count or a function yet.
-- Why the row walk probe loses 54 trees.
+- A function for each group of
+  [the 226](#the-226-trees-no-branch-or-probe-explained) other than the first.
 - How much of the first fix the column flex basis adds.
 - The legacy errata for both fixes: the probes ran with no errata only.
 
