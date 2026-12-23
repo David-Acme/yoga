@@ -153,8 +153,8 @@ bool isDeepLeaf(YGNodeConstRef node) {
 }
 
 // Installs the function that the context of a leaf says it has
-// Every change of function marks the node dirty: YGNodeSetMeasureFunc3D does it
-// by itself, and YGNodeSetMeasureFunc leaves it to its host
+// The 2D setter gets a YGNodeMarkDirty of its own: a change of content, also
+// where the function stays
 void setLeafFunc(YGNodeRef node) {
   Leaf& leaf = *leafOf(node);
   const bool had = YGNodeHasMeasureFunc(node);

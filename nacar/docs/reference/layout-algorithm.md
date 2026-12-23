@@ -275,7 +275,12 @@ subtree alone.
 
 ## Dirty nodes
 
-A style setter marks its node dirty only when the value changes.
+A style setter marks its node dirty only when the value changes. So do
+`YGNodeSetMeasureFunc` and `YGNodeSetMinContentMeasureFunc`
+([decision](../decisions/0045-measure-func-dirty.md)). The same function set
+again changes nothing, and a change of content still needs `YGNodeMarkDirty`. In
+the Java and JavaScript bindings, the function that counts is the host's.
+`YGNodeSetBaselineFunc` and `YGNodeSetAlwaysFormsContainingBlock` mark nothing.
 `markDirtyAndPropagate` marks the node, drops its computed flex basis, and
 repeats this on the owner. It stops at a node that is already dirty. So a clean
 node must never have a dirty descendant.

@@ -539,7 +539,12 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
       YogaNative.jni_YGNodeStyleSetAspectRatioJNI(nativePointer, value)
     }
 
+  // The native function is one for every Java function, so core sees that it
+  // changed only when it is taken away first
   override fun setMeasureFunction(measureFunction: YogaMeasureFunction?) {
+    if (this.measureFunction != null && this.measureFunction !== measureFunction) {
+      YogaNative.jni_YGNodeSetHasMeasureFuncJNI(nativePointer, false)
+    }
     this.measureFunction = measureFunction
     YogaNative.jni_YGNodeSetHasMeasureFuncJNI(nativePointer, measureFunction != null)
   }
@@ -549,6 +554,9 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
   }
 
   override fun setMinContentMeasureFunction(measureFunction: YogaMeasureFunction?) {
+    if (minContentMeasureFunction != null && minContentMeasureFunction !== measureFunction) {
+      YogaNative.jni_YGNodeSetHasMinContentMeasureFuncJNI(nativePointer, false)
+    }
     this.minContentMeasureFunction = measureFunction
     YogaNative.jni_YGNodeSetHasMinContentMeasureFuncJNI(nativePointer, measureFunction != null)
   }

@@ -64,3 +64,30 @@ test('dont_fail_with_incomplete_measure_dimensions', () => {
   expect(node3.getComputedWidth()).toBe(100);
   expect(node3.getComputedHeight()).toBe(0);
 });
+
+test('a_changed_measure_function_dirties_its_node', () => {
+  const root = Yoga.Node.create();
+  root.setWidth(200);
+  root.setAlignItems(Yoga.ALIGN_FLEX_START);
+  const leaf = Yoga.Node.create();
+  root.insertChild(leaf, 0);
+  const layout = () =>
+    root.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
+  const side40 = () => ({width: 40, height: 40});
+  leaf.setMeasureFunc(side40);
+  layout();
+
+  // The same function again changes nothing
+  leaf.setMeasureFunc(side40);
+  expect(leaf.isDirty()).toBe(false);
+
+  leaf.setMeasureFunc(() => ({width: 70, height: 70}));
+  expect(leaf.isDirty()).toBe(true);
+  layout();
+  expect(leaf.getComputedHeight()).toBe(70);
+
+  leaf.setMeasureFunc(null);
+  expect(leaf.isDirty()).toBe(true);
+  layout();
+  expect(leaf.getComputedHeight()).toBe(0);
+});

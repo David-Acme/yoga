@@ -957,6 +957,16 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   | Without stating the copy of `flexStartSize`                | `flat` +0.15%, `nested` +0.18%          |
   | The compared total set inside the branch of the first pass | `percent-200-owner-noise` +0.19%        |
 
+### A changed measure function
+
+- **Wrong:** `YGNodeSetMeasureFunc` and `YGNodeSetMinContentMeasureFunc` left a
+  laid out node clean, so the next layout kept the sizes of the old function.
+- **Fix:** a change of the pointer, also to `NULL`, marks the node dirty
+  ([decision](decisions/0045-measure-func-dirty.md)). The Java and JavaScript
+  bindings do the same when a host function replaces another.
+- **Upstream:** only stores the pointer.
+- **Effect:** only live output. The same function set again changes nothing.
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results

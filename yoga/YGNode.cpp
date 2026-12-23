@@ -437,8 +437,14 @@ void* YGNodeGetContext(YGNodeConstRef node) {
   return resolveRef(node)->getContext();
 }
 
-void YGNodeSetMeasureFunc(YGNodeRef node, YGMeasureFunc measureFunc) {
-  resolveRef(node)->setMeasureFunc(measureFunc);
+void YGNodeSetMeasureFunc(YGNodeRef nodeRef, YGMeasureFunc measureFunc) {
+  const auto node = resolveRef(nodeRef);
+  // Only a change dirties: hosts set the same function again
+  const bool isChange = node->getMeasureFunc() != measureFunc;
+  node->setMeasureFunc(measureFunc);
+  if (isChange) {
+    node->markDirtyAndPropagate();
+  }
 }
 
 bool YGNodeHasMeasureFunc(YGNodeConstRef node) {
@@ -446,9 +452,13 @@ bool YGNodeHasMeasureFunc(YGNodeConstRef node) {
 }
 
 void YGNodeSetMinContentMeasureFunc(
-    YGNodeRef node,
+    YGNodeRef nodeRef,
     YGMinContentMeasureFunc minContentMeasureFunc) {
-  resolveRef(node)->setMinContentMeasureFunc(minContentMeasureFunc);
+  const auto node = resolveRef(nodeRef);
+  if (node->getMinContentMeasureFunc() != minContentMeasureFunc) {
+    node->setMinContentMeasureFunc(minContentMeasureFunc);
+    node->markDirtyAndPropagate();
+  }
 }
 
 bool YGNodeHasMinContentMeasureFunc(YGNodeConstRef node) {

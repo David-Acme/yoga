@@ -235,8 +235,9 @@ typedef YGSize (*YGMeasureFunc)(
 
 /**
  * Allows providing custom measurements for a Yoga leaf node (usually for
- * measuring text). YGNodeMarkDirty() must be set if content effecting the
- * measurements of the node changes.
+ * measuring text). Setting another function, or NULL, marks the node dirty.
+ * YGNodeMarkDirty() must be called if content effecting the measurements of the
+ * node changes.
  */
 YG_EXPORT void YGNodeSetMeasureFunc(YGNodeRef node, YGMeasureFunc measureFunc);
 
@@ -277,7 +278,8 @@ typedef YGSize (*YGMinContentMeasureFunc)(
 
 /**
  * Provides a measure function specialised for min-content probes. See
- * `YGMinContentMeasureFunc`.
+ * `YGMinContentMeasureFunc`. Setting another function, or NULL, marks the node
+ * dirty.
  */
 YG_EXPORT void YGNodeSetMinContentMeasureFunc(
     YGNodeRef node,
