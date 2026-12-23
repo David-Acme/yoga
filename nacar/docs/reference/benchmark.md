@@ -109,6 +109,49 @@ Both builds need the same compiler and flags. It needs
 it on an idle machine. Why several links:
 [decision 0013](../decisions/0013-measure-cycles-over-several-links.md).
 
+## Inlining
+
+GCC decides what to inline for a whole translation unit, under limits on how
+far the unit and each large function may grow. `CalculateLayout.cpp` reaches
+them, so code added anywhere in it, cold code too, can take a hot call out of
+line and raise rows that the change does not touch. The hot functions therefore
+state the choice, with the two attributes of
+[`Flatten.h`](../../../yoga/algorithm/Flatten.h)
+([record](../decisions/0038-inline-shape.md)):
+
+- `YOGA_FLATTEN` inlines every call in the function's body and the calls inside
+  those: `measureNodeWithoutChildren`, `measureNodeWithFixedSize`,
+  `distributeFreeSpaceFirstPass` and `SecondPass`, `justifyMainAxis`,
+  `sizeFlexLine` and `calculateFlexLine`.
+- `YOGA_NOINLINE` is where that stops: `calculateLayoutInternal`, the
+  min-content walk and the content sizing.
+
+A new function that runs for every item or line, and is not called from a
+flattened function, gets `YOGA_FLATTEN`. A new cold or recursive function that
+is called from a flattened one gets `YOGA_NOINLINE`, or its whole body is
+copied into each such caller.
+
+**When a row that the change does not touch moves**, compare the functions of
+that row:
+
+```sh
+cg_annotate --diff build/cg/base/nested-2000-full.0.out \
+  build/cg/head/nested-2000-full.0.out
+```
+
+A rise from inlining shows a function that appears or disappears, or grows by
+about what another loses, although neither was changed. A rise from new work
+shows in the functions that the change edits. For the first, look at which
+calls GCC refused and why, with `-fopt-info-inline-missed` on the one file.
+Then mark the caller, not the callee: an attribute on a callee changes every
+site that calls it.
+
+`ctest -R library_size`, in a Release build with `NACAR_BENCH=ON` on Linux,
+fails when the library's code is above the ceiling of its compiler in
+[`check_size.py`](../../bench/check_size.py). A compiler without a ceiling
+prints the size and passes. A large rise usually means that a flattened
+function now takes in a cold one.
+
 ## Footprint
 
 `nacar-footprint` prints the type sizes, the heap of a built tree, and the

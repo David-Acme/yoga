@@ -311,41 +311,35 @@ void YGNodeSetChildren(
   }
 
   const std::vector<yoga::Node*> childrenVector = {children, children + count};
-  if (childrenVector.empty()) {
-    if (owner->getChildCount() > 0) {
-      // A child of another node stays as it is: that tree still holds it
-      for (auto* child : owner->getChildren()) {
-        if (child->getOwner() == owner) {
-          leaveOwner(owner, child);
-          child->setLayout({});
-          child->setOwner(nullptr);
-        }
-      }
-      owner->setChildren({});
-      owner->markDirtyAndPropagate();
+  // Clean clones put in place of their originals keep the cache, as in a swap.
+  // Read before a child is dropped, which dirties it
+  const bool isStale = !owner->isDirty() &&
+      !std::ranges::equal(
+          childrenVector,
+          owner->getChildren(),
+          [](const yoga::Node* child, const yoga::Node* previous) {
+            return child->laysOutAs(*previous);
+          });
+
+  for (auto* oldChild : owner->getChildren()) {
+    // Our new children may have nodes in common with the old children. We
+    // don't reset these common nodes, nor those of another node.
+    if (oldChild->getOwner() == owner &&
+        std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
+            childrenVector.end()) {
+      leaveOwner(owner, oldChild);
+      detachOwnedChild(oldChild);
     }
-  } else {
-    if (owner->getChildCount() > 0) {
-      for (auto* oldChild : owner->getChildren()) {
-        // Our new children may have nodes in common with the old children. We
-        // don't reset these common nodes, nor those of another node.
-        if (oldChild->getOwner() == owner &&
-            std::find(childrenVector.begin(), childrenVector.end(), oldChild) ==
-                childrenVector.end()) {
-          leaveOwner(owner, oldChild);
-          oldChild->setLayout({});
-          oldChild->setOwner(nullptr);
-        }
-      }
+  }
+  owner->setChildren(childrenVector);
+  for (yoga::Node* child : childrenVector) {
+    if (child->getOwner() != owner) {
+      forgetBorrowedDepth(child);
+      joinOwner(owner, child);
     }
-    owner->setChildren(childrenVector);
-    for (yoga::Node* child : childrenVector) {
-      if (child->getOwner() != owner) {
-        forgetBorrowedDepth(child);
-        joinOwner(owner, child);
-      }
-      child->setOwner(owner);
-    }
+    child->setOwner(owner);
+  }
+  if (isStale) {
     owner->markDirtyAndPropagate();
   }
 }

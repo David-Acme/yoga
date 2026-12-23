@@ -31,6 +31,9 @@ upstream `b38f9324`.
   browsers do. The erratum `FlexBasisKeptBetweenPasses` restores the old rules.
 - In C++, the public C enums have the type `int`. The binary interface is the
   same.
+- Under web defaults, `flex` without a basis uses `0%`, as CSS does, so items
+  no longer start at the width of their content. The erratum
+  `FlexShorthandAutoBasisUnderWebDefaults` restores `auto`.
 - Pixel rounding works from unrounded absolute edges, so boxes that touch stay
   touching. A rounding pass can call the clone callback, and sets the
   new-layout flag on the nodes it changes. The erratum
@@ -43,6 +46,13 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A grid's `flex-direction` and `flex-wrap` no longer change its min-content
+  width or the width it takes as an item of a row, which browsers take from its
+  columns. A grid with several columns and rows is still taken for one column in
+  its min-content width.
+- Grid lanes without their experimental feature lay out exactly as a flex
+  container, also in the height a percentage resolves against and in
+  `align-self: baseline`.
 - A percentage padding or margin inside a box whose min-content width is being
   found counts as zero in it, as in browsers. It changes the automatic minimum
   size, a fit-content row wider than its space and, with `WebFlexBasis`, a
@@ -54,6 +64,12 @@ upstream `b38f9324`.
   its own height and a flex basis keeps a definite height, so percentages in it
   resolve as in browsers. Before, it was taken for an item of a column, and a
   live tree could differ from a new one.
+- A stretched border-box item with an aspect ratio keeps its size when it has a
+  margin on the side that the ratio gives.
+- An aspect ratio that gives a size past the float range is bounded by the
+  maximum size or ignored, not turned into NaN, infinity or a size of 0. The
+  erratum `FlexAspectRatioTransferDropsSizes`, part of `Classic`, keeps both old
+  results.
 - A change to a configuration shows in the next layout, wherever its nodes are.
   Before, a tree could keep the old result after `YGConfigSetErrata`,
   `YGConfigSetPointScaleFactor`, `YGConfigSetExperimentalFeatureEnabled` or
@@ -82,6 +98,11 @@ upstream `b38f9324`.
   the source still holds. Before, they read NaN, also after the source was laid
   out again. A dropped child that another node owns keeps that owner, so
   `YGNodeInsertChild` refuses it.
+- `YGNodeSetChildren` keeps the parent's cache when the new list is the old one,
+  or clean clones of it made since the last layout. Before, it always marked the
+  parent dirty. A child it drops is now dirty, as after `YGNodeRemoveChild`.
+- In the Java binding, `swapChildAt` clears the owner of the child it replaces,
+  and `removeChildAt` no longer clears an owner that is another node.
 - Taking a shared node with `YGNodeSwapChild`, `YGNodeSetChildren` or
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth
@@ -142,6 +163,9 @@ upstream `b38f9324`.
 
 ### Performance
 
+- Flex layout runs about 2 % fewer instructions with GCC and 5 % fewer with
+  Clang, and no longer changes speed when code is added to an unrelated path.
+  The library's code is about 10 % larger with GCC and 3 % with Clang.
 - Setting the point scale factor of a configuration that no layout has read, as
   React Native does for each node it clones, no longer makes every tree round
   all its nodes again.

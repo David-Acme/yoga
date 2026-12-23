@@ -160,6 +160,7 @@ export class JavascriptEmitter extends Emitter {
     experiments: string[],
     errata: string | null,
     disabled: boolean,
+    webDefaults: boolean,
   ): void {
     const testFn = disabled ? 'test.skip' : 'test';
     this.push(`${testFn}('${name}', () => {`);
@@ -177,6 +178,10 @@ export class JavascriptEmitter extends Emitter {
     }
     if (errata != null) {
       this.push(`config.setErrata(Errata.${errata});`);
+      this.push('');
+    }
+    if (webDefaults) {
+      this.push('config.setUseWebDefaults(true);');
       this.push('');
     }
   }

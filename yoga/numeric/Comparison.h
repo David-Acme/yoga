@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <concepts>
+#include <limits>
 
 #include <yoga/Yoga.h>
 
@@ -30,6 +31,15 @@ constexpr bool isDefined(std::floating_point auto value) {
 constexpr bool isinf(auto value) {
   return value == +std::numeric_limits<decltype(value)>::infinity() ||
       value == -std::numeric_limits<decltype(value)>::infinity();
+}
+
+/**
+ * A size moved across an aspect ratio that passes the float range is not a
+ * size. It is undefined, as an infinite specified length already is
+ * (StyleLength::points), so its axis is sized as if there were no ratio.
+ */
+constexpr float finiteOrUndefined(float value) {
+  return isinf(value) ? std::numeric_limits<float>::quiet_NaN() : value;
 }
 
 constexpr auto maxOrDefined(

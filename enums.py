@@ -167,6 +167,12 @@ ENUMS = {
         # to apply that fraction in each distribution pass, with the first pass
         # dividing by one snapshot of the line's totals.
         ("FlexFactorSumBelowOneIgnored", 1 << 12),
+        # Under UseWebDefaults, a `flex` value gives the flex basis auto, which
+        # sizes the item to its content, where CSS gives the shorthand the basis
+        # 0% (`flex: 1` is `1 1 0%`, css-flexbox-1 §7.1.1). Set to keep the auto
+        # basis. Clear this bit, the default, for the basis that `flex` gives
+        # without web defaults.
+        ("FlexShorthandAutoBasisUnderWebDefaults", 1 << 13),
         # Keep the pixel grid's history-dependent rounding. A cached subtree
         # keeps the rounding of its old position, and a cached root that moves
         # does not round its children again. Clear this bit so layout reads
@@ -178,6 +184,15 @@ ENUMS = {
         # depends on the path layout takes. CSS applies the maximum first and
         # then the minimum, so the minimum wins (CSS 2.2 section 10.4).
         ("MaxDimensionOverridesMinDimension", 1 << 17),
+        # Keep two sizes that a flex item's aspect ratio loses when it moves a
+        # size from one axis to the other. A stretched border-box item leaves
+        # its margin out of the size the ratio gives, where CSS keeps the
+        # margin beside it (css-sizing-4 §4). And a transfer past the float
+        # range is kept as it is: a definite cross size can drop to 0, and
+        # layout can report NaN or infinity, where such a size is bounded by
+        # the maximum or else is no size. Clear this bit, the default, to keep
+        # both sizes. Grid never applies an infinite transfer.
+        ("FlexAspectRatioTransferDropsSizes", 1 << 18),
         # Read the auto margins of flex and grid items with the container's
         # direction, as legacy Yoga did (the flex main axis counts them with
         # the direction the container inherits). CSS maps Start and End of an
