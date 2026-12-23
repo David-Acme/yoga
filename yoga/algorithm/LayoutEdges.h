@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/node/Node.h>
 
@@ -19,9 +20,7 @@ struct MarginAxis {
 
 // Writes the margins, borders and paddings of `node` for a direction and owner
 // width, and returns its margins along each axis.
-#if __has_cpp_attribute(gnu::always_inline)
-[[gnu::always_inline]]
-#endif
+YOGA_ALWAYS_INLINE
 inline MarginAxis setLayoutEdges(
     yoga::Node* const node,
     const Direction direction,

@@ -25,3 +25,10 @@
 #else
 #define YOGA_NOINLINE
 #endif
+
+// Copies a function into every caller
+#if __has_cpp_attribute(gnu::always_inline)
+#define YOGA_ALWAYS_INLINE [[gnu::always_inline]]
+#else
+#define YOGA_ALWAYS_INLINE
+#endif
