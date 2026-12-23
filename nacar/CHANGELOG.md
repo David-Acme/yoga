@@ -16,6 +16,10 @@ upstream `b38f9324`.
 - An optional depth axis for C and C++, experimental: depth styles,
   `YGNodeCalculateLayout3D`, and the depth and z of each node
   ([depth](docs/reference/depth.md)). Trees that do not use it lay out as before.
+- `YGNodeSetMeasureFunc3D` measures a leaf in width, height and depth. It is
+  offered the depth around it, so a 3D model can shrink to fit a shallow window
+  while the row around it adapts
+  ([depth limits](docs/reference/depth.md#depth-limits-and-3d-leaves)).
 - `width`, `height` and `flex-basis` honour
   [`max-content`](docs/reference/max-content.md)
   ([react/yoga#2228](https://github.com/react/yoga/pull/2228)). A minimum or

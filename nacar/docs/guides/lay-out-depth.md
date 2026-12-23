@@ -82,12 +82,106 @@ With 100 of depth, the window and the column are 100 deep, so the model's 50%
 maximum holds it to 50. Without it, the column is only as deep as its content, a
 percentage has nothing to resolve against, and both percentages do nothing.
 
-## 3. Draw with z
+## 3. Let a model shrink to the window
+
+A model that scales as a whole needs a
+[3D measure function](../reference/depth.md#depth-limits-and-3d-leaves). It is
+offered the depth around it with the width and height, so a shallow window
+makes the model smaller and the row around it adapts.
+
+```c
+#include <stdio.h>
+#include <yoga/Yoga.h>
+
+// A model 200 wide, 150 high and 200 deep, which shrinks as a whole to what it
+// is offered
+static YGSize3D measureModel(
+    YGNodeConstRef node,
+    float width,
+    YGMeasureMode widthMode,
+    float height,
+    YGMeasureMode heightMode,
+    float depth,
+    YGMeasureMode depthMode) {
+  (void)node;
+  float scale = 1;
+  if (widthMode != YGMeasureModeUndefined && width / 200 < scale) {
+    scale = width / 200;
+  }
+  if (heightMode != YGMeasureModeUndefined && height / 150 < scale) {
+    scale = height / 150;
+  }
+  if (depthMode != YGMeasureModeUndefined && depth / 200 < scale) {
+    scale = depth / 200;
+  }
+  YGSize3D size = {
+      widthMode == YGMeasureModeExactly ? width : 200 * scale,
+      heightMode == YGMeasureModeExactly ? height : 150 * scale,
+      200 * scale};
+  return size;
+}
+
+static void print(const char* name, YGNodeConstRef node) {
+  printf(
+      "%-6s left %3g  width %3g  height %3g  depth %3g\n",
+      name,
+      YGNodeLayoutGetLeft(node),
+      YGNodeLayoutGetWidth(node),
+      YGNodeLayoutGetHeight(node),
+      YGNodeLayoutGetDepth(node));
+}
+
+int main(void) {
+  YGNodeRef window = YGNodeNew();
+  YGNodeStyleSetFlexDirection(window, YGFlexDirectionRow);
+  YGNodeStyleSetAlignItems(window, YGAlignFlexStart);
+
+  YGNodeRef model = YGNodeNew();
+  YGNodeSetMeasureFunc3D(model, measureModel);
+  YGNodeInsertChild(window, model, 0);
+
+  YGNodeRef label = YGNodeNew();
+  YGNodeStyleSetWidth(label, 80);
+  YGNodeStyleSetHeight(label, 20);
+  YGNodeInsertChild(window, label, 1);
+
+  const float depths[] = {YGUndefined, 100};
+  for (int i = 0; i < 2; i++) {
+    YGNodeCalculateLayout3D(window, 600, 300, depths[i], YGDirectionLTR);
+    printf("availableDepth %g\n", depths[i]);
+    print("window", window);
+    print("model", model);
+    print("label", label);
+  }
+
+  YGNodeFreeRecursive(window);
+  return 0;
+}
+```
+
+With no depth around it, the model takes its natural size. In a window 100 deep
+it is offered at most 100, so it halves in all three axes and the label moves
+left:
+
+```text
+availableDepth nan
+window left   0  width 600  height 300  depth 200
+model  left   0  width 200  height 150  depth 200
+label  left 200  width  80  height  20  depth   0
+availableDepth 100
+window left   0  width 600  height 300  depth 100
+model  left   0  width 100  height  75  depth 100
+label  left 100  width  80  height  20  depth   0
+```
+
+## 4. Draw with z
 
 `YGNodeLayoutGetZ` is measured from the parent's back face, towards the viewer.
 Add it up from the root, as you do with left and top.
 
-## 4. Lay out again after a change
+## 5. Lay out again after a change
 
-A change of depth does not make the tree dirty. Call `YGNodeCalculateLayout3D`
-after any change, including one that only moves things in depth.
+A change of a depth style does not make the tree dirty. Call
+`YGNodeCalculateLayout3D` after any change, including one that only moves things
+in depth. When what a model measures changes, call `YGNodeMarkDirty` on it, as
+for text.

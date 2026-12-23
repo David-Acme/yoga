@@ -81,9 +81,19 @@ being built lacks the API it needs.
 `DepthPass` edits depth styles and lays out in 3D, on 1000 seeds of each pass,
 and no depth or z of the live tree may differ from a fresh tree.
 `nacar_oracle_run --depth` adds the same to a run of any pass: it prints
-`depth_steps <n> seeds <m>` and exits with an error when `n` is not 0. The 2D
-counts and fingerprints of a run without it do not change. CMake detects the API
-by looking for `yoga/YGNodeDepth.h`.
+`depth_steps <n> seeds <m>` and exits with an error when `n` is not 0. A step
+counts when a depth or z differs although every box of the tree is bit equal,
+when one is not finite, or when one changes on the original of a clone session.
+A depth is measured for the box as laid out, so a tree whose boxes differ is
+already counted as a mismatch.
+
+A `--depth` run also gives some measured nodes a 3D measure function: a model
+that shrinks as a whole to the depth it is offered, width and height included.
+Its mismatch counts and fingerprint are therefore those of other trees than a
+run without the flag. `--depth-blind` is the control: the same calls, with a
+function that ignores the depth offered. A run without either flag keeps its
+counts and fingerprints. CMake detects the APIs by looking for
+`yoga/YGNodeDepth.h`.
 
 [`test/FiniteLayoutTest.cpp`](test/FiniteLayoutTest.cpp) lays out 4000 random
 trees under each of the default errata, `Classic` and `None`, and every size of
@@ -270,6 +280,8 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --clusters 20
 | `--pass extended`     | Extended pass (see below). Takes neither `--grid`, `--detail-seed`, `--trace-seed` nor `--against`.                                                    |
 | `--history-errata`    | With `--pass extended`, draw [every erratum](#errata-drawn).                                                                                           |
 | `--no-isolate`        | Run seeds in this process. By default each seed runs in a forked child, so a sanitizer abort or signal is counted as a crash, not as a runner failure. |
+| `--depth`             | Also edit depth styles and 3D measure functions, and lay out in 3D (see [Test suite](#test-suite)).                                                    |
+| `--depth-blind`       | `--depth` with 3D measure functions that ignore the depth offered.                                                                                     |
 | `--check-model`       | Compare the model with Yoga's getters after every step.                                                                                                |
 | `--final-layout-only` | Lay out only after the last step. A control that removes intermediate Yoga state from the comparison.                                                  |
 | `--twice`             | Run each seed twice. A fingerprint difference is counted as nondeterminism.                                                                            |
@@ -277,6 +289,8 @@ build/oracle/nacar/oracle/nacar_oracle_run --seeds 10000 --clusters 20
 | `--detail-seed S`     | Print every failing step of seed S with its values.                                                                                                    |
 | `--trace-seed S`      | Print the bits of every compared field at every layout of seed S. Diff two builds' traces to find the first divergence.                                |
 | `--repro-seed S`      | Print the first failure of seed S and its shrunk reproduction.                                                                                         |
+
+`--repro-seed`, `--scenario` and the shrinker do not take `--depth`.
 
 The summary reports steps run, mismatch and non-finite steps and seeds, and
 seeds that asserted, crashed, disagreed with the model or were
