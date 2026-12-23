@@ -1081,6 +1081,12 @@ export default function wrapAssembly(lib: any): Yoga {
     // --- Measure / Dirtied ---
     setMeasureFunc(measureFunc: MeasureFunction | null): void {
       if (measureFunc) {
+        // The native function is one for every JavaScript function, so core
+        // sees that it changed only when it is taken away first
+        const previous = lib._yogaMeasureFuncs.get(this._ptr);
+        if (previous && previous !== measureFunc) {
+          lib._jswrap_YGNodeUnsetMeasureFunc(this._ptr);
+        }
         lib._yogaMeasureFuncs.set(this._ptr, measureFunc);
         lib._jswrap_YGNodeSetMeasureFunc(this._ptr);
       } else {
