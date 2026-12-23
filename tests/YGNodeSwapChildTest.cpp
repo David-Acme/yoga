@@ -173,6 +173,21 @@ TEST(YogaTest, swap_child_keeps_the_owner_of_a_child_inserted_twice) {
   YGNodeFreeRecursive(copy);
 }
 
+// A reset child is still shared by the trees that held it
+TEST(YogaTest, swap_child_keeps_the_owner_of_a_reset_child_inserted_twice) {
+  const YGNodeRef original = column(200, 100);
+  const YGNodeRef child = column(50, 10);
+  YGNodeInsertChild(original, child, 0);
+  const YGNodeRef copy = YGNodeClone(original);
+  YGNodeFree(original);
+  YGNodeReset(child);
+  YGNodeInsertChild(copy, child, 1);
+
+  YGNodeSwapChild(copy, column(50, 20), 0);
+  EXPECT_EQ(YGNodeGetOwner(child), copy);
+  YGNodeFreeRecursive(copy);
+}
+
 TEST(YogaTest, swap_child_keeps_the_owner_in_a_copy_of_a_list_with_a_repeat) {
   const YGNodeRef original = column(200, 100);
   const YGNodeRef child = column(50, 10);
