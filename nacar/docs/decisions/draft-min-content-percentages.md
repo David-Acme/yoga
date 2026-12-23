@@ -80,6 +80,10 @@ the change:
   change. Each matches it again with `CacheReusesNearbySizes` or
   `FlexBasisKeptBetweenPasses` cleared, which keep history by design.
 
+No test or bench row sees a memo of a width that is walked again: marking a
+width walk as a read of the owner width, like a height walk, only repeats walks
+and passes every test.
+
 ## Sources
 
 [css-sizing-3 §5.2.1](https://www.w3.org/TR/css-sizing-3/#cyclic-percentage-contribution):
