@@ -147,6 +147,11 @@ of the rows that can be compared. A row is listed apart and left out of the mean
 if one engine cannot run it, or if the two give a different layout. **What got
 worse** lists every figure where the fork loses, in the means or not.
 
+Chrome's answers for the trees are kept in [`chrome/`](../../bench/chrome), so a
+run needs no browser.
+[`chrome_answers.py`](../../bench/chrome_answers.py) writes them again with a
+headless Chrome.
+
 ### Cycles
 
 Cycles change with where the linker puts each function
