@@ -42,7 +42,7 @@ configuration has the bit on (`yoga/config/Config.h`).
 | 21  | `FlexAutoMarginUsesContainerDirection`         | no      | [Auto margins](auto-margins.md) map `Start` and `End` with the container's direction                                                         |
 | 22  | `CacheReusesNearbySizes`                       | no      | A cached result is reused for [nearby sizes, and past item limits and moved measurements](measurement-cache.md#under-cachereusesnearbysizes) |
 | 24  | `FlexBasisKeptBetweenPasses`                   | no      | A container keeps the [flex basis](percentage-flex-basis.md) a pass stored                                                                   |
-| 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box                             |
+| 27  | `GridAbsoluteLegacyStaticPosition`             | no      | A grid's absolute child ignores its grid lines, follows `flex-direction` and `flex-wrap`, and a static grid places it in its padding box     |
 | 29  | `GridIgnoresOrder`                             | no      | Grid and grid lanes place their items in document order, not by `order`                                                                      |
 
 The exact wording of each bit is the comment in `enums.py`.

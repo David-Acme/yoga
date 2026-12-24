@@ -125,6 +125,11 @@ upstream `b38f9324`.
   could answer from its cache and leave the child without a size.
 - A layout no longer ends the process when a child that a clone shares is set to
   `display: contents`, or when a child that another tree took is.
+- The grid lines of an absolute child select a grid area as its containing
+  block, as in browsers: insets, percentages and alignment are measured against
+  the area ([grid](docs/reference/grid.md#absolute-children)). The
+  `GridAbsoluteLegacyStaticPosition`
+  [erratum](docs/reference/errata.md) ignores the lines, as before.
 - An absolute child of a grid is where browsers put it: `flex-direction` and
   `flex-wrap` of the grid no longer move it, and a static grid places it in its
   content box. The `GridAbsoluteLegacyStaticPosition`
