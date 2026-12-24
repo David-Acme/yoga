@@ -6,7 +6,7 @@
  */
 
 // A value that was set and then cleared with YGUndefined, and one cleared
-// before it was ever set, lay out like one that was never set.
+// before it was ever set, lay out and read back like one that was never set.
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
@@ -25,54 +25,104 @@ struct Setter {
   std::function<void(YGNodeRef, float)> set;
   // A value that changes the layout of some node
   float value;
+  std::function<YGValue(YGNodeConstRef)> get;
 };
+
+// A number read back as a value, for the getters that answer with a float
+template <float (*Get)(YGNodeConstRef)>
+YGValue number(YGNodeConstRef node) {
+  return {Get(node), YGUnitUndefined};
+}
+
+// YGValue's own comparison ignores the number of an undefined value, which is
+// where the getters that answer with a float put theirs
+bool same(YGValue a, YGValue b) {
+  return a.unit == b.unit &&
+      (a.value == b.value ||
+       (YGFloatIsUndefined(a.value) && YGFloatIsUndefined(b.value)));
+}
 
 std::vector<Setter> setters() {
   std::vector<Setter> list{
-      {"width", YGNodeStyleSetWidth, 40},
-      {"width percent", YGNodeStyleSetWidthPercent, 30},
-      {"height", YGNodeStyleSetHeight, 40},
-      {"height percent", YGNodeStyleSetHeightPercent, 30},
-      {"min width", YGNodeStyleSetMinWidth, 250},
-      {"min width percent", YGNodeStyleSetMinWidthPercent, 90},
-      {"min height", YGNodeStyleSetMinHeight, 150},
-      {"min height percent", YGNodeStyleSetMinHeightPercent, 90},
-      {"max width", YGNodeStyleSetMaxWidth, 20},
-      {"max width percent", YGNodeStyleSetMaxWidthPercent, 10},
-      {"max height", YGNodeStyleSetMaxHeight, 5},
-      {"max height percent", YGNodeStyleSetMaxHeightPercent, 2},
-      {"flex basis", YGNodeStyleSetFlexBasis, 150},
-      {"flex basis percent", YGNodeStyleSetFlexBasisPercent, 40},
-      {"flex", YGNodeStyleSetFlex, 2},
-      {"flex grow", YGNodeStyleSetFlexGrow, 3},
-      {"flex shrink", YGNodeStyleSetFlexShrink, 5},
-      {"aspect ratio", YGNodeStyleSetAspectRatio, 2},
+      {"width", YGNodeStyleSetWidth, 40, YGNodeStyleGetWidth},
+      {"width percent", YGNodeStyleSetWidthPercent, 30, YGNodeStyleGetWidth},
+      {"height", YGNodeStyleSetHeight, 40, YGNodeStyleGetHeight},
+      {"height percent", YGNodeStyleSetHeightPercent, 30, YGNodeStyleGetHeight},
+      {"min width", YGNodeStyleSetMinWidth, 250, YGNodeStyleGetMinWidth},
+      {"min width percent",
+       YGNodeStyleSetMinWidthPercent,
+       90,
+       YGNodeStyleGetMinWidth},
+      {"min height", YGNodeStyleSetMinHeight, 150, YGNodeStyleGetMinHeight},
+      {"min height percent",
+       YGNodeStyleSetMinHeightPercent,
+       90,
+       YGNodeStyleGetMinHeight},
+      {"max width", YGNodeStyleSetMaxWidth, 20, YGNodeStyleGetMaxWidth},
+      {"max width percent",
+       YGNodeStyleSetMaxWidthPercent,
+       10,
+       YGNodeStyleGetMaxWidth},
+      {"max height", YGNodeStyleSetMaxHeight, 5, YGNodeStyleGetMaxHeight},
+      {"max height percent",
+       YGNodeStyleSetMaxHeightPercent,
+       2,
+       YGNodeStyleGetMaxHeight},
+      {"flex basis", YGNodeStyleSetFlexBasis, 150, YGNodeStyleGetFlexBasis},
+      {"flex basis percent",
+       YGNodeStyleSetFlexBasisPercent,
+       40,
+       YGNodeStyleGetFlexBasis},
+      {"flex", YGNodeStyleSetFlex, 2, number<YGNodeStyleGetFlex>},
+      {"flex grow", YGNodeStyleSetFlexGrow, 3, number<YGNodeStyleGetFlexGrow>},
+      {"flex shrink",
+       YGNodeStyleSetFlexShrink,
+       5,
+       number<YGNodeStyleGetFlexShrink>},
+      {"aspect ratio",
+       YGNodeStyleSetAspectRatio,
+       2,
+       number<YGNodeStyleGetAspectRatio>},
   };
 
   struct EdgeSetter {
     const char* name;
     void (*set)(YGNodeRef, YGEdge, float);
     float value;
+    YGValue (*get)(YGNodeConstRef, YGEdge);
   };
-  constexpr std::array<EdgeSetter, 7> edgeSetters{{
-      {"margin", YGNodeStyleSetMargin, 7},
-      {"margin percent", YGNodeStyleSetMarginPercent, 4},
-      {"padding", YGNodeStyleSetPadding, 9},
-      {"padding percent", YGNodeStyleSetPaddingPercent, 5},
-      {"border", YGNodeStyleSetBorder, 3},
-      {"position", YGNodeStyleSetPosition, 11},
-      {"position percent", YGNodeStyleSetPositionPercent, 6},
+  const auto border = [](YGNodeConstRef node, YGEdge edge) {
+    return YGValue{YGNodeStyleGetBorder(node, edge), YGUnitUndefined};
+  };
+  const std::array<EdgeSetter, 7> edgeSetters{{
+      {"margin", YGNodeStyleSetMargin, 7, YGNodeStyleGetMargin},
+      {"margin percent", YGNodeStyleSetMarginPercent, 4, YGNodeStyleGetMargin},
+      {"padding", YGNodeStyleSetPadding, 9, YGNodeStyleGetPadding},
+      {"padding percent",
+       YGNodeStyleSetPaddingPercent,
+       5,
+       YGNodeStyleGetPadding},
+      {"border", YGNodeStyleSetBorder, 3, border},
+      {"position", YGNodeStyleSetPosition, 11, YGNodeStyleGetPosition},
+      {"position percent",
+       YGNodeStyleSetPositionPercent,
+       6,
+       YGNodeStyleGetPosition},
   }};
   for (const auto& edgeSetter : edgeSetters) {
     for (int edge = YGEdgeLeft; edge <= YGEdgeAll; edge++) {
       const auto set = edgeSetter.set;
+      const auto get = edgeSetter.get;
       list.push_back(
           {std::string(edgeSetter.name) + " " +
                YGEdgeToString(static_cast<YGEdge>(edge)),
            [set, edge](YGNodeRef node, float value) {
              set(node, static_cast<YGEdge>(edge), value);
            },
-           edgeSetter.value});
+           edgeSetter.value,
+           [get, edge](YGNodeConstRef node) {
+             return get(node, static_cast<YGEdge>(edge));
+           }});
     }
   }
 
@@ -93,7 +143,10 @@ std::vector<Setter> setters() {
            [set, gutter](YGNodeRef node, float value) {
              set(node, gutter, value);
            },
-           gutterSetter.value});
+           gutterSetter.value,
+           [gutter](YGNodeConstRef node) {
+             return YGNodeStyleGetGap(node, gutter);
+           }});
     }
   }
   return list;
@@ -221,16 +274,25 @@ class YGClearedStyleTest
 
 TEST_P(YGClearedStyleTest, lays_out_as_never_set) {
   const auto [container, room, errata] = GetParam();
-  const auto untouched = layoutOf(makeTree(container, room, errata));
+  const Tree never = makeTree(container, room, errata);
+  const auto untouched = layoutOf(never);
   std::vector<std::string> failures;
 
   for (const auto& setter : setters()) {
     for (size_t target = 0; target < 5; target++) {
       const auto check = [&](const Tree& tree, const char* history) {
-        if (layoutOf(tree) != untouched) {
+        const auto note = [&](const char* what) {
           failures.push_back(
               setter.name + " on node " + std::to_string(target) + ", " +
-              history);
+              history + what);
+        };
+        if (layoutOf(tree) != untouched) {
+          note("");
+        }
+        if (!same(
+                setter.get(tree.targets[target]),
+                setter.get(never.targets[target]))) {
+          note(": read back");
         }
       };
 
@@ -257,7 +319,15 @@ TEST_P(YGClearedStyleTest, lays_out_as_never_set) {
 // Otherwise the comparison above would prove nothing about it
 TEST(YGClearedStyle, every_setter_of_the_table_changes_a_layout) {
   std::vector<std::string> idle;
+  std::vector<std::string> blind;
   for (const auto& setter : setters()) {
+    const Tree written = makeTree(Container::Column, Room::Short, YGErrataNone);
+    const auto unset = setter.get(written.targets[0]);
+    setter.set(written.targets[0], setter.value);
+    if (same(setter.get(written.targets[0]), unset)) {
+      blind.push_back(setter.name);
+    }
+
     bool hasEffect = false;
     for (const auto container :
          {Container::Column,
@@ -280,6 +350,7 @@ TEST(YGClearedStyle, every_setter_of_the_table_changes_a_layout) {
   }
 
   EXPECT_EQ(idle, std::vector<std::string>{});
+  EXPECT_EQ(blind, std::vector<std::string>{});
 }
 
 INSTANTIATE_TEST_SUITE_P(
