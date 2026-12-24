@@ -125,6 +125,21 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
   64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
 
+### Grid searches that met areas out of their reach
+
+- **Slow:** in a row with many columns, in `dense` packing without an item of one
+  cell or with items locked to columns, and beside an item of several rows, the
+  search for a place still compared with every area placed before.
+- **Changed:** the areas within reach are linked in the order of their rows, and
+  one leaves the list when no later search can meet it
+  (`yoga/algorithm/grid/AutoPlacement.{h,cpp}`,
+  [decision](decisions/draft-grid-areas-within-reach.md)).
+- **Commits:** `609a6fa00`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A table of 20 rows runs 3,265 instructions
+  for each cell with 365 columns, where it ran 6,635, and 3,397 with 4 columns,
+  where it ran 3,517.
+
 ### A cost that grew with the siblings or the named areas
 
 - **Slow:** `YGNodeFreeRecursive` and `YGNodeRemoveChild` searched or shifted the

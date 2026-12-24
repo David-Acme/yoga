@@ -174,10 +174,11 @@ Layout reads a node's children through two views.
   alignment uses it too.
 
 Grid auto-placement (`grid/AutoPlacement.cpp`) looks for the first free place for
-each item. It does not compare with areas that end above every later search, and
-a `dense` search starts at the furthest place where an item of the same kind that
-needs no more room was put, because no earlier place can be free
-([decision](../decisions/0046-grid-placement-search.md)).
+each item. It keeps the areas in the order of their rows and drops one when every
+cell of it is before the place where any later search can start. A `dense` search
+starts after the last item of the same kind that needed no more room, because no
+earlier place can be free. It follows 16 kinds of item
+([decision](../decisions/draft-grid-areas-within-reach.md)).
 
 Once a grid has placed its items, sizing its tracks and aligning them give the
 same result in any order. An absolute child takes no place, so `order` changes
