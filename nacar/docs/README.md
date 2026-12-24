@@ -29,6 +29,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | Which edges does a layout report?             | [Layout edges](reference/layout-edges.md)                   |
 | How do auto margins take free space?          | [Auto margins](reference/auto-margins.md)                   |
 | Which style values are precomputed?           | [Style](reference/style.md)                                 |
+| What does a value set to `YGUndefined` do?    | [Style](reference/style.md#cleared-values)                  |
 | What does a node store?                       | [Node storage](reference/node-storage.md)                   |
 | How does depth lay out?                       | [Depth](reference/depth.md)                                 |
 | How does `aspect-ratio` behave?               | [Aspect ratio](reference/aspect-ratio.md)                   |

@@ -1139,6 +1139,31 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   and 416 bytes smaller with Clang.
 - **Decision:** [a line with no clamped item](decisions/0048-flex-line-limits.md).
 
+### A cleared width, height or flex basis
+
+- **Wrong:** `YGUndefined` given to the setter of a width, height or flex basis
+  stored a third state beside the default, `auto`. Grid layout asks whether a
+  size is `auto`, so it read a cleared one as stated: an item lost its automatic
+  minimum size, and in `1fr 1fr` of 300 an `overflow: hidden` item with 500 of
+  content took 500 and left 0, where an item never set leaves 150 and 150.
+- **Changed:** the six setters store `auto`
+  (`yoga/YGNodeStyle.cpp`, [reference](reference/style.md#cleared-values)). The
+  oracle clears values, and builds its new trees without setting them.
+- **Commits:** `d703950b`, `6c92637d`, `e09b4b58`, `be93e280`, `5e8d8856`,
+  `2fd99903`, `6c086fd9`.
+- **Upstream:** stores the undefined value; no issue recorded.
+- **Effect:** only trees with a cleared width, height or flex basis. Their getters
+  now answer `auto`. No erratum: it is a result that depended on history
+  ([errata policy](decisions/0003-errata-policy.md)).
+
+Oracle, 10000 seeds, mismatch steps, with the new generator on the engine
+before and after the fix: flex 20 and 20, grid 358 and 23, grid lanes 1547 and
+3, extended 23 and 23. The generator from before gives its own counts and
+fingerprints on the fixed engine in every pass. The flex, grid and extended
+baselines are higher than before (16, 15 and 19) because the new draws build
+other trees, which meet history faults the engine already had: none of their
+shrunk reproductions clears a value.
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
