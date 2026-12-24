@@ -16,6 +16,7 @@
 #include <yoga/node/Node.h>
 #include <yoga/style/GridTrackSize.h>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace facebook::yoga {
@@ -79,25 +80,27 @@ void layoutGridItemInArea(
     uint32_t depth,
     uint32_t generationCount);
 
-// The lines of a sized grid, for the areas of its absolute children. It refers
-// to the values that the layout of the grid holds, so that nothing is worked
-// out until an absolute child asks for its area
+// The lines of a sized grid, for the areas of its absolute children. It holds
+// what the layout of the grid has at hand, and the rest is worked out when an
+// absolute child asks for its area
 struct GridAxisLines {
   // The start of each track, then the end of the last one, from the start of
   // the grid
-  const std::vector<float>& offsets;
+  std::span<const float> offsets;
   // What collapseEmptyAutoFitTracks filled
-  const std::vector<int32_t>& lineAfterCollapse;
+  std::span<const int32_t> lineAfterCollapse;
   float gap;
   // From the start of the content box, in the direction of the lines, to the
   // start of the grid
   float gridStart;
+  // The first line of the implicit grid, and its last one after the collapse
+  int32_t firstLine;
+  int32_t maxEnd;
   size_t explicitTrackCount;
 };
 
 struct GridLines {
   const yoga::Node* grid;
-  const AutoPlacement& placement;
   GridAxisLines columns;
   GridAxisLines rows;
   Direction direction;
@@ -112,9 +115,14 @@ std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
     float paddingBoxWidth,
     float paddingBoxHeight);
 
-// Zeroes the layout of the hidden children of a grid container and lays out
-// the absolutely positioned descendants that it is the containing block of.
-// Without lines, the containing block of each one is the padding box
+// Zeroes the layout of the hidden children of a grid container, and says
+// whether there may be absolute boxes to lay out: it has a child that is not
+// relative, and it is their containing block
+bool zeroOutHiddenGridChildren(yoga::Node* node, uint32_t depth);
+
+// Lays out the absolutely positioned descendants that a grid container is the
+// containing block of, against its padding box or the grid area that their
+// grid-placement properties select. Without lines, it is the padding box
 void layoutGridAbsoluteDescendants(
     yoga::Node* node,
     Direction direction,

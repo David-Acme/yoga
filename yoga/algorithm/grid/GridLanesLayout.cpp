@@ -621,16 +621,18 @@ void calculateGridLanesLayoutInternal(
     collectHadOverflow(node, item.node);
   }
 
-  layoutGridAbsoluteDescendants(
-      node,
-      direction,
-      widthSizingMode,
-      availableInnerWidth,
-      availableInnerHeight,
-      layoutMarkerData,
-      depth,
-      generationCount,
-      nullptr);
+  if (zeroOutHiddenGridChildren(node, depth)) {
+    layoutGridAbsoluteDescendants(
+        node,
+        direction,
+        widthSizingMode,
+        availableInnerWidth,
+        availableInnerHeight,
+        layoutMarkerData,
+        depth,
+        generationCount,
+        nullptr);
+  }
 }
 
 } // namespace facebook::yoga

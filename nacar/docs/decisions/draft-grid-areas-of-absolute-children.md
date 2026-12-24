@@ -61,6 +61,11 @@ Two places follow Chromium where the specification is silent or says otherwise:
 - Grid lanes pass no lines yet.
 - A grid holds its two vectors of line offsets as before; it keeps the one that
   `auto-fit` built for its items, which it used to drop.
+- A grid whose children are all `relative` has no box to place, so it neither
+  builds the lines nor searches its subtree, which it did before. The lines hold
+  copies of the layout's values: a reference to one of them would have the
+  compiler keep it in memory through the whole layout, at about 120 instructions
+  a grid.
 
 ## Confirmation
 
