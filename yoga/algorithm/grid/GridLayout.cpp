@@ -166,20 +166,22 @@ void calculateGridLayoutInternal(
       std::max(explicitRows.size(), templateAreas.rowCount);
   auto placement = AutoPlacement::performAutoPlacement(
       node, explicitColumnCount, explicitRowCount);
-  const int32_t lastColumnLine = placement.maxColumnEnd;
-  const int32_t lastRowLine = placement.maxRowEnd;
-  const auto columnLineAfterCollapse = collapseEmptyAutoFitTracks(
+  std::vector<int32_t> columnLineAfterCollapse;
+  std::vector<int32_t> rowLineAfterCollapse;
+  collapseEmptyAutoFitTracks(
       explicitColumns,
       nodeStyle.gridTemplateColumns(),
       nodeStyle.gridTemplateColumnsRepeat(),
       placement,
-      Dimension::Width);
-  const auto rowLineAfterCollapse = collapseEmptyAutoFitTracks(
+      Dimension::Width,
+      columnLineAfterCollapse);
+  collapseEmptyAutoFitTracks(
       explicitRows,
       nodeStyle.gridTemplateRows(),
       nodeStyle.gridTemplateRowsRepeat(),
       placement,
-      Dimension::Height);
+      Dimension::Height,
+      rowLineAfterCollapse);
   auto autoPlacement =
       ResolvedAutoPlacement::resolveGridItemPlacements(placement);
   for ([[maybe_unused]] auto& item : autoPlacement.gridItems) {
@@ -428,28 +430,21 @@ void calculateGridLayoutInternal(
 
   // css-grid-1 §9.1. The legacy behaviour ignores the lines
   const GridLines lines{
+      .grid = node,
+      .placement = placement,
       .columns =
           {.offsets = columnGridLineOffsets,
+           .lineAfterCollapse = columnLineAfterCollapse,
            .gap = finalEffectiveColumnGap,
-           .gridStart = nodeStyle.computeInlineStartPadding(
-                            FlexDirection::Row, direction, ownerWidth) +
-               gridInlineStartOffset,
-           .firstLine = placement.minColumnStart,
-           .lastLine = lastColumnLine,
-           .explicitLineCount = static_cast<int32_t>(explicitColumnCount) + 1,
-           .lineAfterCollapse = columnLineAfterCollapse},
+           .gridStart = gridInlineStartOffset,
+           .explicitTrackCount = explicitColumnCount},
       .rows =
           {.offsets = rowGridLineOffsets,
+           .lineAfterCollapse = rowLineAfterCollapse,
            .gap = finalEffectiveRowGap,
-           .gridStart = nodeStyle.computeInlineStartPadding(
-                            FlexDirection::Column, direction, ownerWidth) +
-               gridBlockStartOffset,
-           .firstLine = placement.minRowStart,
-           .lastLine = lastRowLine,
-           .explicitLineCount = static_cast<int32_t>(explicitRowCount) + 1,
-           .lineAfterCollapse = rowLineAfterCollapse},
-      .templateAreas = templateAreas,
-      .rightToLeft = direction == Direction::RTL};
+           .gridStart = gridBlockStartOffset,
+           .explicitTrackCount = explicitRowCount},
+      .direction = direction};
 
   layoutGridAbsoluteDescendants(
       node,
@@ -470,17 +465,27 @@ namespace {
 // padding box, in the direction of the lines. Nothing if neither line exists.
 std::optional<std::pair<float, float>> areaInsets(
     const GridAxisLines& axis,
+    // The ends of the implicit grid before auto-fit tracks collapsed, the last
+    // one as it is now when none did
+    const int32_t firstLine,
+    const int32_t maxEnd,
+    const float paddingStart,
     const GridLine& startLine,
     const GridLine& endLine,
     const float paddingBoxSize) {
+  const int32_t lastLine = axis.lineAfterCollapse.empty()
+      ? maxEnd
+      : firstLine + static_cast<int32_t>(axis.lineAfterCollapse.size()) - 1;
+  const float gridStart = paddingStart + axis.gridStart;
   // As in flow (§8.3.1), but an end that no property gives stays auto
   const auto numberOf = [&](const GridLine& line) -> std::optional<int64_t> {
     if (!line.isInteger() || line.integer == 0) {
       return std::nullopt;
     }
     // Counted from 0
-    return line.integer > 0 ? int64_t{line.integer} - 1
-                            : int64_t{axis.explicitLineCount} + line.integer;
+    return line.integer > 0
+        ? int64_t{line.integer} - 1
+        : static_cast<int64_t>(axis.explicitTrackCount) + 1 + line.integer;
   };
   const auto spanOf = [](const GridLine& line) {
     return int64_t{std::max(line.integer, 1)};
@@ -502,16 +507,15 @@ std::optional<std::pair<float, float>> areaInsets(
   // A line that the implicit grid does not have is auto, and auto is the edge
   // of the padding box
   const auto exists = [&](const std::optional<int64_t>& line) {
-    return line && *line >= axis.firstLine && *line <= axis.lastLine;
+    return line && *line >= firstLine && *line <= lastLine;
   };
   const size_t trackCount = axis.offsets.size() - 1;
   const auto trackOf = [&](int64_t line) {
     return static_cast<size_t>(
         axis.lineAfterCollapse.empty()
-            ? line - axis.firstLine
-            : axis.lineAfterCollapse[static_cast<size_t>(
-                  line - axis.firstLine)] -
-                axis.firstLine);
+            ? line - firstLine
+            : axis.lineAfterCollapse[static_cast<size_t>(line - firstLine)] -
+                firstLine);
   };
 
   if (!exists(start) && !exists(end)) {
@@ -520,16 +524,16 @@ std::optional<std::pair<float, float>> areaInsets(
   float startInset = 0.0f;
   if (exists(start)) {
     const size_t track = trackOf(*start);
-    startInset = axis.gridStart + axis.offsets[track];
+    startInset = gridStart + axis.offsets[track];
     // Chromium keeps one gutter before the collapsed tracks that end the grid
-    if (track == trackCount && trackCount > 0 && *start < axis.lastLine) {
+    if (track == trackCount && trackCount > 0 && *start < lastLine) {
       startInset += axis.gap;
     }
   }
   float endPosition = paddingBoxSize;
   if (exists(end)) {
     const size_t track = trackOf(*end);
-    endPosition = axis.gridStart + axis.offsets[track];
+    endPosition = gridStart + axis.offsets[track];
     // The offset of a line inside the grid is past its gutter
     if (track > 0 && track < trackCount) {
       endPosition -= axis.gap;
@@ -555,16 +559,20 @@ std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
   if (!style.gridArea().empty()) {
     // As in flow, a name that no area has names the first implicit line, which
     // selects nothing if the grid did not make it
-    if (const auto* area = lines.templateAreas.find(style.gridArea())) {
+    if (const auto* area =
+            lines.grid->style().gridTemplateAreas().find(style.gridArea())) {
       columnStart = GridLine::fromInteger(area->columnStart);
       columnEnd = GridLine::fromInteger(area->columnEnd);
       rowStart = GridLine::fromInteger(area->rowStart);
       rowEnd = GridLine::fromInteger(area->rowEnd);
     } else {
-      columnStart = GridLine::fromInteger(lines.columns.explicitLineCount + 1);
-      columnEnd = GridLine::fromInteger(lines.columns.explicitLineCount + 2);
-      rowStart = GridLine::fromInteger(lines.rows.explicitLineCount + 1);
-      rowEnd = GridLine::fromInteger(lines.rows.explicitLineCount + 2);
+      const auto columnCount =
+          static_cast<int32_t>(lines.columns.explicitTrackCount);
+      const auto rowCount = static_cast<int32_t>(lines.rows.explicitTrackCount);
+      columnStart = GridLine::fromInteger(columnCount + 2);
+      columnEnd = GridLine::fromInteger(columnCount + 3);
+      rowStart = GridLine::fromInteger(rowCount + 2);
+      rowEnd = GridLine::fromInteger(rowCount + 3);
     }
   } else if (
       columnStart.isAuto() && columnEnd.isAuto() && rowStart.isAuto() &&
@@ -572,9 +580,24 @@ std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
     return std::nullopt;
   }
 
-  const auto columns =
-      areaInsets(lines.columns, columnStart, columnEnd, paddingBoxWidth);
-  const auto rows = areaInsets(lines.rows, rowStart, rowEnd, paddingBoxHeight);
+  const auto columns = areaInsets(
+      lines.columns,
+      lines.placement.minColumnStart,
+      lines.placement.maxColumnEnd,
+      lines.grid->getLayout().padding(
+          lines.direction == Direction::RTL ? PhysicalEdge::Right
+                                            : PhysicalEdge::Left),
+      columnStart,
+      columnEnd,
+      paddingBoxWidth);
+  const auto rows = areaInsets(
+      lines.rows,
+      lines.placement.minRowStart,
+      lines.placement.maxRowEnd,
+      lines.grid->getLayout().padding(PhysicalEdge::Top),
+      rowStart,
+      rowEnd,
+      paddingBoxHeight);
   // Lines that select nothing leave the child as one without lines
   if (!columns && !rows) {
     return std::nullopt;
@@ -582,10 +605,11 @@ std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
   const auto [left, right] = columns.value_or(std::pair{0.0f, 0.0f});
   const auto [top, bottom] = rows.value_or(std::pair{0.0f, 0.0f});
   AbsoluteArea result;
+  const bool rightToLeft = lines.direction == Direction::RTL;
   result.insets[static_cast<size_t>(PhysicalEdge::Left)] =
-      lines.rightToLeft ? right : left;
+      rightToLeft ? right : left;
   result.insets[static_cast<size_t>(PhysicalEdge::Right)] =
-      lines.rightToLeft ? left : right;
+      rightToLeft ? left : right;
   result.insets[static_cast<size_t>(PhysicalEdge::Top)] = top;
   result.insets[static_cast<size_t>(PhysicalEdge::Bottom)] = bottom;
   return result;

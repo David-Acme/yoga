@@ -30,15 +30,16 @@ GridTrackList expandAutoRepeat(
 // side of it collapse into one, so the grid is laid out as if the track were
 // not there. Placement is not run again: the items keep the tracks that their
 // lines resolved to in the expanded list.
-// Returns, for each line of the grid before it, counted from the first implicit
-// one, the number of the line it became, or nothing when the axis has no
-// auto-fit repetition.
+// An axis with an auto-fit repetition fills lineAfterCollapse, which must be
+// empty, with the number that each line of the grid before it became, counted
+// from the first implicit one.
 // https://www.w3.org/TR/css-grid-1/#auto-repeat
-std::vector<int32_t> collapseEmptyAutoFitTracks(
+void collapseEmptyAutoFitTracks(
     GridTrackList& explicitTracks,
     const GridTrackList& templateTracks,
     const GridTrackRepeat& repeat,
     AutoPlacement& autoPlacement,
-    Dimension dimension);
+    Dimension dimension,
+    std::vector<int32_t>& lineAfterCollapse);
 
 } // namespace facebook::yoga

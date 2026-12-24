@@ -84,15 +84,16 @@ GridTrackList expandAutoRepeat(
   return expanded;
 }
 
-std::vector<int32_t> collapseEmptyAutoFitTracks(
+void collapseEmptyAutoFitTracks(
     GridTrackList& explicitTracks,
     const GridTrackList& templateTracks,
     const GridTrackRepeat& repeat,
     AutoPlacement& autoPlacement,
-    Dimension dimension) {
+    Dimension dimension,
+    std::vector<int32_t>& lineAfterCollapse) {
   if (repeat.type != GridAutoRepeat::AutoFit ||
       !repeat.isWithin(templateTracks.size())) {
-    return {};
+    return;
   }
   using Item = AutoPlacement::AutoPlacementItem;
   const bool isColumns = dimension == Dimension::Width;
@@ -121,7 +122,7 @@ std::vector<int32_t> collapseEmptyAutoFitTracks(
   }
 
   // The line before each track, once the collapsed tracks before it are gone
-  std::vector<int32_t> lineAfterCollapse(occupied.size() + 1);
+  lineAfterCollapse.resize(occupied.size() + 1);
   int32_t line = minStart;
   GridTrackList remainingTracks;
   remainingTracks.reserve(explicitTracks.size());
@@ -145,7 +146,6 @@ std::vector<int32_t> collapseEmptyAutoFitTracks(
   }
   maxEnd = line;
   explicitTracks = std::move(remainingTracks);
-  return lineAfterCollapse;
 }
 
 } // namespace facebook::yoga

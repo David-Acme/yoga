@@ -297,10 +297,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
   size_t rowLockedItemCount = 0;
   size_t columnLockedItemCount = 0;
   size_t freeItemCount = 0;
-  // Without items there is no implicit column, so no line past the explicit
-  // grid. GridAbsoluteLegacyStaticPosition keeps the one column of before
-  int32_t largestColumnSpan =
-      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition) ? 1 : 0;
+  int32_t largestColumnSpan = 0;
   // The least room that an item free in both axes needs
   int32_t smallestFreeColumnSpan = std::numeric_limits<int32_t>::max();
   int32_t smallestFreeRowSpan = std::numeric_limits<int32_t>::max();
@@ -328,6 +325,14 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         smallestFreeRowSpan = std::min(smallestFreeRowSpan, row.span);
       }
     }
+  }
+
+  // Without items there is no implicit column, so no line past the explicit
+  // grid. GridAbsoluteLegacyStaticPosition keeps the one column of before. An
+  // item with a definite column has its tracks already
+  if (largestColumnSpan == 0 &&
+      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition)) {
+    largestColumnSpan = 1;
   }
 
   // Step 2: Process the items locked to a given row (definite row, no definite

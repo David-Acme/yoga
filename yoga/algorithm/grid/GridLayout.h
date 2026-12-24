@@ -79,30 +79,28 @@ void layoutGridItemInArea(
     uint32_t depth,
     uint32_t generationCount);
 
-// The lines of one axis of a sized grid, for the areas of its absolute
-// children. Lines are counted from 0 at the first explicit one
+// The lines of a sized grid, for the areas of its absolute children. It refers
+// to the values that the layout of the grid holds, so that nothing is worked
+// out until an absolute child asks for its area
 struct GridAxisLines {
   // The start of each track, then the end of the last one, from the start of
   // the grid
   const std::vector<float>& offsets;
+  // What collapseEmptyAutoFitTracks filled
+  const std::vector<int32_t>& lineAfterCollapse;
   float gap;
-  // From the start of the padding box, in the direction of the lines, to the
+  // From the start of the content box, in the direction of the lines, to the
   // start of the grid
   float gridStart;
-  // The ends of the implicit grid, before auto-fit tracks collapsed
-  int32_t firstLine;
-  int32_t lastLine;
-  // Negative line numbers count back from the last line of the explicit grid
-  int32_t explicitLineCount;
-  // What collapseEmptyAutoFitTracks returned
-  const std::vector<int32_t>& lineAfterCollapse;
+  size_t explicitTrackCount;
 };
 
 struct GridLines {
+  const yoga::Node* grid;
+  const AutoPlacement& placement;
   GridAxisLines columns;
   GridAxisLines rows;
-  const GridTemplateAreas& templateAreas;
-  bool rightToLeft;
+  Direction direction;
 };
 
 // The grid area that the grid-placement properties of an absolutely positioned
