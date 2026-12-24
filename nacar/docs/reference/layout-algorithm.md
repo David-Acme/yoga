@@ -101,6 +101,14 @@ Related code:
   one row where the grid states one row and no more, and one column otherwise,
   so a grid with several columns and rows gets the width of its widest item.
 
+## Lines that are only measured
+
+A pass that measures a container whose cross size is given skips step 5: nothing
+reads the sizes its items would flex to. Step 6 still runs, to find how long the
+line is. The free space it justifies the line in is then what the items'
+hypothetical main sizes leave, their flex basis clamped by their minimum and
+maximum, not what is left of the sizes they would flex from.
+
 ## Free space with no grow factor left
 
 Step 5 takes two passes over a line, where

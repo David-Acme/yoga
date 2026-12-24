@@ -1023,6 +1023,22 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** only stores the pointer.
 - **Effect:** only live output. The same function set again changes nothing.
 
+### The free space of a line that is only measured
+
+- **Wrong:** a pass that only measures a line, with its cross size given, skips
+  the flex step. With `FlexFromClampedFlexBasis` off, the free space was still
+  counted again from the sizes the items would flex from, and justification
+  centred or ended the items in it. A column around a centred row with a maximum
+  width of 60, whose item has a width of 300 and a maximum width of 100, was 0
+  wide; Chrome 159 makes it 60.
+- **Changed:** the free space is counted again only where the line is flexed
+  ([reference](reference/layout-algorithm.md#lines-that-are-only-measured)).
+- **Commits:** `109cfcd3`, tests `bafa2d13` and `116746df`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** only trees with that erratum off change. The default errata and
+  `Classic` keep their results. No erratum of its own
+  ([errata policy](decisions/0003-errata-policy.md)).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results

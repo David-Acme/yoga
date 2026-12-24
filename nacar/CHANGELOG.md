@@ -50,6 +50,9 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- With `FlexFromClampedFlexBasis` off, a box around a centred or end-justified
+  line of a set height, with an item held by its minimum or maximum, no longer
+  comes out too narrow, down to 0 wide.
 - A line whose growing items all reach a limit at once gives the space left to
   the items held at a minimum, as browsers do, not an infinite or huge size,
   and an item with a far smaller factor left beside them no longer gets a
