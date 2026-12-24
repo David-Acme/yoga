@@ -37,6 +37,7 @@ enum class Errata : uint32_t {
   FlexAutoMarginUsesContainerDirection = YGErrataFlexAutoMarginUsesContainerDirection,
   CacheReusesNearbySizes = YGErrataCacheReusesNearbySizes,
   FlexBasisKeptBetweenPasses = YGErrataFlexBasisKeptBetweenPasses,
+  LegacyFlexLines = YGErrataLegacyFlexLines,
   GridAbsoluteLegacyStaticPosition = YGErrataGridAbsoluteLegacyStaticPosition,
   GridIgnoresOrder = YGErrataGridIgnoresOrder,
   All = YGErrataAll,

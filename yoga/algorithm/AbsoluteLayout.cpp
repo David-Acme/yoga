@@ -138,7 +138,7 @@ static void justifyAbsoluteChild(
     const AbsoluteArea* const area) {
   const Justify justify = isGridContainer(parent)
       ? resolveChildJustification(parent, child)
-      : parent->style().justifyContent();
+      : toFlexJustification(parent, parent->style().justifyContent());
   switch (justify) {
     case Justify::Start:
     case Justify::Auto:
@@ -189,6 +189,10 @@ static void alignAbsoluteChild(
     const bool insidePadding,
     const AbsoluteArea* const area) {
   Align itemAlign = resolveChildAlignment(parent, child);
+  // A grid reads `start` and `end` below, as its items do
+  if (isFlexContainer(parent)) {
+    itemAlign = toFlexCrossAlignment(parent, itemAlign);
+  }
   if (followsFlexFlow(parent) &&
       parent->style().flexWrap() == Wrap::WrapReverse) {
     if (itemAlign == Align::FlexEnd) {

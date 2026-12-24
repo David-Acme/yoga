@@ -67,6 +67,21 @@ though a computed one does write the direction, margin, border and padding.
    uses `isGridContainer` or `isFlexContainer` (`GridContainer.h`), not
    `display`: without their feature grid lanes are a flex container.
 
+## Start and end
+
+In a flex container `start` and `end` are the edges of the container's writing
+mode, and `flex-start` and `flex-end` the edges where its flex flow starts and
+ends. They differ with `row-reverse` and `column-reverse` on the main axis, and
+with `wrap-reverse` on the cross axis.
+
+Flex layout places by the flex pair. `toFlexJustification` turns a
+`justify-content` into it, and `toFlexCrossAlignment` an `align-content` or the
+alignment of an item ([`Align.h`](../../../yoga/algorithm/Align.h)). Items are
+placed in three places, which all call it: cross-axis alignment, line alignment
+and the static position of an absolute child. `resolveChildAlignment` returns
+the value of the style, so code that only asks about `stretch` or `baseline`
+does not translate.
+
 ## Flex steps
 
 The code marks each step with a `STEP` comment.

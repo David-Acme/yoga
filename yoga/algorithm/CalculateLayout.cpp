@@ -2117,6 +2117,13 @@ static void justifyMainAxis(
           betweenMainDim += leadingMainDim * 2;
         }
         break;
+      case Justify::Start:
+      case Justify::End:
+        // The writing mode's edges. LegacyFlexLines takes neither
+        if (toFlexJustification(node, justifyContent) == Justify::FlexEnd) {
+          leadingMainDim = flexLine.layout.remainingFreeSpace;
+        }
+        break;
       default:
         break;
     }
@@ -3127,7 +3134,8 @@ std::optional<float> calculateLayoutImpl(
             // No-Op
           } else if (alignItem == Align::Center) {
             leadingCrossDim += remainingCrossDim / 2;
-          } else {
+          } else if (
+              toFlexCrossAlignment(node, alignItem) != Align::FlexStart) {
             leadingCrossDim += remainingCrossDim;
           }
         }

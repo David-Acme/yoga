@@ -56,6 +56,10 @@ upstream `b38f9324`.
 - A width, height or flex basis cleared with `YGUndefined` is `auto` again, as on
   a new node, and reads back as `auto`. Grid and grid lanes took a cleared width
   or height for a stated size, so an item lost its automatic minimum size.
+- In a flex container, [`start` and `end`](docs/reference/layout-algorithm.md#start-and-end)
+  align to the edges of the writing mode, as browsers do. `justify-content` and
+  `align-content` did nothing with them, and an item aligned by `start` went to
+  the end of its line. The erratum `LegacyFlexLines` restores the old results.
 - With `FlexFromClampedFlexBasis` off, a box around a centred or end-justified
   line of a set height, with an item held by its minimum or maximum, no longer
   comes out too narrow, down to 0 wide.

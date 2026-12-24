@@ -301,6 +301,13 @@ void alignFlexLines(
             remainingAlignContentDim / static_cast<float>(lineCount - 1);
       }
       break;
+    case Align::Start:
+    case Align::End:
+      // The writing mode's edges. LegacyFlexLines takes neither
+      if (toFlexCrossAlignment(node, alignContent) == Align::FlexEnd) {
+        currentLead += remainingAlignContentDim;
+      }
+      break;
     default:
       break;
   }
@@ -390,21 +397,35 @@ void alignFlexLines(
             continue;
           }
         }
-        switch (resolveChildAlignment(node, child)) {
+        const auto placeAtLineStart = [&] {
+          child->setLayoutPosition(
+              lineStart + marginStart, flexStartEdge(crossAxis));
+        };
+        const auto placeAtLineEnd = [&] {
+          child->setLayoutPosition(
+              lineStart + lineHeight - marginEnd -
+                  child->getLayout().measuredDimension(dimension(crossAxis)),
+              flexStartEdge(crossAxis));
+        };
+        const Align itemAlign = resolveChildAlignment(node, child);
+        switch (itemAlign) {
           case Align::Start:
-          case Align::End:
-            // Not yet implemented
+          case Align::End: {
+            // The writing mode's edges. LegacyFlexLines takes neither
+            const Align flexAlign = toFlexCrossAlignment(node, itemAlign);
+            if (flexAlign == Align::FlexStart) {
+              placeAtLineStart();
+            } else if (flexAlign == Align::FlexEnd) {
+              placeAtLineEnd();
+            }
             break;
+          }
           case Align::FlexStart: {
-            child->setLayoutPosition(
-                lineStart + marginStart, flexStartEdge(crossAxis));
+            placeAtLineStart();
             break;
           }
           case Align::FlexEnd: {
-            child->setLayoutPosition(
-                lineStart + lineHeight - marginEnd -
-                    child->getLayout().measuredDimension(dimension(crossAxis)),
-                flexStartEdge(crossAxis));
+            placeAtLineEnd();
             break;
           }
           case Align::Center: {
