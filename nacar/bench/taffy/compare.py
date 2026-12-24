@@ -18,15 +18,20 @@ Usage:
   compare.py speed --out <dir> --taffy-source <checkout> [--also NAME=REV]...
       [--repetitions N] [--only TEXT]
 
+  compare.py size --out <dir> [--also NAME=REV]... [--wasi-sdk <dir>]
+
 Needs git, g++, ar and a Rust toolchain (cargo); gentest needs Node with
-Playwright as well.
+Playwright as well. size needs binutils and brotli, and for WebAssembly
+wasi-sdk and the Rust target wasm32-unknown-unknown.
 """
 
 import argparse
 import collections
+import gzip
 import lzma
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -263,6 +268,9 @@ def score(engines: Engines, sets: List[Set], out: Path) -> str:
     return "\n".join(report) + "\n"
 
 
+CPU_SECONDS = 40
+
+
 class Program:
     """One engine at one configuration, ready to time trees."""
 
@@ -271,13 +279,17 @@ class Program:
         self.command = command
 
     def ask(self, operation: str, repetitions: int, tree: Path) -> List[str]:
+        # A limit of processor time, which a busy machine does not shorten:
+        # "no end" has to be the engine's fault
         try:
             done = subprocess.run(
-                [self.command[0], "speed", *self.command[1:], operation,
-                 str(repetitions), str(tree)],
-                capture_output=True, text=True, timeout=60,
+                ["prlimit", f"--cpu={CPU_SECONDS}", self.command[0], "speed",
+                 *self.command[1:], operation, str(repetitions), str(tree)],
+                capture_output=True, text=True, timeout=20 * CPU_SECONDS,
             )
         except subprocess.TimeoutExpired:
+            return ["!timeout"]
+        if done.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
             return ["!timeout"]
         if done.returncode != 0:
             return ["!failed_" + str(done.returncode)]
@@ -329,22 +341,42 @@ def speed(args, out: Path) -> str:
         )
     }
     tally = {n: collections.Counter() for n in yoga}
+    memory = [
+        "Heap bytes a node, after building the tree and after its first layout:",
+        "",
+        "| tree | " + " | ".join(names) + " |",
+        "| --- |" + " ---: |" * len(names),
+    ]
+    held = {n: collections.Counter() for n in yoga}
     trees = out / "speed-trees"
     trees.mkdir(exist_ok=True)
     for tree in speed_trees.all_trees(args.taffy_source):
         path = trees / f"{tree.name}.tsv"
         path.write_text(tree.line())
+        # The programs that did not finish this tree are not asked again
+        endless: set = set()
+
+        def ask(program: Program, operation: str, repetitions: int) -> List[str]:
+            if program.name in endless:
+                return ["!timeout"]
+            answer = program.ask(operation, repetitions, path)
+            if answer == ["!timeout"]:
+                endless.add(program.name)
+            return answer
+
+        if args.only in f"{tree.name} memory":
+            add_memory(memory, held, tree.name, programs, ask)
         for operation in tree.operations:
             row = f"{tree.name} {operation}"
             if args.only not in row:
                 continue
-            boxes = {p.name: p.ask(operation, 0, path) for p in programs}
+            boxes = {p.name: ask(p, operation, 0) for p in programs}
             # The boxes of TaffyTree are what every other column is held to
             same = {n: matches(boxes[names[-1]], boxes[n]) for n in names}
             counts = {
                 p.name: dict(
                     field.split("=") for field in
-                    p.ask(operation, args.repetitions, path) if "=" in field
+                    ask(p, operation, args.repetitions) if "=" in field
                 )
                 for p in programs
             }
@@ -372,8 +404,12 @@ def speed(args, out: Path) -> str:
                     if key == "instructions" and n in tally and floor and same[n]:
                         tally[n]["won" if value <= floor else "lost"] += 1
                 table.append("| " + " | ".join(cells) + " |")
+            # The figures of each row as they come: a run that is stopped
+            # keeps what it measured
             differ = [n for n in names if not same[n]]
-            print(row, "differ: " + ", ".join(differ) if differ else "",
+            print(row, "| " + " | ".join(
+                      f"{n}: {counts[n].get('instructions', '-')}" for n in names),
+                  "differ: " + ", ".join(differ) if differ else "",
                   file=sys.stderr, flush=True)
     lines = [
         f"One operation on one tree. Ours is {engines.commit[:8]}; Yoga at -O2, "
@@ -388,9 +424,150 @@ def speed(args, out: Path) -> str:
             f"- {n}: no more instructions than Taffy in {count['won']} of the "
             f"{count['won'] + count['lost']} rows with equal boxes."
         )
-    for table in tables.values():
+    for n, count in held.items():
+        lines.append(
+            f"- {n}: no more heap after layout than Taffy in {count['won']} of "
+            f"{count['won'] + count['lost']} trees with equal boxes."
+        )
+    for table in (*tables.values(), memory):
         lines += ["", *table]
     return "\n".join(lines) + "\n"
+
+
+def packed(name: str, binary: Path, code: bool) -> str:
+    """A row of the size table: a stripped binary as it is and compressed."""
+    data = binary.read_bytes()
+    brotli = subprocess.run(
+        ["brotli", "-q", "11", "-c", str(binary)], capture_output=True, check=True
+    ).stdout
+    text = "-"
+    if code:
+        output = run(["size", str(binary)], capture_output=True).stdout
+        text = f"{int(output.splitlines()[-1].split()[0]):,}"
+    return (f"| {name} | {text} | {len(data):,} | "
+            f"{len(gzip.compress(data, 9)):,} | {len(brotli):,} |")
+
+
+def yoga_shared(engine, binary: Path) -> Path:
+    """The whole library linked, as nacar/bench/check_size.py counts it."""
+    run([engine.cxx, "-shared", "-Wl,--gc-sections", "-Wl,--whole-archive",
+         str(engine.library), "-Wl,--no-whole-archive", "-s", "-o", str(binary)])
+    return binary
+
+
+def yoga_wasm(engine, sdk: Path, binary: Path) -> Path:
+    """A module that exports the whole C interface of Yoga."""
+    symbols = run(["nm", "-g", "--defined-only", str(engine.library)],
+                  capture_output=True).stdout
+    exports = sorted({
+        line.split()[-1] for line in symbols.splitlines()
+        if " T YG" in line
+    })
+    sources = sorted(str(f) for f in (engine.source / "yoga").rglob("*.cpp"))
+    run([
+        str(sdk / "bin" / "clang++"), "--target=wasm32-wasip1",
+        "-mexec-model=reactor", "-std=c++20", "-O2", "-DNDEBUG",
+        "-fno-exceptions", "-fno-rtti", "-ffunction-sections",
+        "-fdata-sections", "-fno-fast-math", f"-I{engine.source}", *sources,
+        "-Wl,--gc-sections", "-Wl,--strip-all",
+        *(f"-Wl,--export={name}" for name in exports), "-o", str(binary),
+    ])
+    return binary
+
+
+def taffy_shared(feature: str, target: str, out: Path) -> Path:
+    cargo = shutil.which("cargo")
+    if cargo is None:
+        sys.exit("cargo is not on PATH")
+    directory = out / f"taffy-size-{feature or 'empty'}"
+    run(
+        [cargo, "build", "--release", "--quiet",
+         "--manifest-path", str(HERE / "size" / "Cargo.toml"),
+         *(["--features", feature] if feature else []),
+         *(["--target", target] if target else [])],
+        env={**os.environ, "CARGO_TARGET_DIR": str(directory)},
+    )
+    suffix = f"{target}/release/taffy_size.wasm" if target else "release/libtaffy_size.so"
+    return directory / suffix
+
+
+def size(args, out: Path) -> str:
+    engines = [("ours", args.head)] + [tuple(e.split("=", 1)) for e in args.also]
+    built = {
+        name: against_upstream.Engine(
+            against_upstream.commit_of(revision),
+            out / ("yoga" if name == "ours" else f"yoga-{name}"),
+            args.cxx, args.jobs,
+        )
+        for name, revision in engines
+    }
+    taffy = [("Taffy, flexbox and grid as ours", "matched"),
+             ("Taffy, default features", "full"),
+             ("an empty Rust library", "")]
+    head = ["| library | code (`size` text) | stripped file | gzip -9 | brotli -11 |",
+            "| --- | ---: | ---: | ---: | ---: |"]
+    lines = [
+        "The whole library behind its C interface, linked into one shared "
+        "object and stripped. Yoga: the engine's own flags (-O2). Taffy "
+        "0.17.0: opt-level 3, fat LTO, one codegen unit, panic=abort, behind "
+        "the interface of size/src/lib.rs. Bytes.",
+        "",
+        "Native x86-64:",
+        "",
+        *head,
+    ]
+    for name, engine in built.items():
+        lines.append(packed(name, yoga_shared(engine, out / f"{name}.so"), True))
+    for name, feature in taffy:
+        lines.append(packed(name, taffy_shared(feature, "", out), True))
+    if args.wasi_sdk is None:
+        return "\n".join(lines) + "\n"
+    lines += [
+        "",
+        "WebAssembly, without wasm-opt. Yoga: the wasi-sdk's clang, -O2, no "
+        "exceptions, no RTTI, its C++ library linked in. Taffy: "
+        "wasm32-unknown-unknown, its Rust std linked in.",
+        "",
+        *head,
+    ]
+    for name, engine in built.items():
+        lines.append(packed(name, yoga_wasm(engine, args.wasi_sdk, out / f"{name}.wasm"), False))
+    for name, feature in taffy:
+        lines.append(packed(name, taffy_shared(feature, "wasm32-unknown-unknown", out), False))
+    return "\n".join(lines) + "\n"
+
+
+def add_memory(table: list, held, name: str, programs: List[Program],
+               ask) -> None:
+    boxes = {p.name: ask(p, "full", 0) for p in programs}
+    found = {
+        p.name: dict(f.split("=") for f in ask(p, "memory", 1) if "=" in f)
+        for p in programs
+    }
+    theirs = [p.name for p in programs[-2:]]
+    same = {p.name: matches(boxes[theirs[-1]], boxes[p.name]) for p in programs}
+    per_node = {
+        n: tuple(int(f[key]) / int(f["nodes"])
+                 for key in ("after_build", "after_layout"))
+        for n, f in found.items() if f
+    }
+    floor = min((per_node[n][1] for n in theirs if n in per_node), default=None)
+    cells = [name]
+    for p in programs:
+        if p.name not in per_node:
+            cells.append("-")
+            continue
+        build, layout = per_node[p.name]
+        cell = f"{build:,.0f} / {layout:,.0f}"
+        if not same[p.name]:
+            cell += " (other boxes)"
+        elif p.name in held and floor:
+            cell += f" (×{layout / floor:.2f})"
+            held[p.name]["won" if layout <= floor else "lost"] += 1
+            if layout > floor:
+                cell = f"**{cell}**"
+        cells.append(cell)
+    table.append("| " + " | ".join(cells) + " |")
 
 
 def add_row(lines: list, name: str, row, with_only: bool) -> None:
@@ -404,9 +581,10 @@ def add_row(lines: list, name: str, row, with_only: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("section", choices=["accuracy", "fixtures", "gentest", "speed"])
+    parser.add_argument("section", choices=["accuracy", "fixtures", "gentest", "speed", "size"])
     parser.add_argument("--taffy-source", type=Path)
     parser.add_argument("--chrome", type=Path)
+    parser.add_argument("--wasi-sdk", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--head", default="HEAD", help="our engine (%(default)s)")
     parser.add_argument("--taffy", help="a taffy-compare already built")
@@ -416,14 +594,14 @@ def main() -> int:
                         help="NAME=TREES,ANSWERS[,root]: more trees")
     parser.add_argument("--no-repository-sets", action="store_true")
     parser.add_argument("--also", action="append", default=[],
-                        help="NAME=REV: speed: another build of Yoga")
+                        help="NAME=REV: speed and size: another build of Yoga")
     parser.add_argument("--repetitions", type=int, default=15)
     parser.add_argument("--only", default="", help="speed: rows with this text")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     sections = {"accuracy": accuracy, "fixtures": taffy_fixtures,
-                "gentest": yoga_fixtures, "speed": speed}
+                "gentest": yoga_fixtures, "speed": speed, "size": size}
     report = sections[args.section](args, out)
     (out / f"{args.section}.md").write_text(report)
     print(report)

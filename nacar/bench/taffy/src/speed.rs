@@ -176,6 +176,22 @@ impl Change {
 pub fn run<T: Subject>(operation: &str, repetitions: usize, path: &str) {
     let text = std::fs::read_to_string(path).expect("the file of trees");
     let case = tree::parse_line(text.lines().next().unwrap_or_default()).expect("a tree");
+    // The heap the tree holds, as Memory.cpp of the benchmark counts it
+    if operation == "memory" {
+        let empty = counters::heap_in_use();
+        let mut built = match T::prepare(&case) {
+            Ok(built) => built,
+            Err(name) => return println!("{} !{}", case.id, name.replace(' ', "_")),
+        };
+        let made = counters::heap_in_use();
+        built.compute(&case);
+        return println!(
+            "nodes={} after_build={} after_layout={}",
+            case.elements.len(),
+            made - empty,
+            counters::heap_in_use() - empty
+        );
+    }
     let mut counters = Counters::new();
     let mut runs = Vec::new();
     for _ in 0..repetitions.max(1) {

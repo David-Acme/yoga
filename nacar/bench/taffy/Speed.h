@@ -14,6 +14,7 @@
 #include "Trees.h"
 
 #include <linux/perf_event.h>
+#include <malloc.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -110,8 +111,7 @@ class Counters {
     attributes.exclude_hv = 1;
     attributes.read_format = PERF_FORMAT_GROUP |
         PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
-    const long fd =
-        syscall(SYS_perf_event_open, &attributes, 0, -1, leader, 0);
+    const long fd = syscall(SYS_perf_event_open, &attributes, 0, -1, leader, 0);
     if (fd < 0) {
       std::perror("perf_event_open");
       std::exit(3);
@@ -187,6 +187,11 @@ class Change {
 // With repetitions, prints the counts of the repetition at the lower quartile
 // of cycles, with rounding on as a new configuration has it. With none, prints
 // the boxes after the operation, without rounding
+inline std::size_t heapInUse() {
+  const auto info = mallinfo2();
+  return info.uordblks + info.hblkhd;
+}
+
 inline int speed(
     long errata,
     const std::string& operation,
@@ -208,6 +213,19 @@ inline int speed(
   std::vector<Run> runs;
   Counters counters;
   try {
+    // The heap the tree holds, as Memory.cpp of the benchmark counts it
+    if (operation == "memory") {
+      const std::size_t empty = heapInUse();
+      const Built built = buildCase(tree, config);
+      const std::size_t made = heapInUse();
+      calculate(tree, built);
+      std::printf(
+          "nodes=%zu after_build=%zu after_layout=%zu\n",
+          built.nodes.size(),
+          made - empty,
+          heapInUse() - empty);
+      return 0;
+    }
     for (int i = 0; i < std::max(repetitions, 1); i++) {
       // Its own copy: leaf-size changes the text of a measured leaf
       Case copy = tree;

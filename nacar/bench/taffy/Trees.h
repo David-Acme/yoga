@@ -37,7 +37,7 @@ struct Unsupported {
 }
 
 struct Measure {
-  enum class Kind { Words, Ahem, Chars, Intrinsic };
+  enum class Kind { Words, Ahem, Chars, Intrinsic, Blocks };
   Kind kind = Kind::Words;
   // The words, or the characters of Scenarios.cpp's text
   int words = 0;
@@ -48,6 +48,9 @@ struct Measure {
   std::vector<int> segments;
   // The text of Yoga's own fixtures
   std::string text;
+  // Up to two inline blocks 10 high: their widths together and the wider one
+  float full = 0;
+  float longest = 0;
 };
 
 enum class Kind { Node, Contents, Helper };
@@ -67,6 +70,8 @@ struct Case {
   float width = YGUndefined;
   float height = YGUndefined;
   bool round = false;
+  // data-experiments names it, as Yoga's own tests turn it on
+  bool webFlexBasis = false;
   // The page is the box the root sits in: a block box, the viewport of Taffy's
   // fixtures, or none: the sizes are the owner's
   enum class Page { Block, Viewport, Owner };
@@ -145,7 +150,8 @@ inline std::string jsonValue(const std::string& line, const char* name) {
     }
     const char c = line[++at];
     if (c == 'u') {
-      const long code = std::strtol(line.substr(at + 1, 4).c_str(), nullptr, 16);
+      const long code =
+          std::strtol(line.substr(at + 1, 4).c_str(), nullptr, 16);
       at += 4;
       if (code < 0x80) {
         out += static_cast<char>(code);
@@ -179,9 +185,10 @@ inline std::optional<std::string> attribute(
       continue;
     }
     std::string_view value = tag.substr(from + 1);
-    if (!value.empty() && value[0] == '"') {
+    if (!value.empty() && (value[0] == '"' || value[0] == '\'')) {
+      const char quote = value[0];
       value.remove_prefix(1);
-      return std::string(value.substr(0, value.find('"')));
+      return std::string(value.substr(0, value.find(quote)));
     }
     return std::string(value.substr(0, value.find(' ')));
   }
@@ -241,9 +248,28 @@ inline void parseHtml(const std::string& html, Case& tree) {
   std::vector<std::size_t> open;
   for (std::size_t at = html.find('<'); at != std::string::npos;
        at = html.find('<', at + 1)) {
-    const std::string_view tag = std::string_view(html).substr(
-        at + 1, html.find('>', at) - at - 1);
+    const std::string_view tag =
+        std::string_view(html).substr(at + 1, html.find('>', at) - at - 1);
     if (tag.rfind("/span", 0) == 0) {
+      continue;
+    }
+    if (tag == "/i") {
+      continue;
+    }
+    if (tag.rfind("i ", 0) == 0) {
+      auto& measure = tree.elements[open.back()].measure;
+      if (!measure) {
+        measure = Measure{};
+        measure->kind = Measure::Kind::Blocks;
+      }
+      const std::string style = attribute(tag, "style").value_or("");
+      const std::size_t at = style.rfind("width:");
+      if (at == std::string::npos || ++measure->words > 2) {
+        unsupported("inline blocks");
+      }
+      const float width = std::strtof(style.c_str() + at + 6, nullptr);
+      measure->full += width;
+      measure->longest = std::max(measure->longest, width);
       continue;
     }
     if (tag.rfind('/', 0) == 0) {
@@ -266,9 +292,12 @@ inline void parseHtml(const std::string& html, Case& tree) {
     if (attribute(tag, "data-round") == "1") {
       tree.round = true;
     }
+    if (attribute(tag, "data-experiments").value_or("").find("WebFlexBasis") !=
+        std::string::npos) {
+      tree.webFlexBasis = true;
+    }
     if (const auto page = attribute(tag, "data-page")) {
-      tree.page =
-          *page == "owner" ? Case::Page::Owner : Case::Page::Viewport;
+      tree.page = *page == "owner" ? Case::Page::Owner : Case::Page::Viewport;
     }
     element.mid = attribute(tag, "data-mid") == "1";
     if (const auto index = attribute(tag, "data-i");
@@ -345,6 +374,15 @@ inline YGSize wordsSize(const Measure& m, float w, YGMeasureMode mode) {
   return {width, 10.0f * static_cast<float>((m.words + per - 1) / per)};
 }
 
+// The text of the text-grid Chrome set, as its generator measures it: one line,
+// or two in less than its width
+inline YGSize blocksSize(const Measure& m, float w, YGMeasureMode mode) {
+  const float width = mode == YGMeasureModeUndefined ? m.full
+      : mode == YGMeasureModeExactly                 ? w
+                                                     : std::fmin(m.full, w);
+  return {width, width < m.full ? 20.0f : 10.0f};
+}
+
 // measureText of Scenarios.cpp: 7 units a character, 18 a line
 inline YGSize charsSize(const Measure& m, float width, YGMeasureMode mode) {
   const float natural = static_cast<float>(m.words) * 7.0f;
@@ -394,8 +432,7 @@ inline YGSize ahemSize(
   if (blockMode == YGMeasureModeExactly) {
     block = m.vertical ? width : height;
   }
-  return m.vertical ? YGSize{block, inlineResult}
-                    : YGSize{inlineResult, block};
+  return m.vertical ? YGSize{block, inlineResult} : YGSize{inlineResult, block};
 }
 
 // IntrinsicSizeMeasure and calculateHeight of tests/util/TestUtil.cpp
@@ -456,13 +493,14 @@ inline YGSize measureLeaf(
     YGMeasureMode widthMode,
     float height,
     YGMeasureMode heightMode) {
-  const auto& measure =
-      *static_cast<const Measure*>(YGNodeGetContext(node));
+  const auto& measure = *static_cast<const Measure*>(YGNodeGetContext(node));
   switch (measure.kind) {
     case Measure::Kind::Words:
       return wordsSize(measure, width, widthMode);
     case Measure::Kind::Chars:
       return charsSize(measure, width, widthMode);
+    case Measure::Kind::Blocks:
+      return blocksSize(measure, width, widthMode);
     case Measure::Kind::Intrinsic:
       return intrinsicSize(node, measure, width, widthMode, height, heightMode);
     case Measure::Kind::Ahem:
@@ -532,8 +570,11 @@ struct SizeSetters {
   void (*stretch)(YGNodeRef);
 };
 
-inline void
-setSize(YGNodeRef node, const SizeSetters& set, const Length& l, const std::string& property) {
+inline void setSize(
+    YGNodeRef node,
+    const SizeSetters& set,
+    const Length& l,
+    const std::string& property) {
   switch (l.unit) {
     case Length::Unit::Points:
       set.points(node, l.value);
@@ -642,12 +683,10 @@ inline std::pair<YGGridTrackType, float> track(
   }
   if (text.size() > 2 && text.compare(text.size() - 2, 2, "fr") == 0) {
     return {
-        YGGridTrackTypeFr,
-        number(property, {text.data(), text.size() - 2})};
+        YGGridTrackTypeFr, number(property, {text.data(), text.size() - 2})};
   }
   if (text.rfind("fit-content(", 0) == 0) {
-    const Length l =
-        length(property, text.substr(12, text.size() - 13));
+    const Length l = length(property, text.substr(12, text.size() - 13));
     if (l.unit != Length::Unit::Points) {
       unsupported(property + ":" + text);
     }
@@ -690,7 +729,8 @@ inline void setTracks(
       if (part.rfind("repeat(", 0) == 0) {
         const std::string inside = part.substr(7, part.size() - 8);
         const std::size_t comma = inside.find(',');
-        const std::string times(trim(std::string_view(inside).substr(0, comma)));
+        const std::string times(
+            trim(std::string_view(inside).substr(0, comma)));
         const auto repeated =
             words(trim(std::string_view(inside).substr(comma + 1)));
         if (times == "auto-fill" || times == "auto-fit") {
@@ -766,7 +806,8 @@ inline void setAreas(YGNodeRef node, const std::string& text) {
     return;
   }
   std::vector<std::vector<std::string>> rows;
-  const auto quoted = split(text, text.find('"') != std::string::npos ? '"' : '\'');
+  const auto quoted =
+      split(text, text.find('"') != std::string::npos ? '"' : '\'');
   for (std::size_t i = 1; i < quoted.size(); i += 2) {
     rows.push_back(words(quoted[i]));
   }
@@ -814,7 +855,9 @@ inline void setAreas(YGNodeRef node, const std::string& text) {
 
 // Declarations that change no box of these trees
 inline bool paintsOnly(const std::string& p) {
-  const auto starts = [&](const char* prefix) { return p.rfind(prefix, 0) == 0; };
+  const auto starts = [&](const char* prefix) {
+    return p.rfind(prefix, 0) == 0;
+  };
   const auto ends = [&](const char* suffix) {
     const std::size_t n = std::strlen(suffix);
     return p.size() >= n && p.compare(p.size() - n, n, suffix) == 0;
@@ -827,16 +870,20 @@ inline bool paintsOnly(const std::string& p) {
 }
 
 inline YGEdge edge(std::string_view name) {
-  return name == "left"      ? YGEdgeLeft
-      : name == "right"      ? YGEdgeRight
-      : name == "top"        ? YGEdgeTop
-      : name == "bottom"     ? YGEdgeBottom
+  return name == "left"        ? YGEdgeLeft
+      : name == "right"        ? YGEdgeRight
+      : name == "top"          ? YGEdgeTop
+      : name == "bottom"       ? YGEdgeBottom
       : name == "inline-start" ? YGEdgeStart
       : name == "inline-end"   ? YGEdgeEnd
                                : YGEdgeAll;
 }
 
-inline void setMargin(YGNodeRef node, YGEdge e, const std::string& k, const std::string& v) {
+inline void setMargin(
+    YGNodeRef node,
+    YGEdge e,
+    const std::string& k,
+    const std::string& v) {
   const Length l = length(k, v);
   if (l.unit == Length::Unit::Points) {
     YGNodeStyleSetMargin(node, e, l.value);
@@ -849,7 +896,11 @@ inline void setMargin(YGNodeRef node, YGEdge e, const std::string& k, const std:
   }
 }
 
-inline void setPadding(YGNodeRef node, YGEdge e, const std::string& k, const std::string& v) {
+inline void setPadding(
+    YGNodeRef node,
+    YGEdge e,
+    const std::string& k,
+    const std::string& v) {
   const Length l = length(k, v);
   if (l.unit == Length::Unit::Points) {
     YGNodeStyleSetPadding(node, e, l.value);
@@ -860,7 +911,11 @@ inline void setPadding(YGNodeRef node, YGEdge e, const std::string& k, const std
   }
 }
 
-inline void setBorder(YGNodeRef node, YGEdge e, const std::string& k, const std::string& v) {
+inline void setBorder(
+    YGNodeRef node,
+    YGEdge e,
+    const std::string& k,
+    const std::string& v) {
   const Length l = length(k, v);
   if (l.unit != Length::Unit::Points) {
     unsupported(k + ":" + v);
@@ -1002,7 +1057,7 @@ inline void style(YGNodeRef node, const Element& element) {
       }
       YGNodeStyleSetPositionType(
           node,
-          v == "relative"   ? YGPositionTypeRelative
+          v == "relative"     ? YGPositionTypeRelative
               : v == "static" ? YGPositionTypeStatic
                               : YGPositionTypeAbsolute);
     } else if (k == "box-sizing") {
@@ -1070,8 +1125,8 @@ inline void style(YGNodeRef node, const Element& element) {
     } else if (k == "flex-direction") {
       YGNodeStyleSetFlexDirection(
           node,
-          v == "row"              ? YGFlexDirectionRow
-              : v == "column"     ? YGFlexDirectionColumn
+          v == "row"               ? YGFlexDirectionRow
+              : v == "column"      ? YGFlexDirectionColumn
               : v == "row-reverse" ? YGFlexDirectionRowReverse
                                    : YGFlexDirectionColumnReverse);
     } else if (k == "flex-wrap") {
@@ -1080,7 +1135,7 @@ inline void style(YGNodeRef node, const Element& element) {
       }
       YGNodeStyleSetFlexWrap(
           node,
-          v == "wrap"           ? YGWrapWrap
+          v == "wrap"         ? YGWrapWrap
               : v == "nowrap" ? YGWrapNoWrap
                               : YGWrapWrapReverse);
     } else if (k == "align-items") {
@@ -1105,7 +1160,8 @@ inline void style(YGNodeRef node, const Element& element) {
       forFour(v, setPadding, node, k);
     } else if (k.rfind("padding-", 0) == 0 && edge(k.substr(8)) != YGEdgeAll) {
       setPadding(node, edge(k.substr(8)), k, v);
-    } else if (k == "border" && (v.rfind("0 ", 0) == 0 || v.rfind("0px ", 0) == 0)) {
+    } else if (
+        k == "border" && (v.rfind("0 ", 0) == 0 || v.rfind("0px ", 0) == 0)) {
       // Only ever `0 solid`: the widths follow
     } else if (k == "border-width") {
       forFour(v, setBorder, node, k);
@@ -1189,6 +1245,14 @@ inline void style(YGNodeRef node, const Element& element) {
       setLine(node, columnStart, k, v);
     } else if (k == "grid-column-end") {
       setLine(node, columnEnd, k, v);
+    } else if (k == "grid-row" || k == "grid-column") {
+      const auto parts = split(v, '/');
+      const bool row = k == "grid-row";
+      setLine(
+          node, row ? rowStart : columnStart, k, std::string(trim(parts[0])));
+      if (parts.size() > 1) {
+        setLine(node, row ? rowEnd : columnEnd, k, std::string(trim(parts[1])));
+      }
     } else if (k == "grid-template-areas") {
       setAreas(node, v);
     } else if (k == "grid-area") {
@@ -1276,9 +1340,7 @@ inline YGNodeRef build(
     style(node, e);
     for (const std::size_t child : e.children) {
       YGNodeInsertChild(
-          node,
-          build(tree, config, nodes, child),
-          YGNodeGetChildCount(node));
+          node, build(tree, config, nodes, child), YGNodeGetChildCount(node));
     }
   } catch (...) {
     YGNodeFreeRecursive(node);
@@ -1304,6 +1366,8 @@ inline YGNodeRef build(
 inline Built buildCase(Case& tree, const Config& config) {
   Built built;
   built.nodes.assign(tree.elements.size(), nullptr);
+  YGConfigSetExperimentalFeatureEnabled(
+      config.yoga, YGExperimentalFeatureWebFlexBasis, tree.webFlexBasis);
   YGNodeRef root = build(tree, config, built.nodes, 0);
   if (tree.page == Case::Page::Viewport &&
       (!std::isnan(tree.width) || !std::isnan(tree.height))) {

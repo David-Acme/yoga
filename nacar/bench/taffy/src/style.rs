@@ -285,6 +285,23 @@ pub fn style_of(element: &Element, inherited: Direction) -> Result<(Style, Extra
             "grid-row-end" => s.grid_row.end = value(k, v)?,
             "grid-column-start" => s.grid_column.start = value(k, v)?,
             "grid-column-end" => s.grid_column.end = value(k, v)?,
+            // One name: the area's lines on all four sides
+            "grid-area" if !v.contains('/') => {
+                s.grid_row.start = value(k, v)?;
+                s.grid_row.end = value(k, v)?;
+                s.grid_column.start = value(k, v)?;
+                s.grid_column.end = value(k, v)?;
+            }
+            "grid-row" | "grid-column" => {
+                let (start, end) = v.split_once('/').unwrap_or((v, "auto"));
+                let line = if k == "grid-row" {
+                    &mut s.grid_row
+                } else {
+                    &mut s.grid_column
+                };
+                line.start = value(k, start.trim())?;
+                line.end = value(k, end.trim())?;
+            }
             "grid-template-areas" => s.grid_template_areas = areas(v)?,
             "grid-lanes-direction" => {
                 s.grid_lanes_direction = value::<GridLanesDirection>(k, v)?

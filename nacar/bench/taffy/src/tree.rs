@@ -25,6 +25,8 @@ pub enum Measure {
     /// Ahem text: every glyph is `size` wide, every line `line` tall, and a
     /// zero width space is the only place a line may break.
     Ahem { size: f32, line: f32, text: String },
+    /// Up to two inline blocks 10 high, the text of the text-grid Chrome set.
+    Blocks { count: u32, full: f32, longest: f32 },
     /// The text of Yoga's own fixtures: 10 by 10 a character, broken at spaces.
     Intrinsic(String),
 }
@@ -142,9 +144,12 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         let after = &rest[at + name.len()..];
         if before.is_none_or(char::is_whitespace) && after.starts_with('=') {
             let value = &after[1..];
-            return Some(match value.strip_prefix('"') {
-                Some(quoted) => &quoted[..quoted.find('"')?],
-                None => &value[..value.find(char::is_whitespace).unwrap_or(value.len())],
+            return Some(match value.chars().next() {
+                Some(quote @ ('"' | '\'')) => {
+                    let quoted = &value[1..];
+                    &quoted[..quoted.find(quote)?]
+                }
+                _ => &value[..value.find(char::is_whitespace).unwrap_or(value.len())],
             });
         }
         rest = after;
@@ -204,6 +209,27 @@ fn parse_html(html: &str) -> (Vec<Element>, bool, bool) {
     for piece in html.split('<').skip(1) {
         let tag = piece.split('>').next().unwrap_or_default();
         if piece.starts_with("/span") {
+            continue;
+        }
+        if tag == "/i" {
+            continue;
+        }
+        if tag.starts_with("i ") {
+            let &parent = open.last().expect("a block outside an element");
+            let width: f32 = attribute(tag, "style")
+                .and_then(|s| declarations(s).into_iter().find(|d| d.0 == "width"))
+                .and_then(|d| d.1.trim_end_matches("px").parse().ok())
+                .expect("the width of a block");
+            let measure = &mut elements[parent].measure;
+            *measure = Some(match measure {
+                None => Measure::Blocks { count: 1, full: width, longest: width },
+                Some(Measure::Blocks { count: 1, full, longest }) => Measure::Blocks {
+                    count: 2,
+                    full: *full + width,
+                    longest: longest.max(width),
+                },
+                Some(_) => panic!("blocks in a text"),
+            });
             continue;
         }
         if piece.starts_with('/') {

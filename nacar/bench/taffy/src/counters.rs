@@ -134,3 +134,10 @@ impl Counters {
         (running != 0 && running == enabled).then_some((data[3], data[4]))
     }
 }
+
+/// The bytes glibc's allocator has in use, its own headers included.
+pub fn heap_in_use() -> usize {
+    // SAFETY: mallinfo2 reads the allocator's counts and takes no argument
+    let info = unsafe { libc::mallinfo2() };
+    info.uordblks + info.hblkhd
+}

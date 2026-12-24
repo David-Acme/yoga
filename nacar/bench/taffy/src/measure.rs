@@ -65,6 +65,17 @@ pub fn size_of(
                 height: known.height.unwrap_or(10.0 * count.div_ceil(per) as f32),
             }
         }
+        Measure::Blocks { full, longest, .. } => {
+            let width = known.width.unwrap_or(match available.width {
+                AvailableSpace::MinContent => *longest,
+                AvailableSpace::MaxContent => *full,
+                AvailableSpace::Definite(w) => w.min(*full),
+            });
+            Size {
+                width,
+                height: known.height.unwrap_or(if width < *full { 20.0 } else { 10.0 }),
+            }
+        }
         Measure::Chars(count) => {
             // Min content is what Yoga asks for with at most 0
             let natural = 7.0 * *count as f32;

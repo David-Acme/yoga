@@ -80,10 +80,7 @@ int main(int argc, char** argv) {
   }
   if (argc == 6 && std::strcmp(argv[1], "speed") == 0) {
     return nacar::speed(
-        std::strtol(argv[2], nullptr, 0),
-        argv[3],
-        std::atoi(argv[4]),
-        argv[5]);
+        std::strtol(argv[2], nullptr, 0), argv[3], std::atoi(argv[4]), argv[5]);
   }
   std::fputs(
       "usage: yoga-trees boxes <errata> [--from-root] [file]\n"
