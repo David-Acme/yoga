@@ -27,7 +27,12 @@ one alternates between one and four.
 `grid-dense` is `grid-flat` with `dense` packing and a 2 × 2 item in every five.
 It runs only `full`, at 200 and 2000 nodes.
 
-That is 104 scenarios, and `percent 200 owner-noise` makes 105.
+`lanes-flat` and `lanes-text` are a grid lanes container of four columns whose
+items have no position: fixed boxes, or measured leaves of which one in four
+spans two tracks. They run `full` and `root-resize`, at 3 and 200 nodes: a pair
+of items and a gallery.
+
+That is 112 scenarios, and `percent 200 owner-noise` makes 113.
 `run_scenarios.py` runs them under cachegrind:
 
 ```sh

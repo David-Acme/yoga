@@ -74,6 +74,10 @@ SHAPES = {
 # The same trees with grid containers.
 GRID_SHAPES = ["grid-flat", "grid-nested", "grid-text"]
 GRID_SIZES = [200, 2000]
+# A pair of items in grid lanes, and a gallery.
+LANES_SHAPES = ["lanes-flat", "lanes-text"]
+LANES_SIZES = [3, 200]
+LANES_OPERATIONS = ["full", "root-resize"]
 TARGETED = [
     ("percent", 200, "owner-noise"),
     ("grid-dense", 200, "full"),
@@ -89,6 +93,11 @@ MATRIX = [
     for shape in GRID_SHAPES
     for nodes in GRID_SIZES
     for operation in OPERATIONS
+] + [
+    (shape, nodes, operation)
+    for shape in LANES_SHAPES
+    for nodes in LANES_SIZES
+    for operation in LANES_OPERATIONS
 ] + TARGETED
 ERRATA_MODES = [None, "none"]
 
