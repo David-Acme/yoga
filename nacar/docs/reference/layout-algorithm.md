@@ -157,6 +157,10 @@ maximum is the size
 
 - `BoundAxis.h` bounds a size: `boundAxisWithinMinAndMax` and `boundAxis`.
   Bounding a result again does not change it.
+- Line collection notes whether a limit changes the flex base size of an item
+  of the line (`FlexLine::hasClampedItem`). Where none does, every item starts
+  to flex from its flex base size, and step 5 resolves no limit to find that
+  ([decision](../decisions/draft-flex-line-limits.md)).
 - Code that reads a maximum to limit the space on offer takes
   `usedMaxDimension`, which is never below the minimum.
 - Where both limits are lengths and the minimum is above the maximum,

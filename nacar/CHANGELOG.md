@@ -182,6 +182,10 @@ upstream `b38f9324`.
 
 ### Performance
 
+- A flexed line where no minimum or maximum changes an item's size no longer
+  resolves those limits over and over. With `FlexFromClampedFlexBasis` off such
+  layouts run up to 41% fewer instructions, and with the default errata up to
+  15% fewer ([decision](docs/decisions/draft-flex-line-limits.md)).
 - A grid takes time linear in its items for nearly every kind of placement, where
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000

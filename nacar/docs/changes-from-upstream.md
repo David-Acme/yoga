@@ -1039,6 +1039,27 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   `Classic` keep their results. No erratum of its own
   ([errata policy](decisions/0003-errata-policy.md)).
 
+### Limits of a line that none of them changes
+
+- **Slow:** each item of a flexed line had its minimum and maximum resolved
+  again wherever its start size was needed: 12 times in a layout for an item of
+  a growing row, without `FlexFromClampedFlexBasis`, though on most lines no
+  limit changes any item's size.
+- **Changed:** a line notes while it is collected whether one does. If none
+  does, no item starts frozen, each starts from its flex base size, and the free
+  space is not counted again: 5 times for each item.
+- **API:** none.
+- **Commits:** `a35ac3c5`, `04692b22`, `c0e34e57`, test `6f9aaeb0`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** no box changes, on 2 million random trees with limits, on the
+  Chrome trees at errata 0, 8184 and `Classic`, and on the PanGui trees.
+- **Cost:** against `277eb85a`, no bench row rises above 0.1% with GCC 16.2 or
+  Clang 23.1. PanGui's `fit_nesting` takes 34% fewer instructions at errata 0
+  and `flex_expand_equal_weights` 23% fewer; the first layout of
+  `expand_with_min_constraint` takes 0.11% more. The library is 997 bytes larger with GCC
+  and 416 bytes smaller with Clang.
+- **Decision:** [a line with no clamped item](decisions/draft-flex-line-limits.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
