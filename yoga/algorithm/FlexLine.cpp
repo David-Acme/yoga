@@ -103,6 +103,7 @@ FlexLine calculateFlexLine(
   yoga::Node* firstElementInLine = nullptr;
 
   float sizeConsumedIncludingMinConstraint = 0;
+  bool hasClampedItem = false;
   uint8_t itemReads = 0;
   const Direction direction = node->resolveDirection(ownerDirection);
   const FlexDirection mainAxis =
@@ -173,6 +174,10 @@ FlexLine calculateFlexLine(
     sizeConsumed += flexBasisWithMinAndMaxConstraints + childMarginMainAxis +
         childLeadingGapMainAxis;
 
+    // Two undefined sizes differ too, which only takes the longer way
+    hasClampedItem |= flexBasisWithMinAndMaxConstraints !=
+        child->getLayout().computedFlexBasis.unwrap();
+
     if (child->isNodeFlexible()) {
       totalFlexGrowFactors += child->resolveFlexGrow();
 
@@ -209,6 +214,7 @@ FlexLine calculateFlexLine(
   return FlexLine{
       .itemsInFlow = std::span<yoga::Node* const>{itemsInFlow, itemCount},
       .sizeConsumed = sizeConsumed,
+      .hasClampedItem = hasClampedItem,
       .numberOfAutoMargins = numberOfAutoMargins,
       .layout = FlexLineRunningLayout{
           totalFlexGrowFactors,
