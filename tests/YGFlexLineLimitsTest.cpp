@@ -21,6 +21,14 @@
 
 using facebook::yoga::test::countInstructions;
 
+#if defined(__SANITIZE_ADDRESS__)
+#define YOGA_LINE_LIMITS_TEST_ASAN 1
+#elif defined(__clang__)
+#define YOGA_LINE_LIMITS_TEST_ASAN __has_feature(address_sanitizer)
+#else
+#define YOGA_LINE_LIMITS_TEST_ASAN 0
+#endif
+
 namespace {
 
 constexpr size_t kItems = 1000;
@@ -56,9 +64,14 @@ struct Line {
 
 } // namespace
 
-// What limits add to a line is less where none of them changes a start size:
-// the free space is not counted again and the violations are not summed first
+// Each resolution of a limit costs the same here and in a line with one item
+// held by its minimum, which takes the long way, so what limits add to the two
+// lines is about as their counts: 5 resolutions for an item against 12 (0.54),
+// and 6 or 7 where one of the three shortcuts is lost (0.59 and more).
 TEST(FlexLineLimitsTest, limits_that_change_nothing_are_not_resolved_again) {
+#if YOGA_LINE_LIMITS_TEST_ASAN
+  GTEST_SKIP() << "ASan adds instructions that hide the difference";
+#endif
   const auto cost = [](bool hasLimits, bool clampsOne) {
     Line line{kItems};
     YGConfigSetErrata(line.config.get(), YGErrataNone);
@@ -77,13 +90,14 @@ TEST(FlexLineLimitsTest, limits_that_change_nothing_are_not_resolved_again) {
   cost(true, false);
   const auto without = cost(false, false);
   const auto unclamped = cost(true, false);
+  const auto withoutButOne = cost(false, true);
   const auto clamped = cost(true, true);
-  if (!without || !unclamped || !clamped) {
+  if (!without || !unclamped || !withoutButOne || !clamped) {
     GTEST_SKIP() << "needs a counter of instructions";
   }
   EXPECT_LT(
       static_cast<double>(*unclamped - *without),
-      0.9 * static_cast<double>(*clamped - *without));
+      0.565 * static_cast<double>(*clamped - *withoutButOne));
 }
 
 TEST(FlexLineLimitsTest, one_item_held_by_its_minimum_among_many) {
