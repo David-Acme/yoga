@@ -14,6 +14,8 @@
 //
 // Needs Playwright where Node resolves it. Runs headless.
 
+/* eslint-env browser, node */
+
 'use strict';
 
 const fs = require('fs');
