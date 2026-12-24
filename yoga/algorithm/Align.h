@@ -20,6 +20,8 @@ namespace facebook::yoga {
 static_assert(Align::Baseline < Align::Start && Align::Start < Align::End);
 static_assert(
     Justify::Stretch < Justify::Start && Justify::Start < Justify::End);
+static_assert(ordinalCount<Align>() == static_cast<int>(Align::End) + 1);
+static_assert(ordinalCount<Justify>() == static_cast<int>(Justify::End) + 1);
 
 /**
  * `start` and `end` are the edges of a container's writing mode
