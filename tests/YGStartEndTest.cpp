@@ -396,9 +396,12 @@ TEST(YogaTest, start_and_end_of_a_grid_do_not_turn_with_wrap_reverse) {
   const YGNodeRef first = tree.add(20, 10);
   const YGNodeRef second = tree.add(20, 10);
   YGNodeStyleSetAlignSelf(second, YGAlignEnd);
+  const YGNodeRef absolute = tree.add(16, 8);
+  YGNodeStyleSetPositionType(absolute, YGPositionTypeAbsolute);
   tree.layout();
   expectAt(first, 0, 0);
   expectAt(second, 0, 40);
+  expectAt(absolute, 0, 0);
 }
 
 TEST(YogaTest, a_change_to_start_or_end_shows_in_a_laid_out_tree) {

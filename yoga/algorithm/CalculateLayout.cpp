@@ -3129,7 +3129,8 @@ std::optional<float> calculateLayoutImpl(
             // No-Op
           } else if (alignItem == Align::Center) {
             leadingCrossDim += remainingCrossDim / 2;
-          } else {
+          } else if (
+              toFlexCrossAlignment(node, alignItem) != Align::FlexStart) {
             leadingCrossDim += remainingCrossDim;
           }
         }

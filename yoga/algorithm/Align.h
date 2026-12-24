@@ -9,7 +9,6 @@
 
 #include <yoga/Yoga.h>
 
-#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/GridContainer.h>
 #include <yoga/node/Node.h>
@@ -47,23 +46,15 @@ inline Justify toFlexJustification(const yoga::Node* node, Justify justify) {
   return justify;
 }
 
-// The same for `align-content`, `align-items` and `align-self`
+// The same for `align-content`, and for the alignment of an item where it is
+// placed. Code that only asks about `stretch` or `baseline` needs no
+// translation
 inline Align toFlexCrossAlignment(const yoga::Node* node, Align align) {
   if (align >= Align::Start && !node->hasErrata(Errata::LegacyFlexLines))
       [[unlikely]] {
     return flexRelative(align, node->style().flexWrap() == Wrap::WrapReverse);
   }
   return align;
-}
-
-// Out of line: few items are aligned by `start` or `end`. Grid aligns by both
-// itself
-YOGA_NOINLINE
-#if __has_cpp_attribute(gnu::cold)
-[[gnu::cold]]
-#endif
-inline Align resolveStartOrEndOfItem(const yoga::Node* node, Align align) {
-  return isFlexContainer(node) ? toFlexCrossAlignment(node, align) : align;
 }
 
 inline Align resolveChildAlignment(
@@ -73,16 +64,10 @@ inline Align resolveChildAlignment(
       ? node->style().alignItems()
       : child->style().alignSelf();
 
-  // Almost no item is aligned by its baseline, `start` or `end`
-  if (align >= Align::Baseline) {
-    // The display last
-    if (align == Align::Baseline && isColumn(node->style().flexDirection()) &&
-        isFlexContainer(node)) {
-      return Align::FlexStart;
-    }
-    if (align >= Align::Start) [[unlikely]] {
-      return resolveStartOrEndOfItem(node, align);
-    }
+  // The display last: almost no item is aligned by its baseline
+  if (align == Align::Baseline && isColumn(node->style().flexDirection()) &&
+      isFlexContainer(node)) {
+    return Align::FlexStart;
   }
 
   return align;

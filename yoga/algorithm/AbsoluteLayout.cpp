@@ -167,6 +167,10 @@ static void alignAbsoluteChild(
     const float containingBlockWidth,
     const bool insidePadding) {
   Align itemAlign = resolveChildAlignment(parent, child);
+  // A grid reads `start` and `end` below, as its items do
+  if (isFlexContainer(parent)) {
+    itemAlign = toFlexCrossAlignment(parent, itemAlign);
+  }
   if (followsFlexFlow(parent) &&
       parent->style().flexWrap() == Wrap::WrapReverse) {
     if (itemAlign == Align::FlexEnd) {

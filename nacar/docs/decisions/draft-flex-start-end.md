@@ -13,8 +13,8 @@ platform tests differed from Chrome by this alone.
 
 ## Decision
 
-1. The two values become `flex-start` or `flex-end` where the value is read, and
-   the rest of flex layout knows only the second pair.
+1. The two values become `flex-start` or `flex-end` where something is placed by
+   them, and flex layout places only by the second pair.
 2. `start` is the start edge of the container's writing mode
    ([css-align-3 §4.1](https://www.w3.org/TR/css-align-3/#positional-values)).
    `flex-start` is the edge where the flex flow starts.
@@ -23,10 +23,11 @@ platform tests differed from Chrome by this alone.
    `wrap-reverse`, which swaps cross-start and cross-end
    ([css-flexbox-1 §5.2](https://www.w3.org/TR/css-flexbox-1/#flex-wrap-property)).
    Right to left needs no case: it moves `start` and `flex-start` together.
-4. `resolveChildAlignment` does it for `align-items` and `align-self`, so every
-   place that aligns an item sees the result. `toFlexJustification` does it for
-   `justify-content` and `toFlexCrossAlignment` for `align-content`, in the same
-   file (`Align.h`).
+4. `toFlexJustification` does it for `justify-content` and
+   `toFlexCrossAlignment` for `align-content`, `align-items` and `align-self`,
+   both in `Align.h`. Items are placed in three places, which all call the second:
+   cross-axis alignment, line alignment and the static position of an absolute
+   child. `resolveChildAlignment` still returns the value of the style.
 5. `LegacyFlexLines` (bit 25) keeps the old answers.
 
 Chromium does the same. In
@@ -41,15 +42,20 @@ flex pair under `wrap-reverse`. `MainAxisStaticPositionEdge` and
 
 - In a flex container the two values now move lines, items and the static
   position of absolute children. Grids do not change.
-- An item without the two values pays nothing: the values come last in the
-  enum, so the comparison that looked for `baseline` covers them.
+- The sites that only ask about `stretch` or `baseline` are unchanged. A place
+  that positions an item by its alignment must call `toFlexCrossAlignment`.
+- The library grows by 228 bytes with GCC 16.2 and 552 with Clang 23.1.
 - A container pays one comparison for `justify-content` on each line and one for
   `align-content`.
 
 ## Options considered
 
-- **Turn them into the flex pair where they are read.** Chosen: one rule, and no
-  place that aligns can forget an item's value.
+- **Turn them into the flex pair where an item is placed.** Chosen: one rule in
+  one function, at the three places that position an item.
+- **Turn them in `resolveChildAlignment`.** No place could forget them, but the
+  function is inlined into the flex basis and grid code, which only asks about
+  `stretch` and `baseline`: the library grew by 2,271 bytes with GCC 16.2 and
+  1,528 with Clang 23.1. Reopen if more places come to position items.
 - **A case in each `switch`.** Seven places compare these values, and several
   compare with `flex-start` and treat everything else as the end. That is how an
   item aligned by `start` came to sit at the end.

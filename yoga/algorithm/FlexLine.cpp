@@ -392,7 +392,8 @@ void alignFlexLines(
             continue;
           }
         }
-        switch (resolveChildAlignment(node, child)) {
+        switch (
+            toFlexCrossAlignment(node, resolveChildAlignment(node, child))) {
           case Align::Start:
           case Align::End:
             // Only under LegacyFlexLines
