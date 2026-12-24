@@ -50,6 +50,9 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- A width, height or flex basis cleared with `YGUndefined` is `auto` again, as on
+  a new node, and reads back as `auto`. Grid and grid lanes took a cleared width
+  or height for a stated size, so an item lost its automatic minimum size.
 - With `FlexFromClampedFlexBasis` off, a box around a centred or end-justified
   line of a set height, with an item held by its minimum or maximum, no longer
   comes out too narrow, down to 0 wide.

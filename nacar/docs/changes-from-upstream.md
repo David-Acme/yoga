@@ -1139,6 +1139,27 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   and 416 bytes smaller with Clang.
 - **Decision:** [a line with no clamped item](decisions/0048-flex-line-limits.md).
 
+### A cleared width, height or flex basis
+
+- **Wrong:** `YGUndefined` given to the setter of a width, height or flex basis
+  stored a third state beside the default, `auto`. Grid layout asks whether a
+  size is `auto`, so it read a cleared one as stated: an item lost its automatic
+  minimum size, and in `1fr 1fr` of 300 an `overflow: hidden` item with 500 of
+  content took 500 and left 0, where an item never set leaves 150 and 150.
+- **Changed:** the six setters store `auto`
+  (`yoga/YGNodeStyle.cpp`, [reference](reference/style.md#cleared-values)). The
+  oracle clears values, and builds its new trees without setting them.
+- **Commits:** `d703950b`, `6c92637d`, `e09b4b58`, `be93e280`.
+- **Upstream:** stores the undefined value; no issue recorded.
+- **Effect:** only trees with a cleared width, height or flex basis. Their getters
+  now answer `auto`. No erratum: it is a result that depended on history
+  ([errata policy](decisions/0003-errata-policy.md)).
+
+Oracle, 10000 seeds, mismatch steps. The new generator, run on the engine before
+and after the fix: flex 14 and 14, grid 354 and 14, grid lanes 1596 and 4. The
+old generator gives the old counts on the fixed engine (16, 15 and 7), so the
+falls in flex (16 to 14) and in the overflow counts come from the generator.
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
