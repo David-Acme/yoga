@@ -7,9 +7,9 @@
 The tracks are sized before the items are placed, so an item without a position
 counts in every track it could take (css-grid-3 §3.4). The engine leaves such an
 item out when another one covers it: the same span, the same margins and as much
-or more of each contribution. The sizes are the same. It follows up to 8 items
-that cover none of the others, and measures an item only for what some track
-takes from it
+or more of each contribution. The sizes are the same. An item alone of its span,
+or with a single place, counts as before. The engine follows up to 8 items that cover
+none of the others, and measures an item only for what some track takes from it
 ([decision](../decisions/draft-lanes-covered-items.md)).
 
 ## Alignment in the stacking axis

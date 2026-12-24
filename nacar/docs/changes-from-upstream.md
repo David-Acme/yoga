@@ -151,11 +151,11 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   largest position of each span once
   (`yoga/algorithm/grid/{GridLanesLayout,TrackSizing}.cpp`, `TrackSizing.h`,
   [decision](decisions/draft-lanes-covered-items.md)).
-- **Commits:** `992e92f52`.
+- **Commits:** `992e92f52`, `10916c2ac`, `9d709a136`.
 - **Upstream:** has the same cost. None recorded.
 - **Effect:** no layout change. A first layout of 1,000 items in `auto` tracks
-  runs 3,184 instructions for each item in 3 tracks and 3,374 in 30, where it
-  ran 5,566 and 32,309.
+  runs 3,212 instructions for each item in 3 tracks and 3,402 in 30, where it
+  ran 5,563 and 32,306.
 
 ### A cost that grew with the siblings or the named areas
 

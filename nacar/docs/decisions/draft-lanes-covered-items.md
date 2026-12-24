@@ -21,10 +21,13 @@ The placement of each item also read all the tracks once for each track it spans
    and no track is smaller for a larger contribution. So the other one covers it
    if it spans as many tracks, has the same margins and contributes as much or
    more of each kind.
+   An item that is alone of its span has nothing to be compared with, and one
+   that spans every track has a single place, where leaving it out saves less
+   than measuring it. Both count as before, and nothing is measured for them.
 2. **Up to 8 uncovered items are followed.** An item that none of them covers,
    once the 8 are taken, counts in every track.
 3. **An item is measured only for what some track takes from it.** With tracks of
-   fixed sizes no item counts.
+   fixed sizes, no item that could cover another counts.
 4. **The search for a lane takes the largest position of each span of tracks** by
    doubling the width, and then the smallest of those. The ties are broken as
    before.
@@ -38,12 +41,13 @@ The sizes and the places do not change, to the last bit.
 
   | Tracks | `1fr`           | `auto`, items with text | `auto`, some items of two |
   | -----: | --------------- | ----------------------- | ------------------------- |
-  |      3 | 5,066 to 3,285  | 5,566 to 3,184          | 5,836 to 3,212            |
-  |      6 | 7,488 to 3,323  | 8,545 to 3,204          | 9,618 to 3,242            |
-  |     12 | 12,330 to 3,399 | 14,506 to 3,247         | 17,203 to 3,306           |
-  |     30 | 26,773 to 3,626 | 32,309 to 3,374         | 39,917 to 3,500           |
+  |      3 | 5,017 to 3,267  | 5,563 to 3,212          | 5,835 to 3,241            |
+  |      6 | 7,440 to 3,306  | 8,542 to 3,232          | 9,618 to 3,271            |
+  |     12 | 12,282 to 3,382 | 14,503 to 3,275         | 17,202 to 3,335           |
+  |     30 | 26,724 to 3,609 | 32,306 to 3,402         | 39,916 to 3,529           |
 
-- With 2, 4 and 8 items in 3 tracks it is 12% to 31% less.
+- With 2, 4 and 8 items in 3 tracks it is 3% to 33% less. A container of one
+  track, or of one item, is no dearer than before.
 
 - Still items times tracks: items with more than 8 combinations of span, margins
   and sizes where none covers another.
@@ -77,13 +81,14 @@ Reopen if a container with more kinds of item than those shows in a profile.
 number of tracks. It also compares random containers with a grid that has an
 item in every place the lanes item could take.
 
-The code before and after gave the same boxes, bit for bit, for 4,000,000 random
-containers, and for 1,000,000 with sizes a few floats apart.
+The code before and after gave the same boxes, bit for bit, for 200,000 random
+trees of lanes containers with 16 million items, some with sizes a float apart,
+at errata 0 and 8184.
 
-The tests catch 14 of 16 changes made to the rule on purpose. Of the two that
-pass, one drops a condition and changed no layout in 100,000 random containers,
-and the other also measures items in tracks of fixed sizes, which changed 4 of
-them through the layout cache.
+The tests catch 15 of 17 changes made on purpose to the rule and to the search
+for a lane. Of the two that pass, one drops a condition and changed no layout in
+100,000 random trees, and the other also measures items in tracks of fixed
+sizes, which changed 7 of them through the layout cache.
 
 ## Sources
 
