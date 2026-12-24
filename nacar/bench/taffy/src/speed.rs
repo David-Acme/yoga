@@ -32,7 +32,7 @@ pub trait Subject: Laid + Sized {
 
 impl Subject for Built {
     fn prepare(case: &Case) -> Result<Self, Unsupported> {
-        boxes::prepare(case)
+        boxes::prepare(case, false)
     }
 
     fn node_of(&self, element: usize) -> NodeId {

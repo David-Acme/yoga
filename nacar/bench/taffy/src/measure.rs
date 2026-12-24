@@ -109,6 +109,43 @@ pub fn size_of(
                 height: known.height.unwrap_or_else(|| intrinsic_height(text, line)),
             }
         }
+        Measure::Image { width, height } => {
+            // Its natural size, or its ratio against a side that is given
+            let ratio = width / height;
+            Size {
+                width: known.width.unwrap_or(known.height.map_or(*width, |h| h * ratio)),
+                height: known.height.unwrap_or(known.width.map_or(*height, |w| w / ratio)),
+            }
+        }
+        Measure::Text { line, words, .. } => {
+            let (mut longest, mut all, mut used) = (0f32, 0f32, 0f32);
+            for (i, (space, width)) in words.iter().enumerate() {
+                longest = longest.max(*width);
+                used = match space {
+                    Some(space) if i > 0 => used + space + width,
+                    _ => *width,
+                };
+                all = all.max(used);
+            }
+            let width = known.width.unwrap_or(match available.width {
+                AvailableSpace::MinContent => longest,
+                AvailableSpace::MaxContent => all,
+                AvailableSpace::Definite(w) => w.min(all).max(longest),
+            });
+            let (mut lines, mut used) = (1.0, words[0].1);
+            for (space, word) in &words[1..] {
+                match space {
+                    Some(space) if used + space + word <= width + 1.0 / 64.0 => {
+                        used += space + word;
+                    }
+                    _ => {
+                        lines += 1.0;
+                        used = *word;
+                    }
+                }
+            }
+            Size { width, height: known.height.unwrap_or(lines * line) }
+        }
         Measure::Ahem { size, line, text } => {
             let (inline_known, block_known) = if context.vertical {
                 (known.height, known.width)
@@ -167,7 +204,10 @@ pub fn leaf(inputs: LayoutInput, context: Option<&mut Context>, style: &Style) -
             measure: Measure::Ahem { size, line, .. },
             vertical: false,
             ..
-        }) => Some((*size, *line)),
+        }) => Some(((line - size) / 2.0 + 0.8 * size, (line - size) / 2.0 + 0.2 * size)),
+        Some(Context { measure: Measure::Text { line, ascent, .. }, .. }) => {
+            Some((*ascent, line - ascent))
+        }
         _ => None,
     };
     let mut output = compute_leaf_layout(
@@ -180,16 +220,15 @@ pub fn leaf(inputs: LayoutInput, context: Option<&mut Context>, style: &Style) -
         },
     );
     // Ahem has an ascent of 0.8 em, in the middle of its line
-    if let Some((size, line)) = text {
+    if let Some((above, below)) = text {
         let padding = style
             .padding
             .resolve_or_zero(inputs.parent_size.width, |_, _| 0.0);
         let border = style
             .border
             .resolve_or_zero(inputs.parent_size.width, |_, _| 0.0);
-        let half = (line - size) / 2.0;
-        let first = padding.top + border.top + half + 0.8 * size;
-        let last = output.size.height - padding.bottom - border.bottom - half - 0.2 * size;
+        let first = padding.top + border.top + above;
+        let last = output.size.height - padding.bottom - border.bottom - below;
         output.baselines = Baselines {
             first: Some(first),
             last: Some(last.max(first)),

@@ -29,6 +29,11 @@ pub enum Measure {
     Blocks { count: u32, full: f32, longest: f32 },
     /// The text of Yoga's own fixtures: 10 by 10 a character, broken at spaces.
     Intrinsic(String),
+    /// A replaced element of a natural size.
+    Image { width: f32, height: f32 },
+    /// Any text of one font: the baseline of a line, then each word: the space
+    /// before it, `None` for a forced break, and its width.
+    Text { line: f32, ascent: f32, words: Vec<(Option<f32>, f32)> },
 }
 
 /// What an element is to the comparison.
@@ -190,6 +195,34 @@ fn parse_measure(text: &str) -> Measure {
     }
     if let Some(count) = text.strip_prefix("chars:") {
         return Measure::Chars(count.parse().expect("chars"));
+    }
+    if let Some((width, height)) =
+        text.strip_prefix("image:").and_then(|t| t.split_once(':'))
+    {
+        return Measure::Image {
+            width: width.parse().expect("a width"),
+            height: height.parse().expect("a height"),
+        };
+    }
+    if let Some(text) = text.strip_prefix("text:") {
+        let mut fields = text.splitn(3, ':');
+        let mut next = || fields.next().expect("a field of text");
+        let (line, ascent) = (next(), next());
+        let runs: Vec<&str> = next().split(',').collect();
+        let number = |t: &str| t.parse::<f32>().expect("a width");
+        return Measure::Text {
+            line: number(line),
+            ascent: number(ascent),
+            words: runs
+                .iter()
+                .enumerate()
+                .step_by(2)
+                .map(|(i, width)| {
+                    let space = if i == 0 { "0" } else { runs[i - 1] };
+                    ((space != "/").then(|| number(space)), number(width))
+                })
+                .collect(),
+        };
     }
     let mut fields = text.strip_prefix("ahem:").expect("measure").splitn(3, ':');
     let mut number = || fields.next().and_then(|f| f.parse().ok()).expect("ahem");

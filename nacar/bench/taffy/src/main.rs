@@ -5,7 +5,7 @@
 
 //! The Taffy side of compare.py.
 //!
-//!   taffy-compare boxes [--from-root] [file]
+//!   taffy-compare boxes [--from-root] [--own-algorithm] [file]
 //!   taffy-compare speed <tree|low> <operation> <repetitions> <file of one tree>
 
 mod boxes;
@@ -25,12 +25,13 @@ fn main() {
     match command.as_str() {
         "boxes" => {
             let from_root = rest.iter().any(|a| a == "--from-root");
+            let own_algorithm = rest.iter().any(|a| a == "--own-algorithm");
             match rest.iter().find(|a| !a.starts_with("--")) {
                 Some(path) => {
                     let file = std::fs::File::open(path).expect("the file of trees");
-                    boxes::run(BufReader::new(file), from_root);
+                    boxes::run(BufReader::new(file), from_root, own_algorithm);
                 }
-                None => boxes::run(std::io::stdin().lock(), from_root),
+                None => boxes::run(std::io::stdin().lock(), from_root, own_algorithm),
             }
         }
         "speed" if rest.len() == 4 => {
@@ -42,7 +43,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("usage: taffy-compare boxes [--from-root] [file]");
+            eprintln!("usage: taffy-compare boxes [--from-root] [--own-algorithm] [file]");
             eprintln!("       taffy-compare speed <tree|low> <operation> <repetitions> <file>");
             std::process::exit(2);
         }

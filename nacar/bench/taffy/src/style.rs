@@ -160,6 +160,7 @@ pub fn style_of(element: &Element, inherited: Direction) -> Result<(Style, Extra
         s.box_sizing = BoxSizing::ContentBox;
         s.position = Position::Static;
     }
+    s.item_is_replaced = matches!(element.measure, Some(crate::tree::Measure::Image { .. }));
     let mut extra = Extra {
         order: 0,
         contents: element.kind == Kind::Contents,

@@ -171,15 +171,45 @@ impl<T: Laid> Reader<'_, T> {
 }
 
 /// The tree of one case, not yet laid out.
-pub fn prepare(case: &Case) -> Result<Built, Unsupported> {
+///
+/// `TaffyTree` measures every node without children as a leaf, whatever its
+/// `display` is, so an empty grid with tracks has no size. With
+/// `own_algorithm` such a box holds a child of `display: none`, which sends it
+/// to the algorithm of its `display`, or to block layout if it states none.
+pub fn prepare(case: &Case, own_algorithm: bool) -> Result<Built, Unsupported> {
     let mut tree = TaffyTree::new();
     let mut info = Vec::new();
     let mut nodes = vec![None; case.elements.len()];
     let mut roots = Vec::new();
     let mut make = |element: usize, style: Style, extra: &Extra, children: &[NodeId]| {
+        let mut style = style;
+        let context = children
+            .is_empty()
+            .then(|| context_of(case, element, extra))
+            .flatten();
+        let mut hidden = Vec::new();
+        if own_algorithm
+            && children.is_empty()
+            && context.is_none()
+            && style.display != Display::None
+        {
+            let css = &case.elements[element].css;
+            if !css.iter().any(|(property, _)| property == "display") {
+                style.display = Display::Block;
+            }
+            let none = Style {
+                display: Display::None,
+                ..Default::default()
+            };
+            hidden.push(tree.new_leaf(none).expect("leaf"));
+        }
+        let children = if hidden.is_empty() {
+            children
+        } else {
+            &hidden
+        };
         let id = if children.is_empty() {
             let id = tree.new_leaf(style).expect("leaf");
-            let context = context_of(case, element, extra);
             if context.is_some() {
                 tree.set_node_context(id, context).expect("context");
             }
@@ -229,7 +259,12 @@ pub fn compute(case: &Case, built: &mut Built) {
 }
 
 /// The boxes of a computed tree, by `data-i`.
-pub fn read<T: Laid>(case: &Case, built: &T, root: Option<NodeId>, from_root: bool) -> Vec<[f32; 4]> {
+pub fn read<T: Laid>(
+    case: &Case,
+    built: &T,
+    root: Option<NodeId>,
+    from_root: bool,
+) -> Vec<[f32; 4]> {
     let count = case.elements.iter().filter_map(|e| e.index).max();
     let mut reader = Reader {
         built,
@@ -255,14 +290,18 @@ pub fn read<T: Laid>(case: &Case, built: &T, root: Option<NodeId>, from_root: bo
 }
 
 /// The boxes of one tree, without rounding by Taffy.
-pub fn lay_out(case: &Case, from_root: bool) -> Result<Vec<[f32; 4]>, Unsupported> {
-    let mut built = prepare(case)?;
+pub fn lay_out(
+    case: &Case,
+    from_root: bool,
+    own_algorithm: bool,
+) -> Result<Vec<[f32; 4]>, Unsupported> {
+    let mut built = prepare(case, own_algorithm)?;
     built.tree.disable_rounding();
     compute(case, &mut built);
     Ok(read(case, &built, built.root, from_root))
 }
 
-pub fn run(input: impl BufRead, from_root: bool) {
+pub fn run(input: impl BufRead, from_root: bool, own_algorithm: bool) {
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
     for line in input.lines() {
@@ -271,7 +310,7 @@ pub fn run(input: impl BufRead, from_root: bool) {
             continue;
         };
         let mut text = case.id.clone();
-        match std::panic::catch_unwind(|| lay_out(&case, from_root)) {
+        match std::panic::catch_unwind(|| lay_out(&case, from_root, own_algorithm)) {
             Ok(Ok(boxes)) => {
                 for value in boxes.iter().flatten() {
                     write!(text, " {value:.4}").expect("string");

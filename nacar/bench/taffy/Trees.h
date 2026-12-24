@@ -37,7 +37,7 @@ struct Unsupported {
 }
 
 struct Measure {
-  enum class Kind { Words, Ahem, Chars, Intrinsic, Blocks };
+  enum class Kind { Words, Ahem, Chars, Intrinsic, Blocks, Text, Image };
   Kind kind = Kind::Words;
   // The words, or the characters of Scenarios.cpp's text
   int words = 0;
@@ -51,6 +51,11 @@ struct Measure {
   // Up to two inline blocks 10 high: their widths together and the wider one
   float full = 0;
   float longest = 0;
+  // Any text of one font: the baseline of a line, the widths of its words, and
+  // of the space before each; a space below zero is a forced break
+  float ascent = 0;
+  std::vector<float> widths;
+  std::vector<float> spaces;
 };
 
 enum class Kind { Node, Contents, Helper };
@@ -225,6 +230,25 @@ inline Measure parseMeasure(const std::string& text) {
     return measure;
   }
   const auto fields = split(text, ':');
+  if (fields[0] == "image") {
+    measure.kind = Measure::Kind::Image;
+    measure.widths = {std::strtof(fields.at(1).c_str(), nullptr)};
+    measure.line = std::strtof(fields.at(2).c_str(), nullptr);
+    return measure;
+  }
+  if (fields[0] == "text") {
+    measure.kind = Measure::Kind::Text;
+    measure.line = std::strtof(fields.at(1).c_str(), nullptr);
+    measure.ascent = std::strtof(fields.at(2).c_str(), nullptr);
+    measure.spaces.push_back(0);
+    const auto runs = split(fields.at(3), ',');
+    for (std::size_t i = 0; i < runs.size(); i++) {
+      (i % 2 == 0 ? measure.widths : measure.spaces)
+          .push_back(
+              runs[i] == "/" ? -1 : std::strtof(runs[i].c_str(), nullptr));
+    }
+    return measure;
+  }
   measure.kind = Measure::Kind::Ahem;
   measure.size = std::strtof(fields.at(1).c_str(), nullptr);
   measure.line = std::strtof(fields.at(2).c_str(), nullptr);
@@ -435,6 +459,37 @@ inline YGSize ahemSize(
   return m.vertical ? YGSize{block, inlineResult} : YGSize{inlineResult, block};
 }
 
+// Greedy lines, as `white-space: normal` breaks them. Chrome's widths are
+// multiples of 1/64, so a word fits that is over by less than that
+inline YGSize textSize(const Measure& m, float width, YGMeasureMode widthMode) {
+  constexpr float kUnit = 1.0f / 64;
+  float longest = 0;
+  float all = 0;
+  float line = 0;
+  for (std::size_t i = 0; i < m.widths.size(); i++) {
+    longest = std::max(longest, m.widths[i]);
+    line = m.spaces[i] < 0 || i == 0 ? m.widths[i]
+                                     : line + m.spaces[i] + m.widths[i];
+    all = std::max(all, line);
+  }
+  const float result = widthMode == YGMeasureModeExactly ? width
+      : widthMode == YGMeasureModeAtMost
+      ? std::max(std::min(width, all), longest)
+      : all;
+  float lines = 1;
+  float used = m.widths[0];
+  for (std::size_t i = 1; i < m.widths.size(); i++) {
+    const float next = used + m.spaces[i] + m.widths[i];
+    if (m.spaces[i] < 0 || next > result + kUnit) {
+      lines++;
+      used = m.widths[i];
+    } else {
+      used = next;
+    }
+  }
+  return {result, lines * m.line};
+}
+
 // IntrinsicSizeMeasure and calculateHeight of tests/util/TestUtil.cpp
 inline float intrinsicHeight(const std::string& text, float width) {
   if (static_cast<float>(text.size()) * 10 <= width) {
@@ -503,6 +558,25 @@ inline YGSize measureLeaf(
       return blocksSize(measure, width, widthMode);
     case Measure::Kind::Intrinsic:
       return intrinsicSize(node, measure, width, widthMode, height, heightMode);
+    case Measure::Kind::Image: {
+      // Its natural size, or its ratio against a side that is given
+      const float ratio = measure.widths[0] / measure.line;
+      const bool w = widthMode == YGMeasureModeExactly;
+      const bool h = heightMode == YGMeasureModeExactly;
+      return {
+          w ? width
+              : h ? height * ratio
+                  : measure.widths[0],
+          h ? height
+              : w ? width / ratio
+                  : measure.line};
+    }
+    case Measure::Kind::Text: {
+      const YGSize size = textSize(measure, width, widthMode);
+      return {
+          size.width,
+          heightMode == YGMeasureModeExactly ? height : size.height};
+    }
     case Measure::Kind::Ahem:
       break;
   }
@@ -513,8 +587,9 @@ inline YGSize measureLeaf(
 inline float baselineLeaf(YGNodeConstRef node, float, float) {
   const auto& m = *static_cast<const Measure*>(YGNodeGetContext(node));
   return YGNodeLayoutGetPadding(node, YGEdgeTop) +
-      YGNodeLayoutGetBorder(node, YGEdgeTop) + (m.line - m.size) / 2 +
-      0.8f * m.size;
+      YGNodeLayoutGetBorder(node, YGEdgeTop) +
+      (m.kind == Measure::Kind::Text ? m.ascent
+                                     : (m.line - m.size) / 2 + 0.8f * m.size);
 }
 
 // ------------------------------------------------------------------ styles
@@ -1354,7 +1429,8 @@ inline YGNodeRef build(
     }
     YGNodeSetContext(node, &*e.measure);
     YGNodeSetMeasureFunc(node, measureLeaf);
-    if (e.measure->kind == Measure::Kind::Ahem && !e.measure->vertical) {
+    if ((e.measure->kind == Measure::Kind::Ahem && !e.measure->vertical) ||
+        e.measure->kind == Measure::Kind::Text) {
       YGNodeSetBaselineFunc(node, baselineLeaf);
     }
   }
