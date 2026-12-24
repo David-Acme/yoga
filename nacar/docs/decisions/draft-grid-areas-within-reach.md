@@ -57,14 +57,16 @@ The places found do not change.
   | `dense`, 2,000 items locked in 1,440 columns    | 105,825 | 14,442 |
   | 1,000 cells locked to rows beside a tall item   |   9,390 |  4,564 |
 
-- Still quadratic, all in `dense` packing: items locked to a row, more than 16
-  kinds of item, where the column that an item is locked to is part of its kind:
-  2,000 items locked to 24 columns take 13,763 instructions each (17,131
-  before), and in 7 columns with three heights 19,101 (17,740 before), and a kind that fits in less room than the others and comes only
-  after many of them. Until its first item is placed, any free cell above may be
-  its place, so no area can leave the list. With three small items after 200 or
-  2,000 of two by two cells, one item runs 7,758 and 32,955 instructions, and
-  5,084 and 5,082 when the small ones come first.
+- Still quadratic, all in `dense` packing:
+  - items locked to a row;
+  - more than 16 kinds of item. The column that an item is locked to is part of
+    its kind, so 2,000 items locked to 24 columns take 13,763 instructions each
+    (17,131 before), and in 7 columns with three heights 19,101 (17,740 before);
+  - a kind that fits in less room than the others and comes only after many of
+    them. Until its first item is placed, any free cell above may be its place,
+    so no area can leave the list. With three small items after 200 or 2,000 of
+    two by two cells, one item runs 7,758 and 32,955 instructions, and 5,084 and
+    5,082 when the small ones come first.
 - A placed item still takes 32 bytes, and there is no new allocation. The kinds
   take 408 bytes of the stack.
 
