@@ -110,18 +110,16 @@ size_t findLane(
     return 0;
   }
   auto largest = runningPositions;
-  if (span > 1) {
-    std::ranges::copy(runningPositions, scratch.begin());
-    // Each entry becomes the largest of `width` tracks from it on, for twice as
-    // many tracks each time
-    for (size_t width = 1; width < span;) {
-      const size_t step = std::min(width, span - width);
-      width += step;
-      for (size_t i = 0; i + width <= scratch.size(); i++) {
-        scratch[i] = std::max(scratch[i], scratch[i + step]);
-      }
+  // Each entry becomes the largest of `width` tracks from it on, for twice as
+  // many tracks each time
+  for (size_t width = 1; width < span;) {
+    const size_t step = std::min(width, span - width);
+    width += step;
+    const size_t count = runningPositions.size() - width + 1;
+    for (size_t i = 0; i < count; i++) {
+      scratch[i] = std::max(largest[i], largest[i + step]);
     }
-    largest = scratch.first(scratch.size() - span + 1);
+    largest = scratch.first(count);
   }
   const float smallest = *std::ranges::min_element(largest);
   const auto isTied = [&](float position) {
