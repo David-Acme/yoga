@@ -14,6 +14,7 @@
 #include <yoga/style/StyleLength.h>
 
 #include <algorithm>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -906,16 +907,19 @@ TEST_F(GridAutoplacementTest, searches_find_what_a_track_by_track_one_finds) {
     return static_cast<int32_t>(random() % limit);
   };
   size_t itemCount = 0;
-  for (int tree = 0; tree < 4000; tree++) {
+  for (int tree = 0; tree < 3000; tree++) {
     SCOPED_TRACE(tree);
     gridContainer->style().setGridAutoFlow(static_cast<GridAutoFlow>(below(4)));
-    const int32_t columns = below(6);
+    // A large grid has more kinds of item than dense packing follows
+    const bool isLarge = below(8) == 0;
+    const int32_t columns = below(isLarge ? 24 : 6);
     const int32_t rows = below(5);
     const int32_t columnLocked = below(5);
     const int32_t rowLocked = below(5);
-    const uint32_t largestSpan = 1 + static_cast<uint32_t>(below(4));
+    const uint32_t largestSpan =
+        1 + static_cast<uint32_t>(below(isLarge ? 8 : 4));
     const auto lines = [&](int32_t lockedOfFour) {
-      const auto line = GridLine::fromInteger(below(12) - 4);
+      const auto line = GridLine::fromInteger(below(isLarge ? 24 : 12) - 4);
       const auto span = GridLine::span(1 + below(largestSpan));
       if (below(4) >= lockedOfFour) {
         return below(2) == 0 ? std::pair{GridLine::auto_(), GridLine::auto_()}
@@ -923,7 +927,7 @@ TEST_F(GridAutoplacementTest, searches_find_what_a_track_by_track_one_finds) {
       }
       return below(2) == 0 ? std::pair{line, span} : std::pair{span, line};
     };
-    for (int32_t count = 1 + below(30); count > 0; count--) {
+    for (int32_t count = 1 + below(isLarge ? 90 : 30); count > 0; count--) {
       const auto [columnStart, columnEnd] = lines(columnLocked);
       const auto [rowStart, rowEnd] = lines(rowLocked);
       createGridItem(columnStart, columnEnd, rowStart, rowEnd);
@@ -951,4 +955,62 @@ TEST_F(GridAutoplacementTest, searches_find_what_a_track_by_track_one_finds) {
     gridContainer->clearChildren();
   }
   EXPECT_GT(itemCount, 50000u);
+}
+
+// The grid has one child, so the list of placed items cannot take its size from
+// the number of children
+TEST_F(GridAutoplacementTest, items_of_a_contents_child_go_where_children_do) {
+  std::mt19937 random(20261223);
+  const auto below = [&](uint32_t limit) {
+    return static_cast<int32_t>(random() % limit);
+  };
+  for (int tree = 0; tree < 200; tree++) {
+    SCOPED_TRACE(tree);
+    Node direct;
+    Node wrapped;
+    Node wrapper;
+    wrapper.style().setDisplay(Display::Contents);
+    wrapped.insertChild(&wrapper, 0);
+    wrapper.setOwner(&wrapped);
+    const auto autoFlow = static_cast<GridAutoFlow>(below(4));
+    std::vector<std::unique_ptr<Node>> items;
+    for (Node* container : {&direct, &wrapped}) {
+      container->style().setDisplay(Display::Grid);
+      container->style().setGridAutoFlow(autoFlow);
+    }
+    for (size_t i = 0; i < 40; i++) {
+      const auto columnStart = below(4) == 0
+          ? GridLine::fromInteger(1 + below(5))
+          : GridLine::auto_();
+      const auto rowStart = below(4) == 0 ? GridLine::fromInteger(1 + below(9))
+                                          : GridLine::auto_();
+      const auto columnEnd = GridLine::span(1 + below(3));
+      const auto rowEnd = GridLine::span(1 + below(3));
+      for (Node* owner : {&direct, &wrapper}) {
+        Node* item = items.emplace_back(std::make_unique<Node>()).get();
+        item->style().setGridColumnStart(columnStart);
+        item->style().setGridColumnEnd(columnEnd);
+        item->style().setGridRowStart(rowStart);
+        item->style().setGridRowEnd(rowEnd);
+        owner->insertChild(item, i);
+        item->setOwner(owner);
+      }
+    }
+
+    const auto expected =
+        AutoPlacement::performAutoPlacement(&direct, 5, 3).gridItems;
+    const auto actual =
+        AutoPlacement::performAutoPlacement(&wrapped, 5, 3).gridItems;
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); i++) {
+      SCOPED_TRACE(i);
+      ASSERT_EQ(actual[i].columnStart, expected[i].columnStart);
+      ASSERT_EQ(actual[i].columnEnd, expected[i].columnEnd);
+      ASSERT_EQ(actual[i].rowStart, expected[i].rowStart);
+      ASSERT_EQ(actual[i].rowEnd, expected[i].rowEnd);
+    }
+    direct.clearChildren();
+    wrapped.clearChildren();
+    wrapper.clearChildren();
+  }
 }
