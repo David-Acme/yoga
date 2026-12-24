@@ -35,6 +35,12 @@ void updateStyle(YGNodeRef node, IdxT idx, ValueT value) {
   }
 }
 
+// Width, height and flex basis are automatic until set, so a cleared one is
+// automatic again, and not a third state that every reader has to know about
+StyleSizeLength orAuto(StyleSizeLength size) {
+  return size.isUndefined() ? StyleSizeLength::ofAuto() : size;
+}
+
 } // namespace
 
 void YGNodeCopyStyle(YGNodeRef dstNode, YGNodeConstRef srcNode) {
@@ -218,14 +224,14 @@ int YGNodeStyleGetOrder(const YGNodeConstRef node) {
 
 void YGNodeStyleSetFlexBasis(const YGNodeRef node, const float flexBasis) {
   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
-      node, StyleSizeLength::points(flexBasis));
+      node, orAuto(StyleSizeLength::points(flexBasis)));
 }
 
 void YGNodeStyleSetFlexBasisPercent(
     const YGNodeRef node,
     const float flexBasisPercent) {
   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
-      node, StyleSizeLength::percent(flexBasisPercent));
+      node, orAuto(StyleSizeLength::percent(flexBasisPercent)));
 }
 
 void YGNodeStyleSetFlexBasisAuto(const YGNodeRef node) {
@@ -359,12 +365,12 @@ YGBoxSizing YGNodeStyleGetBoxSizing(const YGNodeConstRef node) {
 
 void YGNodeStyleSetWidth(YGNodeRef node, float points) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Width, StyleSizeLength::points(points));
+      node, Dimension::Width, orAuto(StyleSizeLength::points(points)));
 }
 
 void YGNodeStyleSetWidthPercent(YGNodeRef node, float percent) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Width, StyleSizeLength::percent(percent));
+      node, Dimension::Width, orAuto(StyleSizeLength::percent(percent)));
 }
 
 void YGNodeStyleSetWidthAuto(YGNodeRef node) {
@@ -393,12 +399,12 @@ YGValue YGNodeStyleGetWidth(YGNodeConstRef node) {
 
 void YGNodeStyleSetHeight(YGNodeRef node, float points) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Height, StyleSizeLength::points(points));
+      node, Dimension::Height, orAuto(StyleSizeLength::points(points)));
 }
 
 void YGNodeStyleSetHeightPercent(YGNodeRef node, float percent) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Height, StyleSizeLength::percent(percent));
+      node, Dimension::Height, orAuto(StyleSizeLength::percent(percent)));
 }
 
 void YGNodeStyleSetHeightAuto(YGNodeRef node) {

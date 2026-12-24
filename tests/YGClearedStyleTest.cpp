@@ -145,13 +145,13 @@ Tree makeTree(Container container, Room room, YGErrata errata) {
       tree.root.get(),
       0,
       YGGridTrackTypePoints,
-      room == Room::Short ? 300 : 900);
+      room == Room::Short ? 300.0f : 900.0f);
   YGNodeStyleSetGridTemplateRowsCount(tree.root.get(), 1);
   YGNodeStyleSetGridTemplateRow(
       tree.root.get(),
       0,
       YGGridTrackTypePoints,
-      room == Room::Short ? 60 : 500);
+      room == Room::Short ? 60.0f : 500.0f);
   const YGNodeRef root = add(tree.root.get());
   if (container == Container::Row) {
     YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
