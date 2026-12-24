@@ -11,10 +11,9 @@
 //     <build>/nacar/bench/nacar-bench <shape> <nodes> <operation> [--stats]
 //
 // shape: flat | nested | text | list | grid-flat | grid-dense | grid-nested |
-// grid-text, and static- before flat, nested or list. operation: full |
-// leaf-size | leaf-style | no-change | root-resize
-// |
-//            clone-leaf | grow-whole | grow-fraction
+// grid-text | lanes-flat | lanes-text, and static- before flat, nested or list.
+// operation: full | leaf-size | leaf-style | no-change | root-resize |
+// clone-leaf | grow-whole | grow-fraction
 //
 // clone-leaf is leaf-size on a new root and a new path down to the leaf, with
 // the rest shared with the tree before. grow-whole and grow-fraction make a
@@ -84,7 +83,9 @@ enum class Shape {
   GridFlat,
   GridDense,
   GridNested,
-  GridText
+  GridText,
+  LanesFlat,
+  LanesText
 };
 
 enum class Operation {
@@ -166,7 +167,8 @@ YGSize measureText(
 }
 
 bool isText(Shape shape) {
-  return shape == Shape::Text || shape == Shape::GridText;
+  return shape == Shape::Text || shape == Shape::GridText ||
+      shape == Shape::LanesText;
 }
 
 bool isGrid(Shape shape) {
@@ -269,6 +271,30 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
   }
 }
 
+// A gallery in grid lanes, whose items have no position. In lanes-text each is
+// a text, and one in four spans two tracks
+void buildLanes(Tree& tree, std::size_t nodes, Shape shape) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  tree.root = YGNodeNewWithConfig(config);
+  makeGrid(tree.root, kGridColumns);
+  YGNodeStyleSetDisplay(tree.root, YGDisplayGridLanes);
+  for (std::size_t i = 1; i < nodes; ++i) {
+    YGNodeRef leaf = YGNodeNew();
+    if (isText(shape)) {
+      styleLeaf(leaf, i - 1, shape);
+      if (i % 4 == 2) {
+        YGNodeStyleSetGridColumnEndSpan(leaf, 2);
+      }
+    } else {
+      YGNodeStyleSetHeight(leaf, 20.0f + static_cast<float>(i % 5) * 4.0f);
+    }
+    YGNodeInsertChild(tree.root, leaf, i - 1);
+    tree.leaves.push_back(leaf);
+  }
+}
+
 // A list of rows, each with up to kFanout - 1 leaves
 void buildList(Tree& tree, std::size_t nodes) {
   tree.root = YGNodeNew();
@@ -305,6 +331,9 @@ void build(Tree& tree, const Options& options) {
     buildFlat(tree, options.nodes, options.shape);
   } else if (options.shape == Shape::List) {
     buildList(tree, options.nodes);
+  } else if (
+      options.shape == Shape::LanesFlat || options.shape == Shape::LanesText) {
+    buildLanes(tree, options.nodes, options.shape);
   } else {
     buildNested(tree, options.nodes, options.shape);
   }
@@ -446,6 +475,10 @@ bool parseShape(const std::string& text, Shape& shape) {
     shape = Shape::GridNested;
   } else if (text == "grid-text") {
     shape = Shape::GridText;
+  } else if (text == "lanes-flat") {
+    shape = Shape::LanesFlat;
+  } else if (text == "lanes-text") {
+    shape = Shape::LanesText;
   } else {
     return false;
   }
@@ -497,6 +530,10 @@ bool parseOperation(const std::string& text, Operation& operation) {
       return "grid-nested";
     case Shape::GridText:
       return "grid-text";
+    case Shape::LanesFlat:
+      return "lanes-flat";
+    case Shape::LanesText:
+      return "lanes-text";
   }
   return "";
 }
@@ -557,7 +594,7 @@ void printUsage() {
       stderr,
       "usage: nacar-bench "
       "<flat|nested|text|list|percent|grid-flat|grid-dense|grid-nested|grid-text|"
-      "static-flat|static-nested|static-list> "
+      "lanes-flat|lanes-text|static-flat|static-nested|static-list> "
       "<nodes> <full|leaf-size|leaf-style|no-change|root-resize|clone-leaf|"
       "grow-whole|grow-fraction|owner-noise> [--stats]\n");
 }
