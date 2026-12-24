@@ -564,3 +564,47 @@ TEST(YogaTest, grid_absolute_box_below_static_items_follows_its_lines) {
   tree.layout();
   tree.expect(0, 40);
 }
+
+// CSS has no line 0, so in an absolute child it is auto, as in an item
+TEST(YogaTest, grid_absolute_child_line_zero_is_auto) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeStyleSetDisplay(root, YGDisplayGrid);
+  YGNodeStyleSetWidth(root, 200);
+  YGNodeStyleSetHeight(root, 100);
+  YGNodeStyleSetGridTemplateColumnsCount(root, 1);
+  YGNodeStyleSetGridTemplateColumn(root, 0, YGGridTrackTypePoints, 50);
+  YGNodeStyleSetGridAutoColumnsCount(root, 1);
+  YGNodeStyleSetGridAutoColumn(root, 0, YGGridTrackTypePoints, 30);
+
+  // Makes implicit columns past the explicit one, which line 0 must not select
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeStyleSetGridColumnStart(item, 3);
+  YGNodeInsertChild(root, item, 0);
+
+  YGNodeRef child = YGNodeNewWithConfig(config);
+  YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+  YGNodeStyleSetPosition(child, YGEdgeLeft, 0);
+  YGNodeStyleSetPosition(child, YGEdgeRight, 0);
+  YGNodeInsertChild(root, child, 1);
+
+  YGNodeStyleSetGridColumnStart(child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0, YGNodeLayoutGetLeft(child));
+  EXPECT_FLOAT_EQ(200, YGNodeLayoutGetWidth(child));
+
+  YGNodeStyleSetGridColumnStartAuto(child);
+  YGNodeStyleSetGridColumnEnd(child, 0);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(0, YGNodeLayoutGetLeft(child));
+  EXPECT_FLOAT_EQ(200, YGNodeLayoutGetWidth(child));
+
+  // The same line as a number that exists selects it
+  YGNodeStyleSetGridColumnEnd(child, 3);
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  EXPECT_FLOAT_EQ(80, YGNodeLayoutGetWidth(child));
+
+  YGNodeFreeRecursive(root);
+  YGConfigFree(config);
+}
