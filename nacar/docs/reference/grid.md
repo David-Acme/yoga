@@ -48,6 +48,11 @@ without insets starts in the grid's content box (§9.2).
 
 The `GridAbsoluteLegacyStaticPosition` erratum ignores the lines.
 
+A grid or grid lanes without items in flow, empty or with only absolute or
+`display: none` children, has no implicit track: its lines are those of the
+explicit grid, and `grid-auto-columns` and `grid-auto-rows` add no size. The
+same erratum keeps the one track of before.
+
 `display: grid-lanes` does not yet select an area for an absolute child: its
 containing block is the padding box.
 

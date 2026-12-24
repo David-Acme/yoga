@@ -297,7 +297,10 @@ AutoPlacement AutoPlacement::performAutoPlacement(
   size_t rowLockedItemCount = 0;
   size_t columnLockedItemCount = 0;
   size_t freeItemCount = 0;
-  int32_t largestColumnSpan = 1;
+  // Without items there is no implicit column, so no line past the explicit
+  // grid. GridAbsoluteLegacyStaticPosition keeps the one column of before
+  int32_t largestColumnSpan =
+      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition) ? 1 : 0;
   // The least room that an item free in both axes needs
   int32_t smallestFreeColumnSpan = std::numeric_limits<int32_t>::max();
   int32_t smallestFreeRowSpan = std::numeric_limits<int32_t>::max();

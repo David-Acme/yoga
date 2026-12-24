@@ -130,6 +130,9 @@ upstream `b38f9324`.
   the area ([grid](docs/reference/grid.md#absolute-children)). The
   `GridAbsoluteLegacyStaticPosition`
   [erratum](docs/reference/errata.md) ignores the lines, as before.
+- A grid or grid lanes without items has no implicit track: one sized to its
+  content with `grid-auto-columns: 20px` was 20 wide and is now 0, as in
+  browsers. The same erratum keeps the old size.
 - An absolute child of a grid is where browsers put it: `flex-direction` and
   `flex-wrap` of the grid no longer move it, and a static grid places it in its
   content box. The `GridAbsoluteLegacyStaticPosition`

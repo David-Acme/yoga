@@ -37,6 +37,9 @@ containing block of. A descendant with a grid-placement property takes the area
 as its containing block. `GridAbsoluteLegacyStaticPosition` (27) passes no
 lines. [Grid containers](../reference/grid.md#absolute-children) has the rules.
 
+The bit also covers the implicit track of a grid without items. That track was
+made for no item, and it decides which lines an absolute child can select.
+
 Two places follow Chromium where the specification is silent or says otherwise:
 
 - A line that stands after the last track `auto-fit` left starts one gap past the
@@ -48,7 +51,8 @@ Two places follow Chromium where the specification is silent or says otherwise:
 
 - A new tree changes where an absolute descendant of a grid that is its
   containing block sets a grid-placement property that selects a line the grid
-  has. Nothing else moves, and `Classic` keeps the old result.
+  has, and where a grid or grid lanes without items took a size from its implicit
+  track. Nothing else moves, and `Classic` keeps the old result.
 - A child whose lines select an area, without a size, wraps its content at the
   width of the area. Any other child keeps its `max-content` width; if its lines
   select nothing it is as one without lines.
@@ -60,7 +64,7 @@ Two places follow Chromium where the specification is silent or says otherwise:
 
 ## Confirmation
 
-- `tests/generated/YGGridAbsoluteAreaTest.cpp`: 27 trees compared with Chromium.
+- `tests/generated/YGGridAbsoluteAreaTest.cpp`: 31 trees compared with Chromium.
 - `tests/YGGridAbsolutePositionTest.cpp`: the bit off, on and in `Classic`, and a
   live tree against a new one after the lines, the tracks and the direction
   change.

@@ -700,12 +700,17 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   ([reference](reference/grid.md#absolute-children),
   [decision](decisions/draft-grid-areas-of-absolute-children.md)). The
   `GridAbsoluteLegacyStaticPosition` erratum now keeps the lines ignored too.
+  A grid or grid lanes without items also has no implicit track, so that no
+  line past the explicit grid can be selected; an empty one with
+  `grid-auto-columns: 20px` was 20 wide and is now 0, as in Chromium. The same
+  erratum keeps the track. `AutoPlacement.cpp` and `GridLanesLayout.cpp`.
   `yoga/algorithm/AbsoluteLayout.{h,cpp}`,
   `yoga/algorithm/grid/GridLayout.{h,cpp}`, `AutoRepeat.{h,cpp}` and
   `GridLanesLayout.cpp`.
 - **Upstream:** not sent.
 - **Effect:** only a tree with an absolute child that sets a grid-placement
-  property, below a grid that is its containing block, changes. A grid with no
+  property, below a grid that is its containing block, changes, and a grid
+  without items whose size came from its implicit track. A grid with no
   track left and `space-around` now puts its lines at the center, which only
   such a child can see.
 - **Recorded results:** 61 of the 480 determinism trees hold such a child and
