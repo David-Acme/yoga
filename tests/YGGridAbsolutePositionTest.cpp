@@ -470,7 +470,7 @@ TEST(
         }
         YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
         ASSERT_FLOAT_EQ(
-            errata == YGErrataNone ? 0 : 20, YGNodeLayoutGetWidth(grid));
+            errata == YGErrataNone ? 0.0f : 20.0f, YGNodeLayoutGetWidth(grid));
         YGNodeFreeRecursive(root);
         YGConfigFree(config);
       }
