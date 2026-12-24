@@ -1023,6 +1023,43 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** only stores the pointer.
 - **Effect:** only live output. The same function set again changes nothing.
 
+### The free space of a line that is only measured
+
+- **Wrong:** a pass that only measures a line, with its cross size given, skips
+  the flex step. With `FlexFromClampedFlexBasis` off, the free space was still
+  counted again from the sizes the items would flex from, and justification
+  centred or ended the items in it. A column around a centred row with a maximum
+  width of 60, whose item has a width of 300 and a maximum width of 100, was 0
+  wide; Chrome 159 makes it 60.
+- **Changed:** the free space is counted again only where the line is flexed
+  ([reference](reference/layout-algorithm.md#lines-that-are-only-measured)).
+- **Commits:** `109cfcd3`, tests `bafa2d13` and `116746df`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** only trees with that erratum off change. The default errata and
+  `Classic` keep their results. No erratum of its own
+  ([errata policy](decisions/0003-errata-policy.md)).
+
+### Limits of a line that none of them changes
+
+- **Slow:** each item of a flexed line had its minimum and maximum resolved
+  again wherever its start size was needed: 12 times in a layout for an item of
+  a growing row, without `FlexFromClampedFlexBasis`, though on most lines no
+  limit changes any item's size.
+- **Changed:** a line notes while it is collected whether one does. If none
+  does, no item starts frozen, each starts from its flex base size, and the free
+  space is not counted again: 5 times for each item.
+- **API:** none.
+- **Commits:** `a35ac3c5`, `04692b22`, `c0e34e57`, test `6f9aaeb0`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** no box changes, on 2 million random trees with limits, on the
+  Chrome trees at errata 0, 8184 and `Classic`, and on the PanGui trees.
+- **Cost:** against `277eb85a`, no bench row rises above 0.1% with GCC 16.2 or
+  Clang 23.1. PanGui's `fit_nesting` takes 34% fewer instructions at errata 0
+  and `flex_expand_equal_weights` 23% fewer; the first layout of
+  `expand_with_min_constraint` takes 0.11% more. The library is 997 bytes larger with GCC
+  and 416 bytes smaller with Clang.
+- **Decision:** [a line with no clamped item](decisions/0048-flex-line-limits.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results

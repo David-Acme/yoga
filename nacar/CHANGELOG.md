@@ -50,6 +50,9 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- With `FlexFromClampedFlexBasis` off, a box around a centred or end-justified
+  line of a set height, with an item held by its minimum or maximum, no longer
+  comes out too narrow, down to 0 wide.
 - A line whose growing items all reach a limit at once gives the space left to
   the items held at a minimum, as browsers do, not an infinite or huge size,
   and an item with a far smaller factor left beside them no longer gets a
@@ -179,6 +182,10 @@ upstream `b38f9324`.
 
 ### Performance
 
+- A flexed line where no minimum or maximum changes an item's size no longer
+  resolves those limits over and over. With `FlexFromClampedFlexBasis` off such
+  layouts run up to 41% fewer instructions, and with the default errata up to
+  15% fewer ([decision](docs/decisions/0048-flex-line-limits.md)).
 - A grid takes time linear in its items for nearly every kind of placement, where
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000

@@ -101,6 +101,14 @@ Related code:
   one row where the grid states one row and no more, and one column otherwise,
   so a grid with several columns and rows gets the width of its widest item.
 
+## Lines that are only measured
+
+A pass that measures a container whose cross size is given skips step 5: nothing
+reads the sizes its items would flex to. Step 6 still runs, to find how long the
+line is. The free space it justifies the line in is then what the items'
+hypothetical main sizes leave, their flex basis clamped by their minimum and
+maximum, not what is left of the sizes they would flex from.
+
 ## Free space with no grow factor left
 
 Step 5 takes two passes over a line, where
@@ -149,6 +157,10 @@ maximum is the size
 
 - `BoundAxis.h` bounds a size: `boundAxisWithinMinAndMax` and `boundAxis`.
   Bounding a result again does not change it.
+- Line collection notes whether a limit changes the flex base size of an item
+  of the line (`FlexLine::hasClampedItem`). Where none does, every item starts
+  to flex from its flex base size, and step 5 resolves no limit to find that
+  ([decision](../decisions/0048-flex-line-limits.md)).
 - Code that reads a maximum to limit the space on offer takes
   `usedMaxDimension`, which is never below the minimum.
 - Where both limits are lengths and the minimum is above the maximum,

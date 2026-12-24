@@ -100,6 +100,10 @@ struct FlexLine {
   // the flexible children.
   const float sizeConsumed{0.0f};
 
+  // Whether the minimum or maximum of an item changes its flex base size. If
+  // not, every item starts to flex from its flex base size.
+  const bool hasClampedItem{false};
+
   // Number of edges along the line flow with an auto margin.
   const size_t numberOfAutoMargins{0};
 
