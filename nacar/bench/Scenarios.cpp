@@ -11,7 +11,8 @@
 //     <build>/nacar/bench/nacar-bench <shape> <nodes> <operation> [--stats]
 //
 // shape: flat | nested | text | list | grid-flat | grid-dense | grid-nested |
-// grid-text. operation: full | leaf-size | leaf-style | no-change | root-resize
+// grid-text, and static- before flat, nested or list. operation: full |
+// leaf-size | leaf-style | no-change | root-resize
 // |
 //            clone-leaf | grow-whole | grow-fraction
 //
@@ -19,6 +20,9 @@
 // the rest shared with the tree before. grow-whole and grow-fraction make a
 // leaf taller by 20 and by 20.5 points, so what follows it moves by a whole
 // number of pixels or by a fraction of one.
+//
+// A static- tree is the same one with `position: static` below the root, which
+// is then the containing block of every node.
 //
 // The tree is built and laid out once before the counted region, so `full`
 // counts the first layout and every other operation counts only the change and
@@ -99,6 +103,7 @@ struct Options {
   Shape shape = Shape::Flat;
   std::size_t nodes = 0;
   Operation operation = Operation::Full;
+  bool isStatic = false;
   bool stats = false;
 };
 
@@ -286,6 +291,14 @@ void buildList(Tree& tree, std::size_t nodes) {
   }
 }
 
+void makeStaticBelow(YGNodeRef node) {
+  for (std::size_t i = 0; i < YGNodeGetChildCount(node); ++i) {
+    YGNodeRef child = YGNodeGetChild(node, i);
+    YGNodeStyleSetPositionType(child, YGPositionTypeStatic);
+    makeStaticBelow(child);
+  }
+}
+
 void build(Tree& tree, const Options& options) {
   if (options.shape == Shape::Flat || options.shape == Shape::GridFlat ||
       options.shape == Shape::GridDense) {
@@ -294,6 +307,9 @@ void build(Tree& tree, const Options& options) {
     buildList(tree, options.nodes);
   } else {
     buildNested(tree, options.nodes, options.shape);
+  }
+  if (options.isStatic) {
+    makeStaticBelow(tree.root);
   }
 }
 
@@ -513,7 +529,13 @@ bool parseOptions(int argc, char** argv, Options& options) {
   if (argc != 4 && argc != 5) {
     return false;
   }
-  if (!parseShape(argv[1], options.shape) ||
+  std::string shape = argv[1];
+  if (shape == "static-flat" || shape == "static-nested" ||
+      shape == "static-list") {
+    options.isStatic = true;
+    shape = shape.substr(std::strlen("static-"));
+  }
+  if (!parseShape(shape, options.shape) ||
       !parseOperation(argv[3], options.operation)) {
     return false;
   }
@@ -534,7 +556,8 @@ void printUsage() {
   std::fprintf(
       stderr,
       "usage: nacar-bench "
-      "<flat|nested|text|list|percent|grid-flat|grid-dense|grid-nested|grid-text> "
+      "<flat|nested|text|list|percent|grid-flat|grid-dense|grid-nested|grid-text|"
+      "static-flat|static-nested|static-list> "
       "<nodes> <full|leaf-size|leaf-style|no-change|root-resize|clone-leaf|"
       "grow-whole|grow-fraction|owner-noise> [--stats]\n");
 }
@@ -606,7 +629,8 @@ int main(int argc, char** argv) {
   hashLayout(currentRoot(tree), hash, counted);
 
   std::printf(
-      "scenario: shape=%s nodes=%zu operation=%s counted_nodes=%zu\n",
+      "scenario: shape=%s%s nodes=%zu operation=%s counted_nodes=%zu\n",
+      options.isStatic ? "static-" : "",
       shapeName(options.shape),
       options.nodes,
       operationName(options.operation),

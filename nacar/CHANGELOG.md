@@ -124,6 +124,9 @@ upstream `b38f9324`.
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth
   result on each node, had it.
+- A copy put in place with `YGNodeSwapChild` dirties its new parent when
+  `YGNodeSetAlwaysFormsContainingBlock` changed a node below it. Before, the
+  parent could answer from its cache.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
 - A layout no longer ends the process when a child that a clone shares is set to
@@ -182,6 +185,11 @@ upstream `b38f9324`.
 
 ### Performance
 
+- A layout no longer searches a whole tree of `position: static` nodes for
+  absolute boxes. After one size changes in a static tree of 4,993 nodes, the
+  next layout takes 107,000 instructions instead of 954,000. A layout also calls
+  the clone function less: it no longer copies shared children that it only
+  searched ([decision](docs/decisions/draft-absolute-search.md)).
 - A grid takes time linear in its items for nearly every kind of placement, where
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000

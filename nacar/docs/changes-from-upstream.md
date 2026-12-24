@@ -901,6 +901,35 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   million before. No erratum: fresh layouts do not change.
 - **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
+### The search for absolute boxes
+
+- **Wrong:** each layout of a containing block looked for its absolute boxes in
+  every static node below it, also below nodes that answered from their cache,
+  and copied each shared child on the way.
+- **Changed:** a static node keeps one bit that says a search found none below it
+  ([when it goes away](reference/layout-algorithm.md#absolute-boxes-below-static-nodes)).
+  `YGNodeSetAlwaysFormsContainingBlock` tells the nodes above, which also stops
+  `YGNodeSwapChild` from taking a copy changed that way for an unchanged one.
+  Edited: `AbsoluteLayout.{h,cpp}` and `Node.{h,cpp}`.
+- **Commits:** this change.
+- **Upstream:** no issue or pull request recorded.
+- **Effect:** same results, and fewer calls of the clone function. The next layout
+  of a static tree after one size changes takes, in thousands of instructions,
+  for the four incremental workloads of
+  [arewelayoutyet](https://github.com/marc2332/arewelayoutyet):
+
+  | Workload      | Nodes | Before | After |
+  | ------------- | ----: | -----: | ----: |
+  | `local`       | 1,365 |    269 |    37 |
+  | `propagation` | 1,373 |  2,780 | 2,548 |
+  | `clustered`   | 4,993 |    954 |   107 |
+  | `spread`      | 4,993 |  1,283 |   461 |
+
+  In the static rows of the [bench](reference/benchmark.md), a first layout takes
+  0.7% to 2.8% fewer, and one after an edit 4% to 63% fewer. No other row takes
+  more.
+- **Decision:** [draft](decisions/draft-absolute-search.md).
+
 ### An absolute child in a static parent
 
 - **Wrong:** a containing block places the absolute children of the static nodes
@@ -911,7 +940,7 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Changed:** the size comes from the layout that the parent holds
   (`yoga/algorithm/AbsoluteLayout.cpp`,
   [why](reference/measurement-cache.md#what-a-measurement-leaves-behind)).
-- **Commits:** this change.
+- **Commits:** `d331c255`.
 - **Upstream:** no issue or pull request recorded.
 - **Effect:** none of those layouts differs now, and layouts of new trees do not
   change, so there is no erratum. No bench row changes by 0.01%. In a static
@@ -1090,5 +1119,6 @@ These can conflict on an upstream merge.
 | `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`, `9b0ea4678`                                                                                                             |
 | new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`, `99d67f060`                                                                      |
 | new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`, `375ab463d`, `9b0ea4678`                                                                                                             |
-| new `tests/YGStaticPositionHistoryTest.cpp`                         | The static position of an absolute child, after a second layout and after a sibling  | this change                                                                                                                                       |
+| new `tests/YGStaticPositionHistoryTest.cpp`                         | The static position of an absolute child, after a second layout and after a sibling  | `d331c255`                                                                                                                                        |
+| new `tests/YGAbsoluteSearchTest.cpp`                                | What static nodes remember of a search, against a direct one                         | this change                                                                                                                                       |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                                                            |

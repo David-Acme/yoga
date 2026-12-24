@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <algorithm>
+
 #include <yoga/algorithm/AbsoluteLayout.h>
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
@@ -634,7 +636,21 @@ void layoutAbsoluteChild(
       containingBlockHeight);
 }
 
-bool layoutAbsoluteDescendants(
+// Whether a change in the children of a node would dirty it. A change in a
+// dirty node dirties no other
+static bool tellsOfNewAbsolutes(const yoga::Node* const node) {
+  if (node->isDirty()) {
+    return false;
+  }
+  for (const auto child : node->getLayoutChildren()) {
+    if (child->isDirty()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+AbsoluteDescendants layoutAbsoluteDescendants(
     yoga::Node* containingNode,
     yoga::Node* currentNode,
     SizingMode widthSizingMode,
@@ -646,7 +662,7 @@ bool layoutAbsoluteDescendants(
     float currentNodeTopOffsetFromContainingBlock,
     float containingNodeAvailableInnerWidth,
     float containingNodeAvailableInnerHeight) {
-  bool hasNewLayout = false;
+  auto result = AbsoluteDescendants::None;
   for (auto child : currentNode->getLayoutChildren()) {
     if (child->style().display() == Display::None) {
       continue;
@@ -685,7 +701,10 @@ bool layoutAbsoluteDescendants(
           currentDepth,
           generationCount);
 
-      hasNewLayout = hasNewLayout || child->getHasNewLayout();
+      result = std::max(
+          result,
+          child->getHasNewLayout() ? AbsoluteDescendants::HaveNewLayout
+                                   : AbsoluteDescendants::Unchanged);
 
       /*
        * At this point the child has its position set but only on its the
@@ -745,43 +764,55 @@ bool layoutAbsoluteDescendants(
     } else if (
         child->style().positionType() == PositionType::Static &&
         !child->alwaysFormsContainingBlock()) {
-      // We may write new layout results for absolute descendants of "child"
-      // which are positioned relative to the current containing block instead
-      // of their parent. "child" may not be dirty, or have new constraints, so
-      // absolute positioning may be the first time during this layout pass that
-      // we need to mutate these descendants. Make sure the path of
-      // nodes to them is mutable before positioning.
-      child->cloneChildrenIfNeeded();
-      const Direction childDirection =
-          child->resolveDirection(currentNodeDirection);
-      // By now all descendants of the containing block that are not absolute
-      // will have their positions set for left and top.
-      const float childLeftOffsetFromContainingBlock =
-          currentNodeLeftOffsetFromContainingBlock +
-          child->layoutPosition(PhysicalEdge::Left);
-      const float childTopOffsetFromContainingBlock =
-          currentNodeTopOffsetFromContainingBlock +
-          child->layoutPosition(PhysicalEdge::Top);
+      if (!child->hasNoAbsoluteBelow()) {
+        auto below = AbsoluteDescendants::None;
+        if (child->getChildCount() > 0) {
+          // We may write new layout results for absolute descendants of "child"
+          // which are positioned relative to the current containing block
+          // instead of their parent. "child" may not be dirty, or have new
+          // constraints, so absolute positioning may be the first time during
+          // this layout pass that we need to mutate these descendants. Make
+          // sure the path of nodes to them is mutable before positioning.
+          child->cloneChildrenIfNeeded();
+          const Direction childDirection =
+              child->resolveDirection(currentNodeDirection);
+          // By now all descendants of the containing block that are not
+          // absolute will have their positions set for left and top.
+          const float childLeftOffsetFromContainingBlock =
+              currentNodeLeftOffsetFromContainingBlock +
+              child->layoutPosition(PhysicalEdge::Left);
+          const float childTopOffsetFromContainingBlock =
+              currentNodeTopOffsetFromContainingBlock +
+              child->layoutPosition(PhysicalEdge::Top);
 
-      const bool hasNewDescendant = layoutAbsoluteDescendants(
-          containingNode,
-          child,
-          widthSizingMode,
-          childDirection,
-          layoutMarkerData,
-          currentDepth + 1,
-          generationCount,
-          childLeftOffsetFromContainingBlock,
-          childTopOffsetFromContainingBlock,
-          containingNodeAvailableInnerWidth,
-          containingNodeAvailableInnerHeight);
-      hasNewLayout = hasNewDescendant || hasNewLayout;
-      // The child was not laid out, so nothing else says its subtree was
-      // written
-      if (hasNewDescendant) {
-        child->getLayout().markRoundingStale();
+          below = layoutAbsoluteDescendants(
+              containingNode,
+              child,
+              widthSizingMode,
+              childDirection,
+              layoutMarkerData,
+              currentDepth + 1,
+              generationCount,
+              childLeftOffsetFromContainingBlock,
+              childTopOffsetFromContainingBlock,
+              containingNodeAvailableInnerWidth,
+              containingNodeAvailableInnerHeight);
+        }
+        if (below == AbsoluteDescendants::HaveNewLayout) {
+          // The child was not laid out, so nothing else says its subtree was
+          // written
+          child->getLayout().markRoundingStale();
+        } else if (below == AbsoluteDescendants::None) {
+          if (tellsOfNewAbsolutes(child)) {
+            child->setHasNoAbsoluteBelow();
+          } else {
+            below = AbsoluteDescendants::Unchanged;
+          }
+        }
+        result = std::max(result, below);
       }
 
+      const bool hasNewLayout = result == AbsoluteDescendants::HaveNewLayout;
       cleanupContentsNodesRecursively(
           child, /* didPerformLayout */ hasNewLayout);
       if (hasNewLayout) {
@@ -789,6 +820,6 @@ bool layoutAbsoluteDescendants(
       }
     }
   }
-  return hasNewLayout;
+  return result;
 }
 } // namespace facebook::yoga

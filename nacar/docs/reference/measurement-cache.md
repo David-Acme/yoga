@@ -188,7 +188,9 @@ when all of this holds:
 - both are clean;
 - both carry the same number, and it is not 0. `YGNodeClone` numbers a clean
   node and its copy, and dirtying a node takes its number away, so a new node, a
-  changed one and the copy of a dirty one have none. The number has 32 bits:
+  changed one and the copy of a dirty one have none. A change of
+  `alwaysFormsContainingBlock` takes away the numbers of the nodes above. The
+  number has 32 bits:
   after 4,294,967,295 numbered nodes it repeats. Two threads may clone one node
   at once: the number is stored with release order and read with acquire order,
   so a thread that sees the other's number also sees the count behind it, and
