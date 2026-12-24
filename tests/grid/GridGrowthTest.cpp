@@ -198,37 +198,44 @@ TEST(GridGrowthTest, lanes_with_many_tracks) {
 
 // A content that no track takes is measured once, to lay the item out
 TEST(GridGrowthTest, lanes_measure_only_what_a_track_takes) {
-  const auto measuresOf = [](const NodeOwner& lanes, const YGNodeRef item) {
-    int measureCount = 0;
-    YGNodeSetContext(item, &measureCount);
-    YGNodeSetMeasureFunc(
-        item,
-        [](YGNodeConstRef node, float, YGMeasureMode, float, YGMeasureMode) {
-          ++*static_cast<int*>(YGNodeGetContext(node));
-          return YGSize{50, 10};
-        });
+  // Two items of one span with several places, so that one could cover the
+  // other
+  const auto measuresOf = [](const NodeOwner& lanes, int span, bool isSized) {
+    std::array<int, 2> measureCounts{};
+    for (int& measureCount : measureCounts) {
+      const YGNodeRef item = addItem(lanes);
+      YGNodeStyleSetGridColumnEndSpan(item, span);
+      if (isSized) {
+        YGNodeStyleSetWidth(item, 40);
+      }
+      YGNodeSetContext(item, &measureCount);
+      YGNodeSetMeasureFunc(
+          item,
+          [](YGNodeConstRef node, float, YGMeasureMode, float, YGMeasureMode) {
+            ++*static_cast<int*>(YGNodeGetContext(node));
+            return YGSize{50, 10};
+          });
+    }
     YGNodeCalculateLayout(lanes.get(), 300, YGUndefined, YGDirectionLTR);
-    return measureCount;
+    return measureCounts;
   };
 
   // An item of several tracks has no automatic minimum size if one of them is
   // flexible (css-grid-1 §6.6)
   const auto flexible = gridOf(YGDisplayGridLanes);
-  YGNodeStyleSetGridTemplateColumnsCount(flexible.get(), 3);
+  YGNodeStyleSetGridTemplateColumnsCount(flexible.get(), 4);
   YGNodeStyleSetGridTemplateColumn(
       flexible.get(), 0, YGGridTrackTypePoints, 100);
   YGNodeStyleSetGridTemplateColumn(flexible.get(), 1, YGGridTrackTypeAuto, 0);
   YGNodeStyleSetGridTemplateColumn(flexible.get(), 2, YGGridTrackTypeFr, 1);
-  const YGNodeRef spanning = addItem(flexible);
-  YGNodeStyleSetGridColumnEndSpan(spanning, 3);
-  EXPECT_EQ(measuresOf(flexible, spanning), 1);
+  YGNodeStyleSetGridTemplateColumn(
+      flexible.get(), 3, YGGridTrackTypePoints, 10);
+  EXPECT_EQ(measuresOf(flexible, 3, false), (std::array<int, 2>{1, 1}));
 
   const auto fixed = gridOf(YGDisplayGridLanes);
   setColumns(fixed, 3, YGGridTrackTypePoints, 100);
   // Not even the size that an item states
-  const YGNodeRef sized = addItem(fixed);
-  YGNodeStyleSetWidth(sized, 40);
-  EXPECT_EQ(measuresOf(fixed, sized), 1);
+  EXPECT_EQ(measuresOf(fixed, 1, true), (std::array<int, 2>{1, 1}));
 }
 
 // The first item has the larger content, and the second one still sets the size
@@ -301,18 +308,22 @@ TEST(GridGrowthTest, lanes_count_an_item_that_only_looks_covered) {
   }
 }
 
-// Nothing takes the content of the item of three tracks, because one of them is
-// flexible, and the automatic track takes that of the items of two
+// Nothing takes the content of the items of three tracks, because one of them
+// is flexible, and the automatic track takes that of the items of two
 TEST(GridGrowthTest, lanes_take_other_contributions_for_each_span) {
   const auto lanes = gridOf(YGDisplayGridLanes);
-  YGNodeStyleSetGridTemplateColumnsCount(lanes.get(), 3);
+  YGNodeStyleSetGridTemplateColumnsCount(lanes.get(), 4);
   YGNodeStyleSetGridTemplateColumn(lanes.get(), 0, YGGridTrackTypeAuto, 0);
   YGNodeStyleSetGridTemplateColumn(lanes.get(), 1, YGGridTrackTypePoints, 10);
   YGNodeStyleSetGridTemplateColumn(lanes.get(), 2, YGGridTrackTypeFr, 1);
+  YGNodeStyleSetGridTemplateColumn(lanes.get(), 3, YGGridTrackTypePoints, 10);
   const YGNodeRef track = addItem(lanes);
   YGNodeStyleSetGridColumnStart(track, 1);
   for (const auto& [span, width] :
-       {std::pair{3, 90.0f}, std::pair{2, 40.0f}, std::pair{2, 80.0f}}) {
+       {std::pair{3, 90.0f},
+        std::pair{3, 20.0f},
+        std::pair{2, 40.0f},
+        std::pair{2, 80.0f}}) {
     const YGNodeRef item = addItem(lanes);
     YGNodeStyleSetGridColumnEndSpan(item, span);
     const YGNodeRef content = YGNodeNewWithConfig(lanesConfig());
@@ -321,6 +332,25 @@ TEST(GridGrowthTest, lanes_take_other_contributions_for_each_span) {
   }
   YGNodeCalculateLayout(lanes.get(), 300, YGUndefined, YGDirectionLTR);
   EXPECT_EQ(YGNodeLayoutGetWidth(track), 70);
+}
+
+// An item of one track sets the size of a track by itself, and one of two
+// tracks shares its content between two
+TEST(GridGrowthTest, lanes_compare_only_items_of_one_span) {
+  const auto lanes = gridOf(YGDisplayGridLanes);
+  setColumns(lanes, 3, YGGridTrackTypeAuto, 0);
+  YGNodeStyleSetJustifyContent(lanes.get(), YGJustifyFlexStart);
+  const YGNodeRef track = addItem(lanes);
+  YGNodeStyleSetGridColumnStart(track, 1);
+  for (const int span : {2, 2, 1, 1}) {
+    const YGNodeRef item = addItem(lanes);
+    YGNodeStyleSetGridColumnEndSpan(item, span);
+    const YGNodeRef content = YGNodeNewWithConfig(lanesConfig());
+    YGNodeStyleSetWidth(content, 80);
+    YGNodeInsertChild(item, content, 0);
+  }
+  YGNodeCalculateLayout(lanes.get(), 300, YGUndefined, YGDirectionLTR);
+  EXPECT_EQ(YGNodeLayoutGetWidth(track), 80);
 }
 
 // The first and the last track are taken, so the item of three tracks fits

@@ -106,6 +106,9 @@ size_t findLane(
     size_t span,
     size_t cursor,
     std::span<float> scratch) {
+  if (span >= runningPositions.size()) {
+    return 0;
+  }
   auto largest = runningPositions;
   if (span > 1) {
     std::ranges::copy(runningPositions, scratch.begin());
@@ -188,31 +191,56 @@ void addSizingItems(
         ? GridItem(start, start + item.span, 0, 1, item.node)
         : GridItem(0, 1, start, start + item.span, item.node);
   };
-  CoveredItems coveredItems;
-  // For the last item of one track, and the last one of several
-  std::array<TrackSizing::TakenContributions, 2> takenBySpan;
-  for (auto& item : items) {
-    if (!item.isAutoPlaced) {
-      continue;
+  // With one track every item has one place, so none can be left out
+  size_t count = items.size();
+  if (trackCount > 1) {
+    // Only an item with another of its span can cover one or be covered, and
+    // one with a single place saves less than its measurement costs. The others
+    // count everywhere, and nothing is measured for them here. Spans from 63 on
+    // share a bit.
+    const auto spanBit = [](const LaneItem& item) {
+      return uint64_t{1} << std::min<size_t>(item.span, 63);
+    };
+    const auto canMove = [&](const LaneItem& item) {
+      return item.isAutoPlaced && item.span < trackCount;
+    };
+    uint64_t spans = 0;
+    uint64_t repeatedSpans = 0;
+    for (const auto& item : items) {
+      if (canMove(item)) {
+        repeatedSpans |= spans & spanBit(item);
+        spans |= spanBit(item);
+      }
     }
-    auto& taken = takenBySpan[item.span == 1 ? 0 : 1];
-    if (taken.span != item.span) {
-      taken = trackSizing.takenContributions(dimension, item.span);
-    }
-    if (taken.any) {
-      coveredItems.add(
-          item,
-          trackSizing.contributionsToAnyTrack(
-              sizingItem(item, 0), dimension, taken));
-    } else {
-      item.isCovered = true;
-    }
-  }
 
-  size_t count = 0;
-  for (const auto& item : items) {
-    if (!item.isCovered) {
-      count += item.isAutoPlaced ? trackCount - item.span + 1 : 1;
+    if (repeatedSpans != 0) {
+      CoveredItems coveredItems;
+      // For the last item of one track, and the last one of several
+      std::array<TrackSizing::TakenContributions, 2> takenBySpan;
+      for (auto& item : items) {
+        if (!canMove(item) || (repeatedSpans & spanBit(item)) == 0) {
+          continue;
+        }
+        auto& taken = takenBySpan[item.span == 1 ? 0 : 1];
+        if (taken.span != item.span) {
+          taken = trackSizing.takenContributions(dimension, item.span);
+        }
+        if (taken.any) {
+          coveredItems.add(
+              item,
+              trackSizing.contributionsToAnyTrack(
+                  sizingItem(item, 0), dimension, taken));
+        } else {
+          item.isCovered = true;
+        }
+      }
+    }
+
+    count = 0;
+    for (const auto& item : items) {
+      if (!item.isCovered) {
+        count += item.isAutoPlaced ? trackCount - item.span + 1 : 1;
+      }
     }
   }
   sizingItems.reserve(count);
