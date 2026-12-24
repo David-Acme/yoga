@@ -1542,97 +1542,67 @@ static float distributeFreeSpaceFirstPass(
   // hold violations of both kinds. Freeze only the kind that the sum of the
   // violations selects, and leave the other to the second pass
   // (css-flexbox-1 §9.7, step 4c and 4d). Under the errata every item starts
-  // within its bounds, and every violation is of one kind.
-  //
-  // With no item that a limit changes at the start, a growing item is stopped
-  // by its maximum and a shrinking one by its minimum, but for a few cases,
-  // such as the floor of a percentage padding or a negative factor. Such a
-  // line freezes that kind without summing, and starts again with the sum if
-  // the other kind turns up. The running totals of the errata are not the ones
-  // the sum divides by, so with them it always sums.
-  const bool startsClamped = node->hasErrata(Errata::FlexFromClampedFlexBasis);
-  for (bool assumesOneKind =
-           !startsClamped && !useRunningTotals && !flexLine.hasClampedItem;
-       ;
-       assumesOneKind = false) {
-    // 0 freezes every violation
-    float totalViolation = 0;
-    if (assumesOneKind) {
-      totalViolation = grows ? -1.0f : 1.0f;
-    } else if (!startsClamped) {
-      for (auto currentLineChild : flexLine.itemsInFlow) {
-        const auto sizes = flexedSizes(
-            currentLineChild,
-            originalTotalFlexGrowFactors,
-            originalTotalFlexShrinkScaledFactors);
-        // Two infinite sizes are equal, and their difference is NaN
-        if (sizes.has_value() && yoga::isDefined(sizes->proposed) &&
-            yoga::isDefined(sizes->bounded) &&
-            sizes->proposed != sizes->bounded) {
-          totalViolation += sizes->bounded - sizes->proposed;
-        }
-      }
-      // The spec freezes all items when the total violation is zero
-      // (https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths, "Freeze
-      // over-flexed items"). The clamped sizes then fill the line exactly, so
-      // freeze nothing here and let the second pass clamp each item to its
-      // bound.
-      if (totalViolation == 0) {
-        return 0;
-      }
-    }
-
-    bool hasOtherKind = false;
+  // within its bounds, and every violation is of one kind. No clamped item is
+  // no reason to skip the sum: a negative factor, or a percentage limit of
+  // another size, still gives such a line both kinds, and a line with no
+  // violation returns right after it.
+  float totalViolation = 0;
+  if (!node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
     for (auto currentLineChild : flexLine.itemsInFlow) {
       const auto sizes = flexedSizes(
           currentLineChild,
-          useRunningTotals ? flexLine.layout.totalFlexGrowFactors
-                           : originalTotalFlexGrowFactors,
-          useRunningTotals ? flexLine.layout.totalFlexShrinkScaledFactors
-                           : originalTotalFlexShrinkScaledFactors);
-      // Compare the sizes, not their difference to zero: two infinite sizes are
-      // equal, and their difference is NaN
-      if (!sizes.has_value() || yoga::isUndefined(sizes->proposed) ||
-          yoga::isUndefined(sizes->bounded) ||
-          !(sizes->proposed != sizes->bounded)) {
-        continue;
-      }
-      const float violation = sizes->bounded - sizes->proposed;
-      if (violation * totalViolation < 0) {
-        if (assumesOneKind) {
-          hasOtherKind = true;
-          break;
-        }
-        continue;
-      }
-
-      // By excluding this item's size and flex factor from remaining, this
-      // item's min/max constraints should also trigger in the second pass
-      // resulting in the item's size calculation being identical in the
-      // first and second passes. Limiting the free space for flex factors that
-      // sum below one breaks this, so mark the item for the second pass.
-      deltaFreeSpace += sizes->bounded - sizes->basis;
-      currentLineChild->getLayout().setFlexFreeze(
-          violation > 0 ? FlexFreeze::AtMinimum : FlexFreeze::AtMaximum);
-      if (shrinks) {
-        flexLine.layout.totalFlexShrinkScaledFactors -=
-            (-currentLineChild->resolveFlexShrink() *
-             currentLineChild->getLayout().computedFlexBasis.unwrap());
-      } else {
-        flexLine.layout.totalFlexGrowFactors -=
-            currentLineChild->resolveFlexGrow();
+          originalTotalFlexGrowFactors,
+          originalTotalFlexShrinkScaledFactors);
+      // Two infinite sizes are equal, and their difference is NaN
+      if (sizes.has_value() && yoga::isDefined(sizes->proposed) &&
+          yoga::isDefined(sizes->bounded) &&
+          sizes->proposed != sizes->bounded) {
+        totalViolation += sizes->bounded - sizes->proposed;
       }
     }
-    if (!hasOtherKind) {
-      break;
+    // The spec freezes all items when the total violation is zero
+    // (https://www.w3.org/TR/css-flexbox-1/#resolve-flexible-lengths, "Freeze
+    // over-flexed items"). The clamped sizes then fill the line exactly, so
+    // freeze nothing here and let the second pass clamp each item to its bound.
+    if (totalViolation == 0) {
+      return 0;
+    }
+  }
+
+  for (auto currentLineChild : flexLine.itemsInFlow) {
+    const auto sizes = flexedSizes(
+        currentLineChild,
+        useRunningTotals ? flexLine.layout.totalFlexGrowFactors
+                         : originalTotalFlexGrowFactors,
+        useRunningTotals ? flexLine.layout.totalFlexShrinkScaledFactors
+                         : originalTotalFlexShrinkScaledFactors);
+    if (!sizes.has_value() || yoga::isUndefined(sizes->proposed) ||
+        yoga::isUndefined(sizes->bounded)) {
+      continue;
+    }
+    // Compare the sizes, not their difference to zero: two infinite sizes are
+    // equal, and their difference is NaN
+    const float violation = sizes->bounded - sizes->proposed;
+    if (!(sizes->proposed != sizes->bounded) ||
+        violation * totalViolation < 0) {
+      continue;
     }
 
-    deltaFreeSpace = 0;
-    flexLine.layout.totalFlexGrowFactors = originalTotalFlexGrowFactors;
-    flexLine.layout.totalFlexShrinkScaledFactors =
-        originalTotalFlexShrinkScaledFactors;
-    for (auto currentLineChild : flexLine.itemsInFlow) {
-      currentLineChild->getLayout().setFlexFreeze(FlexFreeze::None);
+    // By excluding this item's size and flex factor from remaining, this
+    // item's min/max constraints should also trigger in the second pass
+    // resulting in the item's size calculation being identical in the
+    // first and second passes. Limiting the free space for flex factors that
+    // sum below one breaks this, so mark the item for the second pass.
+    deltaFreeSpace += sizes->bounded - sizes->basis;
+    currentLineChild->getLayout().setFlexFreeze(
+        violation > 0 ? FlexFreeze::AtMinimum : FlexFreeze::AtMaximum);
+    if (shrinks) {
+      flexLine.layout.totalFlexShrinkScaledFactors -=
+          (-currentLineChild->resolveFlexShrink() *
+           currentLineChild->getLayout().computedFlexBasis.unwrap());
+    } else {
+      flexLine.layout.totalFlexGrowFactors -=
+          currentLineChild->resolveFlexGrow();
     }
   }
   return deltaFreeSpace;
