@@ -6,7 +6,8 @@
  */
 
 // A value that was set and then cleared with YGUndefined, and one cleared
-// before it was ever set, lay out and read back like one that was never set.
+// before it was ever set, lay out and read back like one that was never set,
+// also where another value then applies in its place.
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
@@ -269,48 +270,160 @@ std::vector<float> layoutOf(const Tree& tree) {
   return layout;
 }
 
+// Every way to leave `gone` cleared on the target of a tree from `make`,
+// against `never`, a tree from it where `gone` was not touched
+void expectAsNever(
+    const std::function<Tree()>& make,
+    const Setter& gone,
+    const std::vector<const Setter*>& read,
+    size_t target,
+    const Tree& never,
+    const std::vector<float>& untouched,
+    const std::string& name,
+    std::vector<std::string>& failures) {
+  const auto check = [&](const Tree& tree, const char* history) {
+    const std::string note =
+        name + " on node " + std::to_string(target) + ", " + history;
+    if (layoutOf(tree) != untouched) {
+      failures.push_back(note);
+    }
+    for (const Setter* setter : read) {
+      if (!same(
+              setter->get(tree.targets[target]),
+              setter->get(never.targets[target]))) {
+        failures.push_back(note + ": read back " + setter->name);
+      }
+    }
+  };
+
+  const Tree fresh = make();
+  gone.set(fresh.targets[target], YGUndefined);
+  check(fresh, "cleared on a new node");
+
+  const Tree unseen = make();
+  gone.set(unseen.targets[target], gone.value);
+  gone.set(unseen.targets[target], YGUndefined);
+  check(unseen, "set and cleared");
+
+  const Tree live = make();
+  gone.set(live.targets[target], gone.value);
+  layoutOf(live);
+  gone.set(live.targets[target], YGUndefined);
+  check(live, "cleared after a layout");
+}
+
+// The pairs of setters that write to the same place or stand in for each
+// other: the edges and gutters that cover each other, and the flex shorthand.
+// Each pair is listed both ways round
+std::vector<std::pair<std::string, std::string>> overlaps() {
+  std::vector<std::pair<std::string, std::string>> pairs;
+  const auto add = [&](const std::string& a, const std::string& b) {
+    pairs.emplace_back(a, b);
+    pairs.emplace_back(b, a);
+  };
+  constexpr std::array<std::pair<const char*, const char*>, 16> edges{{
+      {"left", "horizontal"},
+      {"left", "all"},
+      {"right", "horizontal"},
+      {"right", "all"},
+      {"top", "vertical"},
+      {"top", "all"},
+      {"bottom", "vertical"},
+      {"bottom", "all"},
+      {"start", "left"},
+      {"start", "horizontal"},
+      {"start", "all"},
+      {"end", "right"},
+      {"end", "horizontal"},
+      {"end", "all"},
+      {"horizontal", "all"},
+      {"vertical", "all"},
+  }};
+  for (const std::string family :
+       {"margin",
+        "margin percent",
+        "padding",
+        "padding percent",
+        "border",
+        "position",
+        "position percent"}) {
+    for (const auto& [narrow, broad] : edges) {
+      add(family + " " + narrow, family + " " + broad);
+    }
+  }
+  for (const std::string family : {"gap", "gap percent"}) {
+    add(family + " column", family + " all");
+    add(family + " row", family + " all");
+  }
+  for (const auto* part :
+       {"flex grow", "flex shrink", "flex basis", "flex basis percent"}) {
+    add(part, "flex");
+  }
+  return pairs;
+}
+
 class YGClearedStyleTest
     : public testing::TestWithParam<std::tuple<Container, Room, YGErrata>> {};
 
 TEST_P(YGClearedStyleTest, lays_out_as_never_set) {
   const auto [container, room, errata] = GetParam();
-  const Tree never = makeTree(container, room, errata);
+  const auto make = [&] { return makeTree(container, room, errata); };
+  const Tree never = make();
   const auto untouched = layoutOf(never);
   std::vector<std::string> failures;
 
   for (const auto& setter : setters()) {
     for (size_t target = 0; target < 5; target++) {
-      const auto check = [&](const Tree& tree, const char* history) {
-        const auto note = [&](const char* what) {
-          failures.push_back(
-              setter.name + " on node " + std::to_string(target) + ", " +
-              history + what);
-        };
-        if (layoutOf(tree) != untouched) {
-          note("");
-        }
-        if (!same(
-                setter.get(tree.targets[target]),
-                setter.get(never.targets[target]))) {
-          note(": read back");
-        }
-      };
-
-      const Tree fresh = makeTree(container, room, errata);
-      setter.set(fresh.targets[target], YGUndefined);
-      check(fresh, "cleared on a new node");
-
-      const Tree unseen = makeTree(container, room, errata);
-      setter.set(unseen.targets[target], setter.value);
-      setter.set(unseen.targets[target], YGUndefined);
-      check(unseen, "set and cleared");
-
-      const Tree live = makeTree(container, room, errata);
-      setter.set(live.targets[target], setter.value);
-      layoutOf(live);
-      setter.set(live.targets[target], YGUndefined);
-      check(live, "cleared after a layout");
+      expectAsNever(
+          make,
+          setter,
+          {&setter},
+          target,
+          never,
+          untouched,
+          setter.name,
+          failures);
     }
+  }
+
+  EXPECT_EQ(failures, std::vector<std::string>{});
+}
+
+TEST_P(YGClearedStyleTest, gives_way_to_a_value_that_is_still_set) {
+  const auto [container, room, errata] = GetParam();
+  const auto list = setters();
+  const auto named = [&](const std::string& name) {
+    return std::find_if(list.begin(), list.end(), [&](const Setter& setter) {
+      return setter.name == name;
+    });
+  };
+  std::vector<std::string> failures;
+
+  for (const auto& [kept, cleared] : overlaps()) {
+    const auto under = named(kept);
+    const auto over = named(cleared);
+    ASSERT_TRUE(under != list.end() && over != list.end())
+        << kept << ", " << cleared;
+    // The container for its gutters, and else a child that has a child
+    const size_t target = kept.starts_with("gap") ? 0 : 3;
+    const auto make = [&] {
+      Tree tree = makeTree(container, room, errata);
+      under->set(tree.targets[target], under->value);
+      return tree;
+    };
+    // Not the value under it, so that the layout before the clearing differs
+    Setter gone = *over;
+    gone.value *= 2;
+    const Tree never = make();
+    expectAsNever(
+        make,
+        gone,
+        {&*under, &gone},
+        target,
+        never,
+        layoutOf(never),
+        cleared + " over " + kept,
+        failures);
   }
 
   EXPECT_EQ(failures, std::vector<std::string>{});
