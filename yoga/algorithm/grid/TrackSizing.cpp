@@ -1125,6 +1125,97 @@ float TrackSizing::maxContentContribution(
   return contribution;
 }
 
+TrackSizing::TakenContributions TrackSizing::takenContributions(
+    Dimension dimension,
+    size_t span) const {
+  const bool isWidth = dimension == Dimension::Width;
+  const auto& tracks = isWidth ? columnTracks : rowTracks;
+  const float containerSize =
+      isWidth ? containerInnerWidth : containerInnerHeight;
+  const bool isMaxContentConstraint =
+      (isWidth ? widthSizingMode : heightSizingMode) == SizingMode::MaxContent;
+  TakenContributions taken{.span = span};
+  // One more than the last track of each kind
+  size_t flexibleEnd = 0;
+  size_t intrinsicEnd = 0;
+  size_t maxContentEnd = 0;
+  size_t automaticMinimumEnd = 0;
+  for (size_t end = 1; end <= tracks.size(); end++) {
+    const auto& [minimum, maximum] = tracks[end - 1].trackSize;
+    const bool hasIntrinsicMinimum =
+        isIntrinsicSizingFunction(minimum, containerSize);
+    const bool hasIntrinsicMaximum =
+        isIntrinsicSizingFunction(maximum, containerSize);
+    if (isFlexibleSizingFunction(maximum)) {
+      flexibleEnd = end;
+    }
+    if (hasIntrinsicMinimum || hasIntrinsicMaximum) {
+      intrinsicEnd = end;
+    }
+    if (hasIntrinsicMaximum || minimum.isMaxContent() ||
+        (hasIntrinsicMinimum && isMaxContentConstraint)) {
+      maxContentEnd = end;
+    }
+    if (minimum.isAuto()) {
+      automaticMinimumEnd = end;
+    }
+    if (end < span) {
+      continue;
+    }
+
+    // The tracks of an item that ends here
+    const size_t start = end - span;
+    const bool isFlexible = flexibleEnd > start;
+    taken.any = taken.any || isFlexible || intrinsicEnd > start;
+    taken.maxContent = taken.maxContent ||
+        (isFlexible ? yoga::isUndefined(containerSize) : maxContentEnd > start);
+    // An item of several tracks has no automatic minimum size if one of them is
+    // flexible
+    taken.automaticMinimum = taken.automaticMinimum ||
+        (automaticMinimumEnd > start && (span == 1 || !isFlexible));
+  }
+  return taken;
+}
+
+TrackSizing::AnyTrackContributions TrackSizing::contributionsToAnyTrack(
+    const GridItem& item,
+    Dimension dimension,
+    const TakenContributions& taken) {
+  const bool isWidth = dimension == Dimension::Width;
+  const auto axis = isWidth ? FlexDirection::Row : FlexDirection::Column;
+  const auto& style = item.node->style();
+  const auto preferredSize = style.dimension(dimension);
+  const auto minSize = style.minDimension(dimension);
+  const bool hasPreferredSize =
+      !preferredSize.isAuto() && !preferredSize.isPercent();
+  const bool hasMinSize = minSize.isDefined() && !minSize.isAuto();
+
+  AnyTrackContributions contributions;
+  contributions.margin = style.computeMarginForAxis(axis, YGUndefined);
+  contributions.hasContentMinimum = !hasPreferredSize && !hasMinSize &&
+      style.overflow() == Overflow::Visible && taken.automaticMinimum;
+  if (hasPreferredSize || taken.maxContent || contributions.hasContentMinimum) {
+    contributions.maxContent = maxContentContribution(
+        item,
+        dimension,
+        calculateItemConstraints(item, YGUndefined, YGUndefined));
+  }
+  if (hasPreferredSize) {
+    contributions.minimum = contributions.maxContent;
+    return contributions;
+  }
+  contributions.minimum =
+      yoga::maxOrDefined(
+          hasMinSize ? style
+                           .resolvedMinDimension(
+                               direction, dimension, YGUndefined, YGUndefined)
+                           .unwrap()
+                     : 0.0f,
+          paddingAndBorderForAxis(item.node, axis, direction, YGUndefined)) +
+      contributions.margin;
+  return contributions;
+}
+
 // Minimum contribution: the smallest outer size the item can have
 // https://www.w3.org/TR/css-grid-1/#minimum-contribution
 
