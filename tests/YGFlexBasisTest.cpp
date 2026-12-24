@@ -85,6 +85,57 @@ TEST(YogaTest, flex_from_clamped_flex_basis_by_default) {
   YGConfigFree(config);
 }
 
+// A pass that only measures a line skips the flex step. It then centres or ends
+// the items in the space their clamped sizes leave, not the space they would
+// flex from. Chrome 159 makes the column 60 wide, and 0 was given.
+TEST(YogaTest, measured_line_justifies_in_the_space_its_clamped_items_leave) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) & ~YGErrataFlexFromClampedFlexBasis));
+
+  for (const auto [justify, itemLeft] :
+       {std::pair{YGJustifyCenter, -20.0f},
+        std::pair{YGJustifyFlexEnd, -40.0f}}) {
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+
+    YGNodeRef column = YGNodeNewWithConfig(config);
+    YGNodeStyleSetAlignItems(column, YGAlignFlexStart);
+    YGNodeInsertChild(root, column, 0);
+
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetMaxWidth(row, 60);
+    YGNodeStyleSetHeight(row, 50);
+    YGNodeStyleSetJustifyContent(row, justify);
+    YGNodeInsertChild(column, row, 0);
+
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(item, 300);
+    YGNodeStyleSetMaxWidth(item, 100);
+    YGNodeStyleSetFlexShrink(item, 1);
+    YGNodeInsertChild(row, item, 0);
+
+    YGNodeRef content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, 100);
+    YGNodeStyleSetHeight(content, 5);
+    YGNodeInsertChild(item, content, 0);
+
+    YGNodeCalculateLayout(root, 400, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(60, YGNodeLayoutGetWidth(column));
+    EXPECT_FLOAT_EQ(60, YGNodeLayoutGetWidth(row));
+    EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(item));
+    EXPECT_FLOAT_EQ(itemLeft, YGNodeLayoutGetLeft(item));
+
+    YGNodeFreeRecursive(root);
+  }
+
+  YGConfigFree(config);
+}
+
 // With a default config, the running shrink total reaches zero while the last
 // item still has a shrink factor of its own, so its share is infinite before
 // and after its bounds are applied. Two infinite sizes are no violation.
