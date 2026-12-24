@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
+#include <cmath>
+#include <iterator>
 
 namespace {
 
@@ -307,4 +309,258 @@ TEST(YogaTest, grid_absolute_child_static_position_follows_the_grid_config) {
     EXPECT_EQ(tree.top(), legacyGrid ? 0.0f : 11.0f);
   }
   YGConfigFree(legacy);
+}
+
+namespace {
+
+// Two columns of 30 and two rows of 20. The child fills its containing block
+void placeInSecondColumn(Tree& tree) {
+  for (size_t i = 0; i < 2; i++) {
+    YGNodeStyleSetGridTemplateColumnsCount(tree.grid, i + 1);
+    YGNodeStyleSetGridTemplateColumn(tree.grid, i, YGGridTrackTypePoints, 30);
+    YGNodeStyleSetGridTemplateRowsCount(tree.grid, i + 1);
+    YGNodeStyleSetGridTemplateRow(tree.grid, i, YGGridTrackTypePoints, 20);
+  }
+  YGNodeStyleSetWidthAuto(tree.child);
+  YGNodeStyleSetHeightAuto(tree.child);
+  for (const YGEdge edge : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) {
+    YGNodeStyleSetPosition(tree.child, edge, 0);
+  }
+  YGNodeStyleSetGridColumnStart(tree.child, 2);
+}
+
+void expectSameLayout(const Tree& live, const Tree& fresh) {
+  EXPECT_EQ(live.left(), fresh.left());
+  EXPECT_EQ(live.top(), fresh.top());
+  EXPECT_EQ(
+      YGNodeLayoutGetRight(live.child), YGNodeLayoutGetRight(fresh.child));
+  EXPECT_EQ(
+      YGNodeLayoutGetBottom(live.child), YGNodeLayoutGetBottom(fresh.child));
+  EXPECT_EQ(
+      YGNodeLayoutGetWidth(live.child), YGNodeLayoutGetWidth(fresh.child));
+  EXPECT_EQ(
+      YGNodeLayoutGetHeight(live.child), YGNodeLayoutGetHeight(fresh.child));
+}
+
+} // namespace
+
+TEST(YogaTest, grid_absolute_child_lines_select_nothing_with_the_legacy_bit) {
+  for (const YGErrata errata :
+       {YGErrataNone,
+        YGErrataGridAbsoluteLegacyStaticPosition,
+        YGErrataClassic}) {
+    SCOPED_TRACE(errata);
+    const bool legacy =
+        (errata & YGErrataGridAbsoluteLegacyStaticPosition) != 0;
+    Tree tree{{YGFlexDirectionRow, YGWrapNoWrap}, false, errata};
+    placeInSecondColumn(tree);
+    tree.layout();
+
+    EXPECT_EQ(tree.left(), legacy ? 0.0f : 30.0f);
+    EXPECT_EQ(YGNodeLayoutGetWidth(tree.child), legacy ? 101.0f : 71.0f);
+  }
+}
+
+TEST(YogaTest, grid_absolute_child_area_does_not_depend_on_history) {
+  using Change = void (*)(Tree&);
+  constexpr Change kChanges[] = {
+      [](Tree& tree) { YGNodeStyleSetGridColumnStart(tree.child, 1); },
+      [](Tree& tree) { YGNodeStyleSetGridColumnStartAuto(tree.child); },
+      [](Tree& tree) { YGNodeStyleSetGridRowEnd(tree.child, 2); },
+      [](Tree& tree) {
+        YGNodeStyleSetGridTemplateColumn(
+            tree.grid, 0, YGGridTrackTypePoints, 45);
+      },
+      [](Tree& tree) {
+        YGNodeStyleSetGap(tree.grid, YGGutterColumn, 7);
+        YGNodeStyleSetJustifyContent(tree.grid, YGJustifyCenter);
+      },
+      [](Tree& tree) { YGNodeStyleSetDirection(tree.grid, YGDirectionRTL); },
+      [](Tree& tree) { YGNodeStyleSetGridTemplateColumnsCount(tree.grid, 1); },
+      // An item before the explicit grid moves every line of it
+      [](Tree& tree) {
+        const auto item = YGNodeNewWithConfig(tree.config);
+        YGNodeStyleSetGridColumnStart(item, -4);
+        YGNodeStyleSetWidth(item, 9);
+        YGNodeInsertChild(tree.grid, item, 1);
+      },
+  };
+  for (size_t i = 0; i < std::size(kChanges); i++) {
+    for (const bool staticGrid : {false, true}) {
+      SCOPED_TRACE(
+          testing::Message() << "change " << i << " static " << staticGrid);
+      Tree live{{YGFlexDirectionRow, YGWrapNoWrap}, staticGrid, YGErrataNone};
+      Tree fresh{{YGFlexDirectionRow, YGWrapNoWrap}, staticGrid, YGErrataNone};
+      placeInSecondColumn(live);
+      placeInSecondColumn(fresh);
+      live.layout();
+      kChanges[i](live);
+      kChanges[i](fresh);
+      live.layout();
+      fresh.layout();
+      expectSameLayout(live, fresh);
+    }
+  }
+}
+
+TEST(YogaTest, grid_absolute_child_lines_that_select_nothing_are_no_lines) {
+  const auto layout = [](bool lines) {
+    const YGConfigRef config = YGConfigNew();
+    const YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(root, YGDisplayGrid);
+    YGNodeStyleSetWidth(root, 50);
+    YGNodeStyleSetHeight(root, 50);
+    const YGNodeRef child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+    if (lines) {
+      YGNodeStyleSetGridRowEndSpan(child, 3);
+      YGNodeStyleSetGridColumnStart(child, 7);
+    }
+    YGNodeInsertChild(root, child, 0);
+    // Content that wraps: 80 wide if it may, else the width it is given
+    YGNodeSetMeasureFunc(
+        child,
+        [](YGNodeConstRef,
+           float width,
+           YGMeasureMode mode,
+           float,
+           YGMeasureMode) {
+          return YGSize{
+              mode == YGMeasureModeUndefined ? 80.0f : std::fmin(80.0f, width),
+              10.0f};
+        });
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+    const float width = YGNodeLayoutGetWidth(child);
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+    return width;
+  };
+  ASSERT_FLOAT_EQ(layout(false), layout(true));
+}
+
+TEST(
+    YogaTest,
+    grid_without_items_keeps_its_implicit_column_with_the_legacy_bit) {
+  // A display: none child and an absolute child are not items
+  for (const auto display : {YGDisplayGrid, YGDisplayGridLanes}) {
+    for (const auto errata :
+         {YGErrataNone,
+          YGErrataGridAbsoluteLegacyStaticPosition,
+          YGErrataClassic}) {
+      for (const int child : {0, 1, 2}) {
+        const YGConfigRef config = YGConfigNew();
+        YGConfigSetErrata(config, errata);
+        YGConfigSetExperimentalFeatureEnabled(
+            config, YGExperimentalFeatureGridLanes, true);
+        const YGNodeRef root = YGNodeNewWithConfig(config);
+        YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+        const YGNodeRef grid = YGNodeNewWithConfig(config);
+        YGNodeStyleSetDisplay(grid, display);
+        YGNodeStyleSetGridAutoColumnsCount(grid, 1);
+        YGNodeStyleSetGridAutoColumn(grid, 0, YGGridTrackTypePoints, 20);
+        YGNodeInsertChild(root, grid, 0);
+        if (child != 0) {
+          const YGNodeRef other = YGNodeNewWithConfig(config);
+          if (child == 1) {
+            YGNodeStyleSetDisplay(other, YGDisplayNone);
+          } else {
+            YGNodeStyleSetPositionType(other, YGPositionTypeAbsolute);
+          }
+          YGNodeInsertChild(grid, other, 0);
+        }
+        YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
+        ASSERT_FLOAT_EQ(
+            errata == YGErrataNone ? 0.0f : 20.0f, YGNodeLayoutGetWidth(grid));
+        YGNodeFreeRecursive(root);
+        YGConfigFree(config);
+      }
+    }
+  }
+}
+
+namespace {
+
+// A grid of two columns with a static item that holds another static box, and
+// in it an absolute box, which the grid is the containing block of
+struct Nested {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeRef child = nullptr;
+
+  Nested() {
+    YGNodeStyleSetDisplay(root, YGDisplayGrid);
+    YGNodeStyleSetWidth(root, 200);
+    YGNodeStyleSetHeight(root, 100);
+    YGNodeStyleSetGridTemplateColumnsCount(root, 2);
+    YGNodeStyleSetGridTemplateColumn(root, 0, YGGridTrackTypePoints, 100);
+    YGNodeStyleSetGridTemplateColumn(root, 1, YGGridTrackTypePoints, 100);
+    YGNodeStyleSetPositionType(item, YGPositionTypeStatic);
+    YGNodeStyleSetPositionType(box, YGPositionTypeStatic);
+    YGNodeStyleSetHeight(box, 10);
+    YGNodeInsertChild(root, item, 0);
+    YGNodeInsertChild(item, box, 0);
+  }
+
+  Nested(const Nested&) = delete;
+  Nested& operator=(const Nested&) = delete;
+
+  ~Nested() {
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+
+  void addChild() {
+    child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(child, YGEdgeLeft, 0);
+    YGNodeStyleSetWidthPercent(child, 100);
+    YGNodeStyleSetHeight(child, 5);
+    YGNodeStyleSetGridColumnStart(child, 1);
+    YGNodeStyleSetGridColumnEnd(child, 2);
+    YGNodeInsertChild(box, child, 0);
+  }
+
+  void layout() {
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  }
+
+  void expect(float left, float width) const {
+    EXPECT_EQ(YGNodeLayoutGetLeft(child), left);
+    EXPECT_EQ(YGNodeLayoutGetWidth(child), width);
+  }
+};
+
+} // namespace
+
+// The search for absolute boxes remembers the static nodes that hold none, and
+// a change of grid lines must be seen all the same
+TEST(YogaTest, grid_absolute_box_below_static_items_follows_its_lines) {
+  Nested tree;
+  // Nothing absolute yet: the search marks the static nodes
+  tree.layout();
+  tree.layout();
+
+  tree.addChild();
+  tree.layout();
+  tree.expect(0, 100);
+
+  YGNodeStyleSetGridColumnStart(tree.child, 2);
+  YGNodeStyleSetGridColumnEnd(tree.child, 3);
+  tree.layout();
+  tree.expect(100, 100);
+
+  YGNodeStyleSetGridTemplateColumn(tree.root, 0, YGGridTrackTypePoints, 40);
+  tree.layout();
+  tree.expect(40, 100);
+
+  YGNodeStyleSetPositionType(tree.child, YGPositionTypeStatic);
+  tree.layout();
+  tree.layout();
+  YGNodeStyleSetPositionType(tree.child, YGPositionTypeAbsolute);
+  YGNodeStyleSetGridColumnStart(tree.child, 1);
+  YGNodeStyleSetGridColumnEnd(tree.child, 2);
+  tree.layout();
+  tree.expect(0, 40);
 }

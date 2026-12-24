@@ -160,22 +160,28 @@ void calculateGridLayoutInternal(
   // grid-auto-columns, as implicit tracks are.
   // https://www.w3.org/TR/css-grid-1/#explicit-grids
   const auto& templateAreas = nodeStyle.gridTemplateAreas();
+  const size_t explicitColumnCount =
+      std::max(explicitColumns.size(), templateAreas.columnCount);
+  const size_t explicitRowCount =
+      std::max(explicitRows.size(), templateAreas.rowCount);
   auto placement = AutoPlacement::performAutoPlacement(
-      node,
-      std::max(explicitColumns.size(), templateAreas.columnCount),
-      std::max(explicitRows.size(), templateAreas.rowCount));
+      node, explicitColumnCount, explicitRowCount);
+  std::vector<int32_t> columnLineAfterCollapse;
+  std::vector<int32_t> rowLineAfterCollapse;
   collapseEmptyAutoFitTracks(
       explicitColumns,
       nodeStyle.gridTemplateColumns(),
       nodeStyle.gridTemplateColumnsRepeat(),
       placement,
-      Dimension::Width);
+      Dimension::Width,
+      columnLineAfterCollapse);
   collapseEmptyAutoFitTracks(
       explicitRows,
       nodeStyle.gridTemplateRows(),
       nodeStyle.gridTemplateRowsRepeat(),
       placement,
-      Dimension::Height);
+      Dimension::Height,
+      rowLineAfterCollapse);
   auto autoPlacement =
       ResolvedAutoPlacement::resolveGridItemPlacements(placement);
   for ([[maybe_unused]] auto& item : autoPlacement.gridItems) {
@@ -422,6 +428,32 @@ void calculateGridLayoutInternal(
     collectHadOverflow(node, item.node);
   }
 
+  if (!zeroOutHiddenGridChildren(node, depth)) {
+    return;
+  }
+
+  // css-grid-1 §9.1. The legacy behaviour ignores the lines
+  // Copies, so that no local of this function has its address taken for them
+  const GridLines lines{
+      .grid = node,
+      .columns =
+          {.offsets = columnGridLineOffsets,
+           .lineAfterCollapse = columnLineAfterCollapse,
+           .gap = finalEffectiveColumnGap,
+           .gridStart = gridInlineStartOffset,
+           .firstLine = placement.minColumnStart,
+           .maxEnd = placement.maxColumnEnd,
+           .explicitTrackCount = explicitColumnCount},
+      .rows =
+          {.offsets = rowGridLineOffsets,
+           .lineAfterCollapse = rowLineAfterCollapse,
+           .gap = finalEffectiveRowGap,
+           .gridStart = gridBlockStartOffset,
+           .firstLine = placement.minRowStart,
+           .maxEnd = placement.maxRowEnd,
+           .explicitTrackCount = explicitRowCount},
+      .direction = direction};
+
   layoutGridAbsoluteDescendants(
       node,
       direction,
@@ -430,7 +462,159 @@ void calculateGridLayoutInternal(
       availableInnerHeight,
       layoutMarkerData,
       depth,
-      generationCount);
+      generationCount,
+      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition) ? nullptr
+                                                                : &lines);
+}
+
+namespace {
+
+// The distances of the two edges of an area from the start and the end of the
+// padding box, in the direction of the lines. Nothing if neither line exists.
+std::optional<std::pair<float, float>> areaInsets(
+    const GridAxisLines& axis,
+    const float paddingStart,
+    const GridLine& startLine,
+    const GridLine& endLine,
+    const float paddingBoxSize) {
+  // The ends of the implicit grid before auto-fit tracks collapsed
+  const int32_t firstLine = axis.firstLine;
+  const int32_t lastLine = axis.lineAfterCollapse.empty()
+      ? axis.maxEnd
+      : firstLine + static_cast<int32_t>(axis.lineAfterCollapse.size()) - 1;
+  const float gridStart = paddingStart + axis.gridStart;
+  // As in flow (§8.3.1), but an end that no property gives stays auto
+  const auto numberOf = [&](const GridLine& line) -> std::optional<int64_t> {
+    if (!line.isInteger() || line.integer == 0) {
+      return std::nullopt;
+    }
+    // Counted from 0
+    return line.integer > 0
+        ? int64_t{line.integer} - 1
+        : static_cast<int64_t>(axis.explicitTrackCount) + 1 + line.integer;
+  };
+  const auto spanOf = [](const GridLine& line) {
+    return int64_t{std::max(line.integer, 1)};
+  };
+  auto start = numberOf(startLine);
+  auto end = numberOf(endLine);
+  if (start && end) {
+    if (*start > *end) {
+      std::swap(start, end);
+    } else if (*start == *end) {
+      end = *start + 1;
+    }
+  } else if (start && endLine.isSpan()) {
+    end = *start + spanOf(endLine);
+  } else if (end && startLine.isSpan()) {
+    start = *end - spanOf(startLine);
+  }
+
+  // A line that the implicit grid does not have is auto, and auto is the edge
+  // of the padding box
+  const auto exists = [&](const std::optional<int64_t>& line) {
+    return line && *line >= firstLine && *line <= lastLine;
+  };
+  const size_t trackCount = axis.offsets.size() - 1;
+  const auto trackOf = [&](int64_t line) {
+    return static_cast<size_t>(
+        axis.lineAfterCollapse.empty()
+            ? line - firstLine
+            : axis.lineAfterCollapse[static_cast<size_t>(line - firstLine)] -
+                firstLine);
+  };
+
+  if (!exists(start) && !exists(end)) {
+    return std::nullopt;
+  }
+  float startInset = 0.0f;
+  if (exists(start)) {
+    const size_t track = trackOf(*start);
+    startInset = gridStart + axis.offsets[track];
+    // Chromium keeps one gutter before the collapsed tracks that end the grid
+    if (track == trackCount && trackCount > 0 && *start < lastLine) {
+      startInset += axis.gap;
+    }
+  }
+  float endPosition = paddingBoxSize;
+  if (exists(end)) {
+    const size_t track = trackOf(*end);
+    endPosition = gridStart + axis.offsets[track];
+    // The offset of a line inside the grid is past its gutter
+    if (track > 0 && track < trackCount) {
+      endPosition -= axis.gap;
+    }
+  }
+  // An area whose end is before its start is empty, and stays at its start
+  return std::pair{
+      startInset, paddingBoxSize - std::max(endPosition, startInset)};
+}
+
+} // namespace
+
+std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
+    const GridLines& lines,
+    const yoga::Node* const child,
+    const float paddingBoxWidth,
+    const float paddingBoxHeight) {
+  const auto& style = child->style();
+  GridLine columnStart = style.gridColumnStart();
+  GridLine columnEnd = style.gridColumnEnd();
+  GridLine rowStart = style.gridRowStart();
+  GridLine rowEnd = style.gridRowEnd();
+  if (!style.gridArea().empty()) {
+    // As in flow, a name that no area has names the first implicit line, which
+    // selects nothing if the grid did not make it
+    if (const auto* area =
+            lines.grid->style().gridTemplateAreas().find(style.gridArea())) {
+      columnStart = GridLine::fromInteger(area->columnStart);
+      columnEnd = GridLine::fromInteger(area->columnEnd);
+      rowStart = GridLine::fromInteger(area->rowStart);
+      rowEnd = GridLine::fromInteger(area->rowEnd);
+    } else {
+      const auto columnCount =
+          static_cast<int32_t>(lines.columns.explicitTrackCount);
+      const auto rowCount = static_cast<int32_t>(lines.rows.explicitTrackCount);
+      columnStart = GridLine::fromInteger(columnCount + 2);
+      columnEnd = GridLine::fromInteger(columnCount + 3);
+      rowStart = GridLine::fromInteger(rowCount + 2);
+      rowEnd = GridLine::fromInteger(rowCount + 3);
+    }
+  } else if (
+      columnStart.isAuto() && columnEnd.isAuto() && rowStart.isAuto() &&
+      rowEnd.isAuto()) {
+    return std::nullopt;
+  }
+
+  const auto columns = areaInsets(
+      lines.columns,
+      lines.grid->getLayout().padding(
+          lines.direction == Direction::RTL ? PhysicalEdge::Right
+                                            : PhysicalEdge::Left),
+      columnStart,
+      columnEnd,
+      paddingBoxWidth);
+  const auto rows = areaInsets(
+      lines.rows,
+      lines.grid->getLayout().padding(PhysicalEdge::Top),
+      rowStart,
+      rowEnd,
+      paddingBoxHeight);
+  // Lines that select nothing leave the child as one without lines
+  if (!columns && !rows) {
+    return std::nullopt;
+  }
+  const auto [left, right] = columns.value_or(std::pair{0.0f, 0.0f});
+  const auto [top, bottom] = rows.value_or(std::pair{0.0f, 0.0f});
+  AbsoluteArea result;
+  const bool rightToLeft = lines.direction == Direction::RTL;
+  result.insets[static_cast<size_t>(PhysicalEdge::Left)] =
+      rightToLeft ? right : left;
+  result.insets[static_cast<size_t>(PhysicalEdge::Right)] =
+      rightToLeft ? left : right;
+  result.insets[static_cast<size_t>(PhysicalEdge::Top)] = top;
+  result.insets[static_cast<size_t>(PhysicalEdge::Bottom)] = bottom;
+  return result;
 }
 
 void layoutGridItemInArea(
@@ -591,6 +775,27 @@ void layoutGridItemInArea(
   layout.setPosition(PhysicalEdge::Bottom, 0.0f);
 }
 
+bool zeroOutHiddenGridChildren(yoga::Node* node, uint32_t depth) {
+  bool holdsAbsolutes = false;
+  for (auto child : node->getLayoutChildren()) {
+    if (child->style().display() == Display::None) {
+      zeroOutLayoutRecursively(child);
+      child->setHasNewLayout(true);
+      child->setDirty(false);
+      continue;
+    }
+    const auto positionType = child->style().positionType();
+    if (positionType == PositionType::Absolute) {
+      assert(child->processedDimensionsMatchStyle());
+    }
+    // A relative child is the containing block of the absolute boxes in it
+    holdsAbsolutes |= positionType != PositionType::Relative;
+  }
+  return holdsAbsolutes &&
+      (node->style().positionType() != PositionType::Static ||
+       node->alwaysFormsContainingBlock() || depth == 1);
+}
+
 void layoutGridAbsoluteDescendants(
     yoga::Node* node,
     Direction direction,
@@ -599,35 +804,21 @@ void layoutGridAbsoluteDescendants(
     float availableInnerHeight,
     LayoutData& layoutMarkerData,
     uint32_t depth,
-    uint32_t generationCount) {
-  for (auto child : node->getLayoutChildren()) {
-    if (child->style().display() == Display::None) {
-      zeroOutLayoutRecursively(child);
-      child->setHasNewLayout(true);
-      child->setDirty(false);
-    } else if (child->style().positionType() == PositionType::Absolute) {
-      assert(child->processedDimensionsMatchStyle());
-    }
-  }
-
-  // Lay out the absolutely positioned descendants that this node is the
-  // containing block of, against its padding box. A child's grid lines do not
-  // yet select a grid area as its containing block (css-grid-1 §9.1).
-  if (node->style().positionType() != PositionType::Static ||
-      node->alwaysFormsContainingBlock() || depth == 1) {
-    layoutAbsoluteDescendants(
-        node,
-        node,
-        widthSizingMode,
-        direction,
-        layoutMarkerData,
-        depth,
-        generationCount,
-        0.0f,
-        0.0f,
-        availableInnerWidth,
-        availableInnerHeight);
-  }
+    uint32_t generationCount,
+    const GridLines* const lines) {
+  layoutAbsoluteDescendants(
+      node,
+      node,
+      widthSizingMode,
+      direction,
+      layoutMarkerData,
+      depth,
+      generationCount,
+      0.0f,
+      0.0f,
+      availableInnerWidth,
+      availableInnerHeight,
+      lines);
 }
 
 GridTracks createGridTracks(

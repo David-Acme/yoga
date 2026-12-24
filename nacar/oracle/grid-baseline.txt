@@ -4,10 +4,10 @@
 # commit. A higher count is a regression. See README.md.
 seeds=10000
 steps=30
-mismatch_steps=23
-mismatch_seeds=16
+mismatch_steps=21
+mismatch_seeds=15
 nonfinite_steps=0
 nonfinite_seeds=0
-fingerprint=722351d0f4420835
+fingerprint=f16006aa6af2c92b
 overflow_steps=1
 overflow_seeds=1

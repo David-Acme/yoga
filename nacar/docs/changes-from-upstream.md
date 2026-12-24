@@ -724,6 +724,39 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   Oracle, 10000 seeds: grid mismatch steps and seeds 12441 / 3053 to 12091 /
   3012, and no seed that passed now fails. Flex and extended do not change.
 
+### Grid areas of absolute children
+
+- **Wrong:** the grid lines of an absolutely positioned child of a grid selected
+  nothing, so its containing block was the padding box.
+- **Changed:** css-grid-1 §9.1, as browsers do
+  ([reference](reference/grid.md#absolute-children),
+  [decision](decisions/0052-grid-areas-of-absolute-children.md)). The
+  `GridAbsoluteLegacyStaticPosition` erratum now keeps the lines ignored too.
+  A grid or grid lanes without items also has no implicit track, so that no
+  line past the explicit grid can be selected; an empty one with
+  `grid-auto-columns: 20px` was 20 wide and is now 0, as in Chromium. The same
+  erratum keeps the track. `AutoPlacement.cpp` and `GridLanesLayout.cpp`.
+  `yoga/algorithm/AbsoluteLayout.{h,cpp}`,
+  `yoga/algorithm/grid/GridLayout.{h,cpp}`, `AutoRepeat.{h,cpp}` and
+  `GridLanesLayout.cpp`.
+- **Commits:** `fb1ce6e8`, `378b3e23`, `91bd1aaf`, `12e14ec6`, `ee5ce270`,
+  `33ffb8ea`.
+- **Upstream:** not sent.
+- **Effect:** only a tree with an absolute child that sets a grid-placement
+  property, below a grid that is its containing block, changes, and a grid
+  without items whose size came from its implicit track. A grid with no
+  track left and `space-around` now puts its lines at the center, which only
+  such a child can see.
+- **Recorded results:** 61 of the 480 determinism trees hold such a child and
+  change the unforced total: 241, 246, 249, 250, 252, 255, 256, 257, 262, 264,
+  265, 267, 269, 270, 277, 285, 286, 288, 295, 299, 300, 305, 306, 311, 316,
+  320, 323, 345, 347, 348, 350, 351, 353, 356, 369, 373, 376, 377, 378, 379,
+  382, 383, 389, 404, 406, 419, 421, 425, 434, 440, 442, 445, 447, 448, 449,
+  453, 455, 458, 467, 471, 475. With the areas switched off in a scratch copy
+  the total is the old one. The forced `Classic` and depth totals are the same
+  as before. The grid and grid lanes history passes keep their counts; their
+  fingerprints change with the results.
+
 ### Reuse of nearby sizes
 
 - **Wrong:** a node with a measure function reused a cached result for available

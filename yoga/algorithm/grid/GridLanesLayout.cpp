@@ -66,7 +66,9 @@ LinePlacements placeItemsByLines(
   linePlacements.reserve(node->getChildCount());
   int32_t minStart = 0;
   auto maxEnd = explicitLineCount - 1;
-  int32_t largestAutoPlacedSpan = 1;
+  // As in grid layout, no track is made for items that are not there
+  int32_t largestAutoPlacedSpan =
+      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition) ? 1 : 0;
   // Items are placed along the stacking axis in order-modified document order
   // (css-grid-3 §4.4)
   const OrderedChildren children{
@@ -619,15 +621,18 @@ void calculateGridLanesLayoutInternal(
     collectHadOverflow(node, item.node);
   }
 
-  layoutGridAbsoluteDescendants(
-      node,
-      direction,
-      widthSizingMode,
-      availableInnerWidth,
-      availableInnerHeight,
-      layoutMarkerData,
-      depth,
-      generationCount);
+  if (zeroOutHiddenGridChildren(node, depth)) {
+    layoutGridAbsoluteDescendants(
+        node,
+        direction,
+        widthSizingMode,
+        availableInnerWidth,
+        availableInnerHeight,
+        layoutMarkerData,
+        depth,
+        generationCount,
+        nullptr);
+  }
 }
 
 } // namespace facebook::yoga

@@ -1499,10 +1499,10 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Justify::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        // Without tracks, as when auto-fit collapses them all, the lines are
+        // at the center
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Justify::SpaceEvenly:
@@ -1537,10 +1537,8 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Align::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Align::SpaceEvenly:

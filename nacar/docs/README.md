@@ -28,6 +28,7 @@ Start with [NACAR.md](../../NACAR.md): goals, branches and rules.
 | How are sizes rounded?                        | [Pixel rounding](reference/rounding.md)                     |
 | Which edges does a layout report?             | [Layout edges](reference/layout-edges.md)                   |
 | How do auto margins take free space?          | [Auto margins](reference/auto-margins.md)                   |
+| Where does a grid put an absolute child?      | [Grid containers](reference/grid.md)                        |
 | Which style values are precomputed?           | [Style](reference/style.md)                                 |
 | What does a value set to `YGUndefined` do?    | [Style](reference/style.md#cleared-values)                  |
 | What does a node store?                       | [Node storage](reference/node-storage.md)                   |

@@ -1,0 +1,199 @@
+<div id="grid_area_lines" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3; grid-row: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 3; grid-row: 1 / 2;"></div>
+</div>
+
+<div id="grid_area_auto_is_the_padding_edge" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-row: 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-row-end: 1;"></div>
+</div>
+
+<div id="grid_area_missing_line_is_auto" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 9 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 9;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: -5 / -2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-row: -9 / 2;"></div>
+</div>
+
+<div id="grid_area_negative_lines" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: -2 / -1; grid-row: -2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column-end: -2;"></div>
+</div>
+
+<div id="grid_area_spans" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: span 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / span 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: span 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / span 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: span 5 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / span 2; grid-row: span 1 / 2;"></div>
+</div>
+
+<div id="grid_area_conflicting_lines" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / 1;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 2;"></div>
+</div>
+
+<div id="grid_area_space_between" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; justify-content: space-between; align-content: space-between;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3; grid-row: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2; grid-row: auto / 2;"></div>
+</div>
+
+<div id="grid_area_centred_tracks" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; justify-content: center; align-content: end;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2; grid-row: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 2;"></div>
+</div>
+
+<div id="grid_area_alignment_without_insets" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 2 / 3; grid-row: 2 / 3; justify-self: center; align-self: end;"></div>
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 3 / 4; grid-row: 2; margin: 1px 2px 3px 4px;"></div>
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 1 / 2; grid-row: 1 / 2; justify-self: end; align-self: center;"></div>
+</div>
+
+<div id="grid_area_grid_alignment_of_items" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; justify-items: center; align-items: end;">
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 2 / 3; grid-row: 1 / 2;"></div>
+</div>
+
+<div id="grid_area_one_inset" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 2 / 3; grid-row: 1 / 2; right: 3px; bottom: 1px;"></div>
+  <div style="position: absolute; width: 10px; height: 6px; grid-column: 2 / 3; grid-row: 2 / 3; left: 3px; top: 1px;"></div>
+</div>
+
+<div id="grid_area_percentages" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; grid-column: 2 / 3; grid-row: 2; width: 50%; height: 50%; margin-left: 10%;"></div>
+  <div style="position: absolute; grid-column: 1 / 2; grid-row: 1 / 2; left: 10%; top: 10%; width: 25%; height: 25%;"></div>
+</div>
+
+<div id="grid_area_content_size" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: absolute; grid-column: 2 / 3; grid-row: 2 / 3; flex-wrap: wrap; flex-direction: row;"><div style="width: 25px; height: 5px;"></div><div style="width: 25px; height: 5px;"></div></div>
+</div>
+
+<div id="grid_area_implicit_before" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="grid-column: -6 / -5; height: 5px;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: -6 / -5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: -7 / -5;"></div>
+</div>
+
+<div id="grid_area_implicit_after" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; grid-auto-columns: 15px;">
+  <div style="grid-column: 5 / 6; height: 5px;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / 6;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 6 / 7;"></div>
+</div>
+
+<div id="grid_area_named" style='display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; grid-template-areas: "a b c" "d e f";'>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-area: e;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-area: missing;"></div>
+</div>
+
+<div id="grid_area_auto_fit_first_two" style="display: grid; width: 203px; height: 50px; padding-left: 3px; grid-template-columns: repeat(auto-fit, 40px); column-gap: 4px;">
+  <div></div>
+  <div></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / 4;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / 6;"></div>
+</div>
+
+<div id="grid_area_auto_fit_outer_two" style="display: grid; width: 203px; height: 50px; padding-left: 3px; grid-template-columns: repeat(auto-fit, 40px); column-gap: 4px;">
+  <div></div>
+  <div style="grid-column: 4;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / 4;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / 6;"></div>
+</div>
+
+<div id="grid_area_auto_fit_second" style="display: grid; width: 203px; height: 50px; padding-left: 3px; grid-template-columns: repeat(auto-fit, 40px); column-gap: 4px;">
+  <div style="grid-column: 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / 4;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / 6;"></div>
+</div>
+
+<div id="grid_area_auto_fit_none" style="display: grid; width: 203px; height: 50px; padding-left: 3px; grid-template-columns: repeat(auto-fit, 40px); column-gap: 4px;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / 4;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / 3;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 3 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 5 / 6;"></div>
+</div>
+
+<div id="grid_area_grandchild" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="grid-column: 1 / 2;"><div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3; grid-row: 2 / 3;"></div></div>
+</div>
+
+<div id="grid_area_static_grid_is_not_the_containing_block" style="width: 250px; height: 150px; padding: 5px;">
+  <div style="position: static; display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+    <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3;"></div>
+  </div>
+</div>
+
+<div id="grid_area_bordered" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px; border-width: 2px 3px 4px 6px; border-style: solid;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 2 / 3; grid-row: 1 / 2;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / auto;"></div>
+</div>
+
+<div id="grid_area_line_past_the_padding_box" style="display: grid; width: 100px; height: 40px; grid-template-rows: 50px 50px; align-content: center;">
+  <div style="position: absolute; grid-row: 3 / auto; width: 3px; height: 4px; align-self: end;"></div>
+  <div style="position: absolute; grid-row: 3 / auto; width: 3px; height: 100%;"></div>
+  <div style="position: absolute; grid-row: 3 / auto; width: 3px; top: 2px; bottom: 3px;"></div>
+  <div style="position: absolute; grid-row: auto / 1; width: 3px; height: 4px; align-self: end;"></div>
+  <div style="position: absolute; grid-row: auto / 1; width: 3px; height: 100%;"></div>
+</div>
+
+<div id="grid_area_no_tracks_space_around" style="display: grid; width: 100px; height: 40px; grid-template-columns: repeat(auto-fit, 20px); justify-content: space-around; align-content: space-around;">
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: 1 / auto; grid-row: 1 / auto;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-column: auto / -1; grid-row: auto / -1;"></div>
+</div>
+
+<div id="grid_area_unknown_name" style='display: grid; width: 100px; height: 100px; grid-template-columns: 10px 20px; grid-template-rows: 10px 20px; grid-template-areas: "a a" "b c"; align-content: start; justify-content: start;'>
+  <div style="width: 3px; height: 3px; grid-area: d;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-area: d;"></div>
+</div>
+
+<div id="grid_area_unknown_name_in_one_axis" style='display: grid; width: 100px; height: 100px; grid-template-columns: 10px 20px; grid-template-rows: 10px 20px; grid-template-areas: "a a" "b c"; align-content: start; justify-content: start;'>
+  <div style="width: 3px; height: 3px; grid-row-start: 5;"></div>
+  <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; grid-area: d;"></div>
+</div>
+
+<div id="grid_area_grandchild_static_position" style="display: grid; width: 200px; height: 120px; padding: 10px 7px 3px 5px; grid-template-columns: 30px 40px 50px; grid-template-rows: 20px 30px; column-gap: 4px; row-gap: 2px;">
+  <div style="position: static; grid-column: 1 / 2; justify-content: center; align-items: center;">
+    <div style="position: absolute; width: 6px; height: 4px; grid-column: 2 / 3; grid-row: 2 / 3;"></div>
+    <div style="position: absolute; width: 50%; height: 50%; grid-column: 3 / 4;"></div>
+  </div>
+</div>
+
+<div id="grid_area_line_two_of_an_empty_grid" style="display: grid; width: 200px; height: 40px; padding: 0 10px; grid-auto-columns: 20px;">
+  <div style="position: absolute; width: 100%; height: 5px; grid-column-start: 2;"></div>
+  <div style="position: absolute; width: 100%; height: 5px; grid-column-end: 2;"></div>
+</div>
+
+<div id="grid_area_row_two_of_an_empty_column_flow_grid" style="display: grid; grid-auto-flow: column; width: 40px; height: 200px; padding: 10px 0; grid-auto-rows: 20px;">
+  <div style="position: absolute; width: 5px; height: 100%; grid-row-start: 2;"></div>
+  <div style="position: absolute; width: 5px; height: 100%; grid-row-end: 2;"></div>
+</div>
+
+<div id="grid_area_empty_grid_has_no_implicit_track" style="width: 100px; height: 100px; align-items: flex-start;">
+  <div style="display: grid; grid-auto-columns: 20px; height: 10px;"></div>
+  <div style="display: grid; grid-auto-flow: column; grid-auto-rows: 20px; width: 10px;"></div>
+  <div style="display: grid; grid-auto-columns: 20px; height: 10px;"><div style="position: absolute; width: 5px; height: 5px;"></div></div>
+</div>

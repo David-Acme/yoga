@@ -513,7 +513,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
   size_t rowLockedItemCount = 0;
   size_t columnLockedItemCount = 0;
   size_t freeItemCount = 0;
-  int32_t largestColumnSpan = 1;
+  int32_t largestColumnSpan = 0;
   DenseStarts denseStarts;
   for (Node* child : children) {
     if (!isPlaceable(child)) {
@@ -541,6 +541,14 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         freeItemCount++;
       }
     }
+  }
+
+  // Without items there is no implicit column, so no line past the explicit
+  // grid. GridAbsoluteLegacyStaticPosition keeps the one column of before. An
+  // item with a definite column has its tracks already
+  if (largestColumnSpan == 0 &&
+      node->hasErrata(Errata::GridAbsoluteLegacyStaticPosition)) {
+    largestColumnSpan = 1;
   }
 
   // The next steps link the areas to each other, so the list must not move
