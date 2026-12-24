@@ -2811,13 +2811,15 @@ std::optional<float> calculateLayoutImpl(
 
     // The hypothetical main sizes in sizeConsumed decide whether the line grows
     // or shrinks. The free space to distribute then counts each item at the
-    // size it starts to flex from.
+    // size it starts to flex from. A line that skips the flex step distributes
+    // nothing: its items keep their hypothetical main sizes, and justification
+    // needs the space those leave.
     if (flexLine.layout.remainingFreeSpace > 0) {
       flexLine.layout.flexFactorInUse = FlexFactorInUse::Grow;
     } else if (flexLine.layout.remainingFreeSpace < 0) {
       flexLine.layout.flexFactorInUse = FlexFactorInUse::Shrink;
     }
-    if (!node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
+    if (!canSkipFlex && !node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
       for (auto child : flexLine.itemsInFlow) {
         if (startsFrozenWithFlexFactor(
                 node,
