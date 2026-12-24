@@ -1139,6 +1139,34 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   and 416 bytes smaller with Clang.
 - **Decision:** [a line with no clamped item](decisions/0048-flex-line-limits.md).
 
+### `start` and `end` in flex containers
+
+- **Wrong:** in a flex container `justify-content` and `align-content` did
+  nothing with `start` and `end`, an item aligned by `start` went to the end of
+  its line, and an absolute child at its static position read them as the flex
+  pair.
+- **Changed:** they are the edges of the writing mode: `flex-start` or `flex-end`
+  by whether the axis runs against it, which `row-reverse`, `column-reverse` and
+  `wrap-reverse` make it do ([reference](reference/layout-algorithm.md#start-and-end)).
+- **API:** none new. The erratum `LegacyFlexLines` (bit 25) keeps the old
+  answers.
+- **Commits:** `34a1f4ff`, `63ff7d60`, `a28386f8`, tests `ea44b193` and
+  `7beebfca`.
+- **Upstream:** the code at `b38f9324` has it too; `FlexLine.cpp` says "Not yet
+  implemented". No issue recorded.
+- **Effect:** the 121 containers of the web platform tests that differed from
+  Chrome by this alone now match, and none is lost (4,785 to 4,906 of 8,033
+  without errata). Of the 8,000 `alignment` trees 5,787 match Chrome, before
+  1,970. The boxes are those the engine already gave for the flex keyword of the
+  same edge, so the 32 trees that stopped matching show faults of `flex-start`
+  and `flex-end` that the old answer hid: baselines under `wrap-reverse` and
+  margins. The other five Chrome sets and the `Classic` results do not change.
+- **Cost:** the linked library is 498,112 bytes of code with GCC 16.2, 356 more,
+  and 377,036 with Clang 23.1, 560 more. Of the 137 bench rows 76 are cheaper
+  with GCC, by up to 0.11 %, and none is dearer; with Clang 54 are dearer by at
+  most 0.063 % and none is cheaper.
+- **Decision:** [`start` and `end`](decisions/draft-flex-start-end.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results

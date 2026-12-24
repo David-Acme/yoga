@@ -25,9 +25,10 @@ platform tests differed from Chrome by this alone.
    Right to left needs no case: it moves `start` and `flex-start` together.
 4. `toFlexJustification` does it for `justify-content` and
    `toFlexCrossAlignment` for `align-content`, `align-items` and `align-self`,
-   both in `Align.h`. Items are placed in three places, which all call the second:
-   cross-axis alignment, line alignment and the static position of an absolute
-   child. `resolveChildAlignment` still returns the value of the style.
+   both in `Align.h`. A `switch` that places by one of these values calls them in
+   its `start` and `end` cases. Items are placed in three places, which all call
+   the second: cross-axis alignment, line alignment and the static position of an
+   absolute child. `resolveChildAlignment` still returns the value of the style.
 5. `LegacyFlexLines` (bit 25) keeps the old answers.
 
 Chromium does the same. In
@@ -44,21 +45,25 @@ flex pair under `wrap-reverse`. `MainAxisStaticPositionEdge` and
   position of absolute children. Grids do not change.
 - The sites that only ask about `stretch` or `baseline` are unchanged. A place
   that positions an item by its alignment must call `toFlexCrossAlignment`.
-- The library grows by 228 bytes with GCC 16.2 and 552 with Clang 23.1.
-- A container pays one comparison for `justify-content` on each line and one for
-  `align-content`.
+- The library grows by 356 bytes with GCC 16.2 and 560 with Clang 23.1.
+- No bench row rises with GCC; with Clang rows rise by at most 0.063 %.
 
 ## Options considered
 
 - **Turn them into the flex pair where an item is placed.** Chosen: one rule in
-  one function, at the three places that position an item.
+  one function, at the three places that position an item, inside the `start` and
+  `end` cases where there is a `switch`, so that no other value runs new code
+  there.
+- **Turn them before each `switch`.** Shorter, and the library grew by 228 bytes
+  with GCC 16.2 and 552 with Clang 23.1, but Clang then tested every line and
+  item: seven bench rows rose by 0.10 to 0.15 %.
 - **Turn them in `resolveChildAlignment`.** No place could forget them, but the
   function is inlined into the flex basis and grid code, which only asks about
   `stretch` and `baseline`: the library grew by 2,271 bytes with GCC 16.2 and
   1,528 with Clang 23.1. Reopen if more places come to position items.
-- **A case in each `switch`.** Seven places compare these values, and several
-  compare with `flex-start` and treat everything else as the end. That is how an
-  item aligned by `start` came to sit at the end.
+- **Give each `switch` its own rule for `start` and `end`.** Seven places compare
+  these values, and several compare with `flex-start` and treat everything else
+  as the end. That is how an item aligned by `start` came to sit at the end.
 - **Store the resolved value in the style.** It depends on the container's
   direction and wrap, so it would change behind the getter, and a child would
   have to be rewritten when its parent turns. Reopen if reading it shows in the
