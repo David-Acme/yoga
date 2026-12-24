@@ -2084,11 +2084,9 @@ static void justifyMainAxis(
   // each two elements.
   float leadingMainDim = 0;
   float betweenMainDim = gap;
-  const Justify justifyContent = toFlexJustification(
-      node,
-      flexLine.layout.remainingFreeSpace >= 0
-          ? node->style().justifyContent()
-          : fallbackAlignment(node->style().justifyContent()));
+  const Justify justifyContent = flexLine.layout.remainingFreeSpace >= 0
+      ? node->style().justifyContent()
+      : fallbackAlignment(node->style().justifyContent());
 
   if (flexLine.numberOfAutoMargins == 0) {
     switch (justifyContent) {
@@ -2117,6 +2115,13 @@ static void justifyMainAxis(
           leadingMainDim = 0.5f * flexLine.layout.remainingFreeSpace /
               static_cast<float>(flexLine.itemsInFlow.size());
           betweenMainDim += leadingMainDim * 2;
+        }
+        break;
+      case Justify::Start:
+      case Justify::End:
+        // The writing mode's edges. LegacyFlexLines takes neither
+        if (toFlexJustification(node, justifyContent) == Justify::FlexEnd) {
+          leadingMainDim = flexLine.layout.remainingFreeSpace;
         }
         break;
       default:
