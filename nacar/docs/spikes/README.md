@@ -34,6 +34,7 @@ starts with what still holds and what has been overtaken. Current facts are in
 | 2026-12-22 | [Depth limits and history](2026-12-22-depth-limits-history.md)       | Do depth limits add differences between a live and a new tree?             |
 | 2026-12-22 | [Automatic minimum trees](2026-12-22-automatic-minimum-trees.md)     | Why do trees with the automatic minimum miss Chrome?                       |
 | 2026-12-23 | [Upstream report](2026-12-23-upstream-report.md)                     | What does one command measure between upstream and the fork?               |
+| 2026-12-23 | [Against Taffy](2026-12-23-against-taffy.md)                         | Where is Taffy better than the fork, and is the comparison fair?           |
 
 Tool results that are dated too, kept next to their tools:
 [browser parity](../../browser-parity/README.md) and the figures in
