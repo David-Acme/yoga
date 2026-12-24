@@ -164,6 +164,21 @@ A configuration holds what its errata select, the comparison function of a
 measured node and the tolerance of the other comparisons (0 or 0.0001), so no
 lookup reads the errata.
 
+## What a measurement leaves behind
+
+A measurement writes the size of every node it visits, and a layout that the
+cache answers visits none of the nodes below. Their `measuredDimension` is then
+that of whichever measurement came last. So code that reads the size of a node it
+has not just laid out takes its `rawDimension`, which only a layout writes, as
+the placement of an absolute child in a static parent does
+(`layoutAbsoluteDescendants`). The size in `cachedLayout` is not enough: it goes
+away when the layout may not answer again, also between two absolute children of
+one parent.
+
+`calculateBaseline` does not do this yet. It reads the heights and positions below
+an aligned item as they were left, so an item aligned by its baseline can stand at
+another place in an edited tree than in a new one.
+
 ## A child replaced by `YGNodeSwapChild`
 
 The parent is marked dirty unless the new child lays out as the replaced one

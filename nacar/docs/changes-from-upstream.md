@@ -901,6 +901,23 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   million before. No erratum: fresh layouts do not change.
 - **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
+### An absolute child in a static parent
+
+- **Wrong:** a containing block places the absolute children of the static nodes
+  below it from the measured size of their parent. When the cache answered the
+  layout above that parent, this was the size of its last measurement. A tree
+  laid out at a second size could then differ from a new one: in 3,569 of 600,000
+  layouts of random trees with an absolute child, and in 4,301 with errata 8184.
+- **Changed:** the size comes from the layout that the parent holds
+  (`yoga/algorithm/AbsoluteLayout.cpp`,
+  [why](reference/measurement-cache.md#what-a-measurement-leaves-behind)).
+- **Commits:** this change.
+- **Upstream:** no issue or pull request recorded.
+- **Effect:** none of those layouts differs now, and layouts of new trees do not
+  change, so there is no erratum. No bench row changes by 0.01%. In a static
+  tree with an absolute box in every container, a layout takes 0.01% to 0.07%
+  more instructions.
+
 ### Which functions are inlined
 
 - **Wrong:** not a layout fault. GCC's choice of what to inline moved with any
@@ -1073,4 +1090,5 @@ These can conflict on an upstream merge.
 | `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`, `9b0ea4678`                                                                                                             |
 | new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`, `99d67f060`                                                                      |
 | new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`, `375ab463d`, `9b0ea4678`                                                                                                             |
+| new `tests/YGStaticPositionHistoryTest.cpp`                         | The static position of an absolute child, after a second layout and after a sibling  | this change                                                                                                                                       |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                                                            |

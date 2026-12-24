@@ -651,6 +651,16 @@ bool layoutAbsoluteDescendants(
     if (child->style().display() == Display::None) {
       continue;
     } else if (child->style().positionType() == PositionType::Absolute) {
+      if (currentNode != containingNode) {
+        // The child is placed in the box that its parent was laid out with. A
+        // layout that an ancestor's cache answered leaves the parent the size
+        // of whichever measurement came last
+        LayoutResults& layout = currentNode->getLayout();
+        layout.setMeasuredDimension(
+            Dimension::Width, layout.rawDimension(Dimension::Width));
+        layout.setMeasuredDimension(
+            Dimension::Height, layout.rawDimension(Dimension::Height));
+      }
       const bool absoluteErrata =
           currentNode->hasErrata(Errata::AbsolutePercentAgainstInnerSize);
       const float containingBlockWidth = absoluteErrata

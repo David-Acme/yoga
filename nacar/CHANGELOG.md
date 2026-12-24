@@ -50,6 +50,9 @@ upstream `b38f9324`.
 
 ### Fixed
 
+- An absolute child of a `static` parent no longer moves when a tree is laid out
+  again at another size. It could be placed in the size of the last measurement
+  of its parent instead of the size its parent has.
 - A line whose growing items all reach a limit at once gives the space left to
   the items held at a minimum, as browsers do, not an infinite or huge size,
   and an item with a far smaller factor left beside them no longer gets a
