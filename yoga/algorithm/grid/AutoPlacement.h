@@ -15,10 +15,6 @@
 namespace facebook::yoga {
 
 struct AutoPlacement {
-  // The search of the last step that placed an item: down the columns it is
-  // locked to, or over the whole grid. None if an earlier step placed it.
-  enum class Search : uint8_t { None, ColumnLocked, Free };
-
   // A grid item's placement in the algorithm's signed coordinate space.
   struct AutoPlacementItem {
     int32_t columnStart;
@@ -26,10 +22,8 @@ struct AutoPlacement {
     int32_t rowStart;
     int32_t rowEnd;
     Node* node;
-    // How the algorithm found the item's place, and its link to the next area
-    // that a search can meet. Only the algorithm reads them.
-    Search search = Search::None;
-    int32_t nextReachable = -1;
+    // The next area that a search can meet, while the algorithm runs
+    AutoPlacementItem* nextReachable = nullptr;
   };
 
   std::vector<AutoPlacementItem> gridItems;

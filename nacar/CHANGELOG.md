@@ -201,6 +201,13 @@ upstream `b38f9324`.
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000
   items runs 64% fewer instructions, and a `dense` one 1,187 million down to 4.7.
+- A grid with hundreds of columns, and `dense` packing where every item needs more
+  than one cell, no longer cost more for each item the more items there are
+  ([decision](docs/decisions/0050-grid-areas-within-reach.md)). A table
+  of 365 columns runs half the instructions.
+- Grid lanes no longer take time and memory that grow with the items times the
+  tracks ([decision](docs/decisions/0051-lanes-covered-items.md)). A first
+  layout of 1,000 items in 12 `1fr` tracks runs 72% fewer instructions.
 - `YGNodeSwapChild`, `YGNodeFreeRecursive`, the removal of the last child and a
   grid item placed by the name of an area (up to 512 areas) no longer cost more
   the more siblings or areas there are. The count of children that crosses a

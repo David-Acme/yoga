@@ -125,6 +125,38 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
   64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
 
+### Grid searches that met areas out of their reach
+
+- **Slow:** in a row with many columns, in `dense` packing without an item of one
+  cell or with items locked to columns, and beside an item of several rows, the
+  search for a place still compared with every area placed before.
+- **Changed:** the areas within reach are linked in the order of their rows, and
+  one leaves the list when no later search can meet it
+  (`yoga/algorithm/grid/AutoPlacement.{h,cpp}`,
+  [decision](decisions/0050-grid-areas-within-reach.md)).
+- **Commits:** `609a6fa00`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A table of 20 rows runs 3,265 instructions
+  for each cell with 365 columns, where it ran 6,635, and 3,397 with 4 columns,
+  where it ran 3,517.
+
+### Lanes that sized every item in every place
+
+- **Slow:** grid lanes size their tracks before they place their items, so an
+  item without a position counted in every track it could take, as one sizing
+  item for each. Time and memory grew as items times tracks, and 16,000 items in
+  16,000 tracks ran out of memory.
+- **Changed:** an item that another one covers adds none, an item is measured
+  only for what a track takes from it, and the search for a lane takes the
+  largest position of each span once
+  (`yoga/algorithm/grid/{GridLanesLayout,TrackSizing}.cpp`, `TrackSizing.h`,
+  [decision](decisions/0051-lanes-covered-items.md)).
+- **Commits:** `992e92f52`, `10916c2ac`, `9d709a136`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A first layout of 1,000 items in `auto` tracks
+  runs 3,212 instructions for each item in 3 tracks and 3,402 in 30, where it
+  ran 5,563 and 32,306.
+
 ### A cost that grew with the siblings or the named areas
 
 - **Slow:** `YGNodeFreeRecursive` and `YGNodeRemoveChild` searched or shifted the

@@ -25,7 +25,6 @@
 #include <limits>
 #include <span>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -48,53 +47,272 @@ bool overlaps(
       area.columnStart < columnEnd && area.columnEnd > columnStart;
 }
 
+using Area = AutoPlacement::AutoPlacementItem;
+
+// A place in the order that a search visits the grid: the row, then the column
+struct GridPosition {
+  int32_t row;
+  int32_t column;
+
+  bool operator<(const GridPosition& other) const {
+    return row < other.row || (row == other.row && column < other.column);
+  }
+};
+
+constexpr int32_t kBeforeAnyLine = std::numeric_limits<int32_t>::min();
+constexpr int32_t kAfterAnyLine = std::numeric_limits<int32_t>::max();
+constexpr GridPosition kBeforeGrid{kBeforeAnyLine, kBeforeAnyLine};
+constexpr GridPosition kAfterGrid{kAfterAnyLine, kAfterAnyLine};
+
+GridPosition startOf(const Area& area) {
+  return {area.rowStart, area.columnStart};
+}
+
+// The areas that a search can still meet, linked in the order of their rows. A
+// search ends at the first area that starts below it, and an area that no later
+// search can meet leaves the list. So a search costs no more for the items
+// placed before, except those that stay within reach.
+class ReachableAreas {
+ public:
+  // Sparse packing never goes back to a place before the last one
+  ReachableAreas(std::span<Area> placed, bool isSparse) : isSparse_(isSparse) {
+    for (size_t index = placed.size(); index-- > 0;) {
+      if (first_ != nullptr && startOf(*first_) < startOf(placed[index])) {
+        first_ = linkByStart(placed);
+        break;
+      }
+      placed[index].nextReachable = std::exchange(first_, &placed[index]);
+    }
+  }
+
+  // Tells that no later search visits a place before this one. The areas that
+  // end before it leave the list.
+  void passTo(GridPosition position) {
+    if (!(passed_ < position)) {
+      return;
+    }
+    passed_ = position;
+    Area** link = &first_;
+    while (*link != nullptr && (*link)->rowStart <= position.row) {
+      if (isPassed(**link)) {
+        *link = (*link)->nextReachable;
+      } else {
+        link = &(*link)->nextReachable;
+      }
+    }
+  }
+
+  // The first free row, from `row` on, for an item locked to its columns
+  int32_t findRow(int32_t row, const LinePlacement& column, int32_t rowSpan) {
+    // An area that ends above the item, or starts beside it, stays out of its
+    // way as the item moves down, so one pass is enough
+    Area** link = &first_;
+    while (Area* area = *link) {
+      if (area->rowStart >= row + rowSpan) {
+        break;
+      }
+      if (area->columnStart < column.end && area->columnEnd > column.start) {
+        row = std::max(row, area->rowEnd);
+      }
+      link = &area->nextReachable;
+    }
+    if (rowSpan > 1) {
+      link = &first_;
+      while (*link != nullptr && (*link)->rowStart <= row) {
+        link = &(*link)->nextReachable;
+      }
+    }
+    linkBefore_ = link;
+    return row;
+  }
+
+  // The first free place at `place` or after it, in columns [firstColumn,
+  // lastColumn), for an item free in both axes
+  GridPosition find(
+      GridPosition place,
+      int32_t columnSpan,
+      int32_t rowSpan,
+      int32_t firstColumn,
+      int32_t lastColumn) {
+    Area** linkBefore = nullptr;
+    for (bool isFree = false; !isFree;) {
+      if (place.column + columnSpan > lastColumn) {
+        place = {place.row + 1, firstColumn};
+      }
+      if (isSparse_) {
+        passTo(place);
+      }
+      isFree = true;
+      linkBefore = &first_;
+      Area** link = &first_;
+      while (Area* area = *link) {
+        if (area->rowStart >= place.row + rowSpan) {
+          break;
+        }
+        if (startOf(*area) < place) {
+          linkBefore = &area->nextReachable;
+        }
+        // The areas of a row come from left to right, so one pass moves past
+        // them all, and a second one confirms the place
+        if (area->rowEnd > place.row && area->columnEnd > place.column &&
+            area->columnStart < place.column + columnSpan) {
+          place.column = area->columnEnd;
+          isFree = false;
+          if (place.column + columnSpan > lastColumn) {
+            break;
+          }
+        }
+        link = &area->nextReachable;
+      }
+    }
+    linkBefore_ = linkBefore;
+    return place;
+  }
+
+  // Adds the area at the place that the last search found
+  void insert(Area& area) {
+    area.nextReachable = std::exchange(*linkBefore_, &area);
+  }
+
+ private:
+  // Whether every place that the area occupies is before `passed_`
+  bool isPassed(const Area& area) const {
+    return area.rowEnd <= passed_.row ||
+        (area.rowEnd == passed_.row + 1 && area.columnEnd <= passed_.column);
+  }
+
+  static Area* merge(Area* left, Area* right) {
+    Area* first = nullptr;
+    Area** link = &first;
+    while (left != nullptr && right != nullptr) {
+      Area*& next = startOf(*right) < startOf(*left) ? right : left;
+      *link = next;
+      link = &next->nextReachable;
+      next = next->nextReachable;
+    }
+    *link = left != nullptr ? left : right;
+    return first;
+  }
+
+  // Merges lists of the same length, so a list at `index` has 2^index areas
+  static Area* linkByStart(std::span<Area> areas) {
+    std::array<Area*, 32> lists{};
+    for (Area& area : areas) {
+      area.nextReachable = nullptr;
+      Area* list = &area;
+      size_t index = 0;
+      for (; lists[index] != nullptr; index++) {
+        list = merge(std::exchange(lists[index], nullptr), list);
+      }
+      lists[index] = list;
+    }
+    Area* first = nullptr;
+    for (Area* list : lists) {
+      first = merge(list, first);
+    }
+    return first;
+  }
+
+  Area* first_ = nullptr;
+  // Where the area at the place just found goes in the list
+  Area** linkBefore_ = &first_;
+  GridPosition passed_ = kBeforeGrid;
+  bool isSparse_;
+};
+
 // The room an item needs: the columns it is locked to, or its column span as a
-// range from 0, and its row span.
+// range before any line, and its row span
 struct Room {
   int32_t columnStart;
   int32_t columnEnd;
   int32_t rowSpan;
 
+  Room() = default;
+  Room(bool isLocked, const LinePlacement& column, const LinePlacement& row)
+      : columnStart(isLocked ? column.start : kBeforeAnyLine),
+        columnEnd(columnStart + column.span),
+        rowSpan(row.span) {}
+
   bool operator==(const Room&) const = default;
+
+  bool isWithin(const Room& other) const {
+    return columnStart >= other.columnStart && columnEnd <= other.columnEnd &&
+        rowSpan <= other.rowSpan;
+  }
 };
 
-// A place in the order that a search visits the grid: the row, then the column
-using SearchPosition = std::pair<int32_t, int32_t>;
-
-// Where a search of dense packing starts. Each one looks for the first free
+// Where the searches of dense packing start. Each one looks for the first free
 // place of the grid. Areas are only ever added, so an item cannot fit before
-// the place found by an item of the same kind that needs no more room. The last
-// item that needs the same room started after all of those before it, so the
-// scan ends there.
-SearchPosition denseSearchStart(
-    const std::vector<AutoPlacement::AutoPlacementItem>& items,
-    AutoPlacement::Search search,
-    const Room& room,
-    SearchPosition gridStart) {
-  using Search = AutoPlacement::Search;
-  for (auto area = items.rbegin(); area != items.rend(); ++area) {
-    if (area->search != search) {
-      continue;
-    }
-    const auto columnSpan = area->columnEnd - area->columnStart;
-    const auto rowSpan = area->rowEnd - area->rowStart;
-    Room areaRoom{0, columnSpan, rowSpan};
-    SearchPosition found{area->rowStart, area->columnStart};
-    if (search == Search::ColumnLocked) {
-      areaRoom = {area->columnStart, area->columnEnd, rowSpan};
-      found = {area->rowStart, 0};
-    }
-    if (areaRoom.columnStart >= room.columnStart &&
-        areaRoom.columnEnd <= room.columnEnd &&
-        areaRoom.rowSpan <= room.rowSpan) {
-      gridStart = std::max(gridStart, found);
-      if (areaRoom == room) {
-        break;
-      }
+// the place found for one that needs no more room.
+class DenseStarts {
+ public:
+  // Counts an item that a search will place
+  void expect(const Room& room) {
+    if (Entry* entry = find(room)) {
+      entry->expected++;
+    } else if (size_ < kCapacity) {
+      entries_[size_++] = {room, 1, kBeforeGrid};
+    } else {
+      untracked_++;
     }
   }
-  return gridStart;
-}
+
+  // Where the search for one of those items starts
+  GridPosition startFor(const Room& room, GridPosition gridStart) {
+    current_ = find(room);
+    if (current_ != nullptr) {
+      return std::max(gridStart, current_->start);
+    }
+    for (const auto& entry : std::span{entries_, size_}) {
+      if (entry.room.isWithin(room)) {
+        gridStart = std::max(gridStart, entry.start);
+      }
+    }
+    return gridStart;
+  }
+
+  // Records the place after the item that this search placed, and returns the
+  // first place where a later one can start. An item that needs no less room
+  // cannot start before that place either: this one is in its way.
+  GridPosition placed(const Room& room, GridPosition after) {
+    uint32_t& expected = current_ != nullptr ? current_->expected : untracked_;
+    expected--;
+    GridPosition earliest = kAfterGrid;
+    for (auto& entry : std::span{entries_, size_}) {
+      if (entry.start < after && room.isWithin(entry.room)) {
+        entry.start = after;
+      }
+      if (entry.expected > 0) {
+        earliest = std::min(earliest, entry.start);
+      }
+    }
+    return untracked_ > 0 ? kBeforeGrid : earliest;
+  }
+
+ private:
+  struct Entry {
+    Room room;
+    uint32_t expected;
+    GridPosition start;
+  };
+
+  Entry* find(const Room& room) {
+    for (auto& entry : std::span{entries_, size_}) {
+      if (entry.room == room) {
+        return &entry;
+      }
+    }
+    return nullptr;
+  }
+
+  // More kinds of item than this are not worth following: their searches start
+  // at the first place of the grid
+  static constexpr size_t kCapacity = 16;
+  Entry entries_[kCapacity];
+  size_t size_ = 0;
+  uint32_t untracked_ = 0;
+  Entry* current_ = nullptr;
+};
 
 // What GridTemplateAreas::find gives, the first area of a name. When many items
 // ask a long list, the names go once into a hash table held in the call
@@ -237,7 +455,6 @@ AutoPlacement AutoPlacement::performAutoPlacement(
 
   // Records a placed grid area and updates the running grid bounds.
   const auto recordGridArea = [&](Node* child,
-                                  Search search,
                                   int32_t columnStart,
                                   int32_t columnEnd,
                                   int32_t rowStart,
@@ -253,8 +470,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
             .columnEnd = columnEnd,
             .rowStart = rowStart,
             .rowEnd = rowEnd,
-            .node = child,
-            .search = search});
+            .node = child});
     minColumnStart = std::min(minColumnStart, columnStart);
     minRowStart = std::min(minRowStart, rowStart);
     maxColumnEnd = std::max(maxColumnEnd, columnEnd);
@@ -298,9 +514,7 @@ AutoPlacement AutoPlacement::performAutoPlacement(
   size_t columnLockedItemCount = 0;
   size_t freeItemCount = 0;
   int32_t largestColumnSpan = 1;
-  // The least room that an item free in both axes needs
-  int32_t smallestFreeColumnSpan = std::numeric_limits<int32_t>::max();
-  int32_t smallestFreeRowSpan = std::numeric_limits<int32_t>::max();
+  DenseStarts denseStarts;
   for (Node* child : children) {
     if (!isPlaceable(child)) {
       continue;
@@ -309,9 +523,13 @@ AutoPlacement AutoPlacement::performAutoPlacement(
     const auto [hasDefiniteColumn, hasDefiniteRow, column, row] =
         placementOf(child);
     if (hasDefiniteColumn && hasDefiniteRow) {
-      recordGridArea(
-          child, Search::None, column.start, column.end, row.start, row.end);
-    } else if (hasDefiniteColumn) {
+      recordGridArea(child, column.start, column.end, row.start, row.end);
+      continue;
+    }
+    if (isDense && !hasDefiniteRow) {
+      denseStarts.expect({hasDefiniteColumn, column, row});
+    }
+    if (hasDefiniteColumn) {
       columnLockedItemCount++;
       minColumnStart = std::min(minColumnStart, column.start);
       maxColumnEnd = std::max(maxColumnEnd, column.end);
@@ -321,11 +539,14 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         rowLockedItemCount++;
       } else {
         freeItemCount++;
-        smallestFreeColumnSpan = std::min(smallestFreeColumnSpan, column.span);
-        smallestFreeRowSpan = std::min(smallestFreeRowSpan, row.span);
       }
     }
   }
+
+  // The next steps link the areas to each other, so the list must not move
+  items.reserve(
+      items.size() + rowLockedItemCount + columnLockedItemCount +
+      freeItemCount);
 
   // Step 2: Process the items locked to a given row (definite row, no definite
   // column), placing each into the first non-overlapping slot to its right.
@@ -337,10 +558,11 @@ AutoPlacement AutoPlacement::performAutoPlacement(
       nextColumnByRow.reserve(rowLockedItemCount);
     }
     // In sparse packing an item of one row starts after those placed before it
-    // in that row, so it can meet only the areas of step 1 until this step
-    // places an item of several rows
-    const size_t definiteItemCount = items.size();
-    bool meetsOnlyDefiniteItems = !isDense;
+    // in that row. So it can meet only the areas of step 1 and the items of
+    // several rows, which this step links to each other.
+    const std::span<const Area> definiteAreas{items};
+    Area* tallAreas = nullptr;
+    Area** nextTallArea = &tallAreas;
     for (Node* child : children) {
       if (!isPlaceable(child)) {
         continue;
@@ -371,30 +593,34 @@ AutoPlacement AutoPlacement::performAutoPlacement(
 
       // The areas of a row were mostly placed from left to right, so one pass
       // moves past them all and a second one confirms the place
-      const auto areas = std::span{items}.first(
-          meetsOnlyDefiniteItems && row.span == 1 ? definiteItemCount
-                                                  : items.size());
-      for (bool moved = true; moved;) {
-        moved = false;
-        for (const auto& area : areas) {
-          if (overlaps(
-                  area,
-                  row.start,
-                  row.end,
-                  columnStart,
-                  columnStart + column.span)) {
-            columnStart = area.columnEnd;
-            moved = true;
+      const bool meetsFewAreas = !isDense && row.span == 1;
+      const auto columnPast = [&](const Area& area, int32_t start) {
+        return overlaps(area, row.start, row.end, start, start + column.span)
+            ? area.columnEnd
+            : start;
+      };
+      int32_t confirmed = columnStart;
+      do {
+        confirmed = columnStart;
+        for (const auto& area : meetsFewAreas ? definiteAreas : items) {
+          columnStart = columnPast(area, columnStart);
+        }
+        if (meetsFewAreas) {
+          for (const Area* area = tallAreas; area != nullptr;
+               area = area->nextReachable) {
+            columnStart = columnPast(*area, columnStart);
           }
         }
-      }
-      meetsOnlyDefiniteItems = meetsOnlyDefiniteItems && row.span == 1;
+      } while (columnStart != confirmed);
 
       const auto columnEnd = columnStart + column.span;
-      recordGridArea(
-          child, Search::None, columnStart, columnEnd, row.start, row.end);
+      recordGridArea(child, columnStart, columnEnd, row.start, row.end);
       if (!isDense) {
         nextColumn->second = columnEnd;
+        if (row.span > 1) {
+          *nextTallArea = &items.back();
+          nextTallArea = &items.back().nextReachable;
+        }
       }
     }
   }
@@ -409,41 +635,10 @@ AutoPlacement AutoPlacement::performAutoPlacement(
 
   // Step 4: Position the remaining grid items using the auto-placement cursor.
   if (columnLockedItemCount + freeItemCount > 0) {
-    // The areas that a search can still meet, linked through `items`, so that
-    // the cost of a search does not grow with the items already placed. A
-    // search unlinks the areas that end at or before the row where every later
-    // one starts.
-    constexpr int32_t kNoArea = -1;
-    int32_t firstReachable = kNoArea;
-    int32_t firstReachableRow = std::numeric_limits<int32_t>::min();
-    const auto linkArea = [&](size_t index) {
-      items[index].nextReachable = firstReachable;
-      firstReachable = static_cast<int32_t>(index);
-    };
-    for (size_t index = 0; index < items.size(); index++) {
-      linkArea(index);
-    }
-    const auto findOverlap =
-        [&](int32_t rowStart,
-            int32_t rowEnd,
-            int32_t columnStart,
-            int32_t columnEnd) -> const AutoPlacementItem* {
-      for (int32_t* link = &firstReachable; *link != kNoArea;) {
-        auto& area = items[static_cast<size_t>(*link)];
-        if (area.rowEnd <= firstReachableRow) {
-          *link = area.nextReachable;
-          continue;
-        }
-        if (overlaps(area, rowStart, rowEnd, columnStart, columnEnd)) {
-          return &area;
-        }
-        link = &area.nextReachable;
-      }
-      return nullptr;
-    };
+    ReachableAreas areas{items, !isDense};
 
-    const SearchPosition gridStart{minRowStart, minColumnStart};
-    auto [cursorRow, cursorColumn] = gridStart;
+    const GridPosition gridStart{minRowStart, minColumnStart};
+    GridPosition cursor = gridStart;
     for (Node* child : children) {
       if (!isPlaceable(child)) {
         continue;
@@ -455,74 +650,44 @@ AutoPlacement AutoPlacement::performAutoPlacement(
         continue;
       }
 
-      // If the item has a definite column position, keep it and search downward
-      // for a row where it does not overlap an occupied cell.
+      if (isDense) {
+        cursor =
+            denseStarts.startFor({hasDefiniteColumn, column, row}, gridStart);
+      }
       if (hasDefiniteColumn) {
-        // Set the cursor to the item's column-start line. In dense packing the
-        // search starts from the first row; in sparse packing, if that moves
-        // the cursor backwards, advance to the next row.
-        if (isDense) {
-          cursorRow = denseSearchStart(
-                          items,
-                          Search::ColumnLocked,
-                          Room{column.start, column.end, row.span},
-                          gridStart)
-                          .first;
-        } else {
-          if (column.start < cursorColumn) {
-            cursorRow++;
-          }
-          firstReachableRow = cursorRow;
+        // Keep the item's columns and search downward for a row where it
+        // overlaps nothing. In sparse packing, an item that starts before the
+        // end of the last one cannot go in its row
+        if (!isDense && column.start < cursor.column) {
+          cursor.row++;
         }
-        cursorColumn = column.start;
-
-        while (const auto* overlap = findOverlap(
-                   cursorRow, cursorRow + row.span, column.start, column.end)) {
-          cursorRow = overlap->rowEnd;
-        }
-      }
-      // If the item has an automatic position in both axes, sweep the cursor
-      // left-to-right then top-to-bottom until it fits.
-      else {
-        if (isDense) {
-          std::tie(cursorRow, cursorColumn) = denseSearchStart(
-              items, Search::Free, Room{0, column.span, row.span}, gridStart);
-        }
-        // In dense packing no later search starts before this one only when
-        // every later item is free and needs at least this one's room
-        if (!isDense ||
-            (columnLockedItemCount == 0 &&
-             column.span == smallestFreeColumnSpan &&
-             row.span == smallestFreeRowSpan)) {
-          firstReachableRow = cursorRow;
-        }
-
-        while (true) {
-          if (cursorColumn + column.span > maxColumnEnd) {
-            // Cursor overflowed the grid width; move to the next row.
-            cursorRow++;
-            cursorColumn = minColumnStart;
-          } else if (
-              const auto* overlap = findOverlap(
-                  cursorRow,
-                  cursorRow + row.span,
-                  cursorColumn,
-                  cursorColumn + column.span)) {
-            cursorColumn = overlap->columnEnd;
-          } else {
-            break;
-          }
-        }
+        cursor = {areas.findRow(cursor.row, column, row.span), column.start};
+      } else {
+        // Sweep the cursor left-to-right then top-to-bottom until the item fits
+        cursor = areas.find(
+            cursor, column.span, row.span, minColumnStart, maxColumnEnd);
       }
 
-      recordGridArea(
-          child,
-          hasDefiniteColumn ? Search::ColumnLocked : Search::Free,
-          cursorColumn,
-          cursorColumn + column.span,
-          cursorRow,
-          cursorRow + row.span);
-      linkArea(items.size() - 1);
+      items.push_back(
+          AutoPlacementItem{
+              .columnStart = cursor.column,
+              .columnEnd = cursor.column + column.span,
+              .rowStart = cursor.row,
+              .rowEnd = cursor.row + row.span,
+              .node = child});
+      // The grid can only grow downward from here
+      maxRowEnd = std::max(maxRowEnd, items.back().rowEnd);
+      areas.insert(items.back());
+      if (isDense) {
+        areas.passTo(denseStarts.placed(
+            {hasDefiniteColumn, column, row},
+            hasDefiniteColumn
+                ? GridPosition{cursor.row + row.span, kBeforeAnyLine}
+                : GridPosition{cursor.row, cursor.column + column.span}));
+      } else {
+        cursor.column += column.span;
+        areas.passTo(cursor);
+      }
     }
   }
 
