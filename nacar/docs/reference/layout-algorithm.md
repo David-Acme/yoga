@@ -249,6 +249,31 @@ of display. These are not seen:
 - a display written through the reference that `Node::style()` returns;
 - C++ code that gives a node a child with `Node::setOwner` alone.
 
+## Absolute boxes below static nodes
+
+The containing block of an absolute box is the nearest node above it that is not
+`position: static` or that has `YGNodeSetAlwaysFormsContainingBlock` set, else
+the root of the layout. That node lays the box out (step 11). It looks for its
+boxes through the static nodes below it, also through those that answered from
+their cache (`layoutAbsoluteDescendants`).
+
+A search that finds none below a static node marks it
+(`Node::hasNoAbsoluteBelow`), and later ones do not go below it. The mark goes
+away when:
+
+- the node gets dirty, as any change that dirties a node below it does;
+- a child joins its list, also through `Node` in C++, which dirties nothing;
+- `YGNodeSetAlwaysFormsContainingBlock` changes a node below it. That dirties
+  nothing either, so the setter goes up through the owners.
+
+A dirty node that a search meets gets no mark, and neither do those above it,
+because a change below a dirty node stops there. A clone meets one when it copies
+a shared child that its owner has changed.
+
+A copy of a node takes its mark. A search copies the shared children only where
+it goes, so a clone goes on sharing what is below a marked node. Why the mark is
+kept this way: [decision record](../decisions/0049-absolute-search.md).
+
 ## Flex-line storage
 
 One flex pass uses one buffer for the items of its current line

@@ -24,8 +24,14 @@ void layoutAbsoluteChild(
     uint32_t depth,
     uint32_t generationCount);
 
-// Returns if some absolute descendant has new layout
-bool layoutAbsoluteDescendants(
+enum class AbsoluteDescendants : uint8_t {
+  // And the node searched would be told of a new one
+  None,
+  Unchanged,
+  HaveNewLayout,
+};
+
+AbsoluteDescendants layoutAbsoluteDescendants(
     yoga::Node* containingNode,
     yoga::Node* currentNode,
     SizingMode widthSizingMode,

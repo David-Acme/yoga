@@ -53,6 +53,9 @@ upstream `b38f9324`.
 - With `FlexFromClampedFlexBasis` off, a box around a centred or end-justified
   line of a set height, with an item held by its minimum or maximum, no longer
   comes out too narrow, down to 0 wide.
+- An absolute child of a `static` parent no longer moves when a tree is laid out
+  again at another size. It could be placed in the size of the last measurement
+  of its parent instead of the size its parent has.
 - A line whose growing items all reach a limit at once gives the space left to
   the items held at a minimum, as browsers do, not an infinite or huge size,
   and an item with a far smaller factor left beside them no longer gets a
@@ -124,6 +127,9 @@ upstream `b38f9324`.
   `YGNodeInsertChild`, while another thread clones or lays out the tree that
   shares it, is no longer a data race. Only trees of nacar, which has a depth
   result on each node, had it.
+- A copy put in place with `YGNodeSwapChild` dirties its new parent when
+  `YGNodeSetAlwaysFormsContainingBlock` changed a node below it. Before, the
+  parent could answer from its cache.
 - A new child put in place with `YGNodeSwapChild` is laid out. Before, the parent
   could answer from its cache and leave the child without a size.
 - A layout no longer ends the process when a child that a clone shares is set to
@@ -186,6 +192,11 @@ upstream `b38f9324`.
   resolves those limits over and over. With `FlexFromClampedFlexBasis` off such
   layouts run up to 41% fewer instructions, and with the default errata up to
   15% fewer ([decision](docs/decisions/0048-flex-line-limits.md)).
+- A layout no longer searches a whole tree of `position: static` nodes for
+  absolute boxes. After one size changes in a static tree of 4,993 nodes, the
+  next layout takes 107,000 instructions instead of 954,000. A layout also calls
+  the clone function less: it no longer copies shared children that it only
+  searched ([decision](docs/decisions/0049-absolute-search.md)).
 - A grid takes time linear in its items for nearly every kind of placement, where
   it took the square, or the cube with `dense` packing
   ([decision](docs/decisions/0046-grid-placement-search.md)). A layout of 1,000

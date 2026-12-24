@@ -197,6 +197,7 @@ void Node::noteJoiningChild(const Node* child) {
   if (child->hasOwner() || child->isMarkedShared()) {
     mayListChildTwice_ = true;
   }
+  hasNoAbsoluteBelow_ = false;
 }
 
 void Node::replaceChild(Node* child, size_t index) {
@@ -266,6 +267,7 @@ void Node::setDirty(bool isDirty) {
   }
   isDirty_ = isDirty;
   if (isDirty) {
+    hasNoAbsoluteBelow_ = false;
     cloneStamp_.store(0);
     if (const auto dirtiedFunc = getDirtiedFunc()) {
       dirtiedFunc(this);
@@ -302,6 +304,7 @@ void Node::setChildren(const std::vector<Node*>& children) {
   if (&children != &children_) {
     mayListChildTwice_ = !children.empty();
   }
+  hasNoAbsoluteBelow_ = false;
   children_ = children;
   countContentsChildren();
 }
