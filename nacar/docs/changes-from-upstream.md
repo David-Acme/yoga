@@ -140,6 +140,23 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   for each cell with 365 columns, where it ran 6,635, and 3,397 with 4 columns,
   where it ran 3,517.
 
+### Lanes that sized every item in every place
+
+- **Slow:** grid lanes size their tracks before they place their items, so an
+  item without a position counted in every track it could take, as one sizing
+  item for each. Time and memory grew as items times tracks, and 16,000 items in
+  16,000 tracks ran out of memory.
+- **Changed:** an item that another one covers adds none, an item is measured
+  only for what a track takes from it, and the search for a lane takes the
+  largest position of each span once
+  (`yoga/algorithm/grid/{GridLanesLayout,TrackSizing}.cpp`, `TrackSizing.h`,
+  [decision](decisions/draft-lanes-covered-items.md)).
+- **Commits:** `992e92f52`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A first layout of 1,000 items in `auto` tracks
+  runs 3,184 instructions for each item in 3 tracks and 3,374 in 30, where it
+  ran 5,566 and 32,309.
+
 ### A cost that grew with the siblings or the named areas
 
 - **Slow:** `YGNodeFreeRecursive` and `YGNodeRemoveChild` searched or shifted the

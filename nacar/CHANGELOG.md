@@ -187,6 +187,9 @@ upstream `b38f9324`.
   than one cell, no longer cost more for each item the more items there are
   ([decision](docs/decisions/draft-grid-areas-within-reach.md)). A table
   of 365 columns runs half the instructions.
+- Grid lanes no longer take time and memory that grow with the items times the
+  tracks ([decision](docs/decisions/draft-lanes-covered-items.md)). A first
+  layout of 1,000 items in 12 `1fr` tracks runs 73% fewer instructions.
 - `YGNodeSwapChild`, `YGNodeFreeRecursive`, the removal of the last child and a
   grid item placed by the name of an area (up to 512 areas) no longer cost more
   the more siblings or areas there are. The count of children that crosses a

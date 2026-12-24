@@ -1,6 +1,18 @@
-# Grid lanes alignment in the stacking axis
+# Grid lanes
 
 `display: grid-lanes` is behind the `GridLanes` experimental feature.
+
+## Sizing the tracks
+
+The tracks are sized before the items are placed, so an item without a position
+counts in every track it could take (css-grid-3 §3.4). The engine leaves such an
+item out when another one covers it: the same span, the same margins and as much
+or more of each contribution. The sizes are the same. It follows up to 8 items
+that cover none of the others, and measures an item only for what some track
+takes from it
+([decision](../decisions/draft-lanes-covered-items.md)).
+
+## Alignment in the stacking axis
 
 The stacking axis is the one along which items pile up in their tracks. An
 item's alignment space is its margin box plus the free space after it:
@@ -19,4 +31,5 @@ says the longest track. This engine follows Chrome and the
 
 A grid lanes container without children has the size of its tracks.
 
-Tests: `tests/generated/YGGridLanesTest.cpp`.
+Tests: `tests/generated/YGGridLanesTest.cpp` and
+`tests/grid/GridGrowthTest.cpp`.
