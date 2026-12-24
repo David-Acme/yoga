@@ -141,7 +141,7 @@ shallow clone lacks it. `--head` and `--upstream` take any revision.
 | `visits`    | Nodes laid out or measured in nested trees of depth 4 to 48 ([`Visits.cpp`](../../bench/Visits.cpp))                                          |      no       |
 | `memory`    | Type sizes, and heap bytes and allocations per node after a first layout                                                                      |      no       |
 | `size`      | Bytes of code of the linked library, as [`check_size.py`](../../bench/check_size.py) counts them, with g++ and with `clang++` if it is there  |      no       |
-| `chrome`    | Random trees that match Chrome 159 within 0.1, in five sets ([`ChromeTrees.cpp`](../../bench/ChromeTrees.cpp))                                |      no       |
+| `chrome`    | Random trees that match Chrome 159 within 0.1, in six sets ([`ChromeTrees.cpp`](../../bench/ChromeTrees.cpp))                                 |      no       |
 | `histories` | Random flex and grid histories that end unlike a new tree, or with a result that is not finite ([`Histories.cpp`](../../bench/Histories.cpp)) |      no       |
 
 `--sections` runs some of them. Each keeps its figures in `<out>/<section>.json`,
@@ -163,16 +163,17 @@ depend on the machine. An engine leaves a shape after its first depth past 60,00
 visits, since some shapes grow without end. A cell where the two engines give
 another layout is marked and not counted as comparable.
 
-The **Chrome** trees come in five sets, 54,000 trees in all. Their sizes are in
+The **Chrome** trees come in six sets, 62,000 trees in all. Their sizes are in
 points unless the set says otherwise.
 
-| Set        |  Trees | What it holds                                                                                      |
-| ---------- | -----: | -------------------------------------------------------------------------------------------------- |
-| `flex`     |  8,000 | Sizes, flex factors and alignment; percentage widths and flex bases; minimum sizes of 0            |
-| `percent`  |  6,000 | The same with percentage paddings and margins, and automatic minimum sizes                         |
-| `baseline` |  8,000 | Items aligned to the baseline in rows, wrapping lines, columns and grids                           |
-| `features` | 16,000 | One feature in each group of 1,000 trees, such as wrapping lines, gaps, margins or an aspect ratio |
-| `content`  | 16,000 | The same features under a root that is as wide as its content                                      |
+| Set         |  Trees | What it holds                                                                                      |
+| ----------- | -----: | -------------------------------------------------------------------------------------------------- |
+| `flex`      |  8,000 | Sizes, flex factors and alignment; percentage widths and flex bases; minimum sizes of 0            |
+| `percent`   |  6,000 | The same with percentage paddings and margins, and automatic minimum sizes                         |
+| `baseline`  |  8,000 | Items aligned to the baseline in rows, wrapping lines, columns and grids                           |
+| `features`  | 16,000 | One feature in each group of 1,000 trees, such as wrapping lines, gaps, margins or an aspect ratio |
+| `content`   | 16,000 | The same features under a root that is as wide as its content                                      |
+| `alignment` |  8,000 | `start` and `end` in flex containers of every flow and writing direction, with absolute children   |
 
 The report also splits `features` and `content` by feature.
 

@@ -67,7 +67,7 @@ SCREEN_OPERATIONS = [
     "full", "leaf-size", "leaf-style", "root-resize", "clone-leaf"
 ]
 # The sets of ChromeTrees.cpp, by number. Each has its answers in chrome/
-CHROME_SETS = ["flex", "percent", "baseline", "features", "content"]
+CHROME_SETS = ["flex", "percent", "baseline", "features", "content", "alignment"]
 # What each tree of these two sets adds to a plain one, by its seed modulo 16
 FEATURE_SETS = ["features", "content"]
 FEATURES = [

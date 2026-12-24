@@ -8,7 +8,7 @@
 // Random trees to compare with Chrome. against_upstream.py builds it with each
 // engine.
 //
-//   chrome-trees <set 0-4> <errata, -1 for the default> <count> [html]
+//   chrome-trees <set 0-5> <errata, -1 for the default> <count> [html]
 //
 // Prints one line per seed 1..count: the seed, then left, top, width and
 // height of each node. With `html`, prints the seed and the HTML of the tree
@@ -21,6 +21,9 @@
 //   2 baseline  items aligned to the baseline in rows, lines, columns and grids
 //   3 features  one feature in each group of seeds, see Feature
 //   4 content   the same with a root that is as wide as its content
+//   5 alignment `start` and `end` in flex containers, in every flex flow and
+//               writing direction, with absolute children at their static
+//               position
 
 #include <yoga/Yoga.h>
 
@@ -664,6 +667,105 @@ Tree drawFeatures(int seed, YGConfigRef config, bool rootFitsContent) {
   return tree;
 }
 
+// `start` or `end` half of the time, else one of `others`
+template <class Value, size_t N>
+Choice<Value> pickStartOrEnd(
+    Random& r,
+    const Choice<Value> (&others)[N],
+    Choice<Value> start,
+    Choice<Value> end) {
+  if (pick(r, 2)) {
+    return pick(r, 2) ? start : end;
+  }
+  return others[pick(r, static_cast<int>(N))];
+}
+
+Tree drawAlignment(int seed, YGConfigRef config) {
+  constexpr Choice<YGAlign> kStart{YGAlignStart, "start"};
+  constexpr Choice<YGAlign> kEnd{YGAlignEnd, "end"};
+  Random r(seed * 7919u + 71);
+  Tree tree;
+  const int size = 3 + pick(r, 6);
+  tree.nodes = drawParents(r, config, size);
+  for (int i = 0; i < size; i++) {
+    Node& node = tree.nodes[i];
+    const YGNodeRef y = node.yoga;
+    Styler style(r, node);
+    style.noMinimum();
+    if (pick(r, 6) == 0) {
+      style.direction(pick(r, 3) ? YGDirectionRTL : YGDirectionLTR);
+    }
+    if (!node.isLeaf) {
+      style.flexDirection(pick(r, 4));
+      style.flexWrap(pick(r, 2) ? 0 : 1 + pick(r, 2));
+      style.choose(
+          "justify-content",
+          YGNodeStyleSetJustifyContent,
+          pickStartOrEnd(
+              r,
+              kJustifyContents,
+              {YGJustifyStart, "start"},
+              {YGJustifyEnd, "end"}));
+      style.choose(
+          "align-items",
+          YGNodeStyleSetAlignItems,
+          pick(r, 8) == 0 ? kBaseline
+                          : pickStartOrEnd(
+                                r,
+                                {kAlignContents[0],
+                                 kAlignContents[1],
+                                 kAlignContents[2],
+                                 kAlignContents[3]},
+                                kStart,
+                                kEnd));
+      style.choose(
+          "align-content",
+          YGNodeStyleSetAlignContent,
+          pickStartOrEnd(r, kAlignContents, kStart, kEnd));
+    }
+    if (i == 0) {
+      style.points("width", YGNodeStyleSetWidth, 60, 160);
+      if (pick(r, 3)) {
+        style.points("height", YGNodeStyleSetHeight, 40, 140);
+      }
+    } else {
+      const float grow = static_cast<float>(pick(r, 6) ? 0 : 1 + pick(r, 2));
+      const float shrink = static_cast<float>(pick(r, 4) == 0);
+      YGNodeStyleSetFlexGrow(y, grow);
+      YGNodeStyleSetFlexShrink(y, shrink);
+      style.css("flex-grow", number(grow));
+      style.css("flex-shrink", number(shrink));
+      if (node.isLeaf ? pick(r, 5) != 0 : pick(r, 3) == 0) {
+        style.points("width", YGNodeStyleSetWidth, 5, 90);
+      }
+      if (node.isLeaf ? pick(r, 5) != 0 : pick(r, 3) == 0) {
+        style.points("height", YGNodeStyleSetHeight, 5, 90);
+      }
+      if (pick(r, 3) == 0) {
+        style.choose(
+            "align-self",
+            YGNodeStyleSetAlignSelf,
+            pick(r, 8) == 0 ? kBaseline
+                            : pickStartOrEnd(r, kAlignContents, kStart, kEnd));
+      }
+      if (pick(r, 10) == 0) {
+        style.marginAuto(pick(r, 4));
+      } else if (pick(r, 8) == 0) {
+        style.edge("margin-", "", YGNodeStyleSetMargin, pick(r, 4), -6, 30);
+      }
+      if (pick(r, 6) == 0) {
+        YGNodeStyleSetPositionType(y, YGPositionTypeAbsolute);
+        style.css("position", "absolute");
+      }
+    }
+    if (pick(r, 5) == 0) {
+      style.edge("padding-", "", YGNodeStyleSetPadding, pick(r, 4), 1, 14);
+    }
+    insert(tree.nodes, i);
+  }
+  return tree;
+}
+
 Tree draw(int set, int seed, YGConfigRef config) {
   switch (set) {
     case 2:
@@ -671,6 +773,8 @@ Tree draw(int set, int seed, YGConfigRef config) {
     case 3:
     case 4:
       return drawFeatures(seed, config, set == 4);
+    case 5:
+      return drawAlignment(seed, config);
     default:
       return drawFlex(seed, config, set == 1);
   }
