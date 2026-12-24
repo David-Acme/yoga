@@ -45,7 +45,9 @@ flex pair under `wrap-reverse`. `MainAxisStaticPositionEdge` and
   position of absolute children. Grids do not change.
 - The sites that only ask about `stretch` or `baseline` are unchanged. A place
   that positions an item by its alignment must call `toFlexCrossAlignment`.
-- The library grows by 356 bytes with GCC 16.2 and 560 with Clang 23.1.
+- The library grows by 692 bytes with GCC 16.2 and 448 with Clang 23.1, measured
+  at the merge. The figures of the options below are from the branch, where the
+  chosen form took 356 and 560.
 - No bench row rises with GCC; with Clang rows rise by at most 0.063 %.
 
 ## Options considered

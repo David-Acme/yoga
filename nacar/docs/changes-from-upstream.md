@@ -1219,8 +1219,8 @@ shrunk reproductions clears a value.
   same edge, so the 32 trees that stopped matching show faults of `flex-start`
   and `flex-end` that the old answer hid: baselines under `wrap-reverse` and
   margins. The other five Chrome sets and the `Classic` results do not change.
-- **Cost:** the linked library grows by 356 bytes of code with GCC 16.2 and by
-  560 with Clang 23.1. Of the 137 bench rows 76 are cheaper
+- **Cost:** the linked library grows by 692 bytes of code with GCC 16.2 and by
+  448 with Clang 23.1. Of the 137 bench rows 76 are cheaper
   with GCC, by up to 0.11 %, and none is dearer; with Clang 54 are dearer by at
   most 0.063 % and none is cheaper.
 - **Decision:** [`start` and `end`](decisions/0053-flex-start-end.md).
