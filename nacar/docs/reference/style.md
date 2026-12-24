@@ -9,6 +9,16 @@ by default, so their setters store `auto`; every other value is undefined by
 default. A new setter must keep this, and goes into the table of
 [`YGClearedStyleTest.cpp`](../../../tests/YGClearedStyleTest.cpp).
 
+A cleared edge, gutter, `flex-grow`, `flex-shrink` or flex basis leaves its
+place to whatever applies without it (`all`, `horizontal`, `vertical`, `flex`).
+A zero does not: it is a value, and it overrides them.
+
+A host can notice two things. After a clear, `YGNodeStyleGetWidth`,
+`YGNodeStyleGetHeight` and `YGNodeStyleGetFlexBasis` answer unit `auto`, as on a
+new node, and not `undefined`. And clearing a width, height or flex basis that
+is already `auto` marks nothing dirty, because the setter compares before it
+writes.
+
 A grid track is not such a value: the type given with it decides what the track
 is, whatever it was before.
 
