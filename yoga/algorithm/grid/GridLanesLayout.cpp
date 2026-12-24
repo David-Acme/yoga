@@ -19,8 +19,10 @@
 #include <yoga/algorithm/grid/TrackSizing.h>
 #include <yoga/numeric/Comparison.h>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -35,6 +37,8 @@ struct LaneItem {
   size_t start;
   size_t span;
   bool isAutoPlaced;
+  // Whether the tracks are as large without the item as with it
+  bool isCovered = false;
 };
 
 struct ItemLinePlacement {
@@ -94,6 +98,162 @@ LinePlacements placeItemsByLines(
   }
   maxEnd = std::max(maxEnd, minStart + largestAutoPlacedSpan);
   return {std::move(linePlacements), minStart, maxEnd};
+}
+
+// The first track of the `span` tracks where the largest running position is
+// smallest. Among those equally good it is the first one from `cursor` on, and
+// past the last track the first of all. Writes to `scratch`.
+size_t findLane(
+    std::span<const float> runningPositions,
+    size_t span,
+    size_t cursor,
+    std::span<float> scratch) {
+  if (span >= runningPositions.size()) {
+    return 0;
+  }
+  auto largest = runningPositions;
+  // Each entry becomes the largest of `width` tracks from it on, for twice as
+  // many tracks each time
+  for (size_t width = 1; width < span;) {
+    const size_t step = std::min(width, span - width);
+    width += step;
+    const size_t count = runningPositions.size() - width + 1;
+    for (size_t i = 0; i < count; i++) {
+      scratch[i] = std::max(largest[i], largest[i + step]);
+    }
+    largest = scratch.first(count);
+  }
+  const float smallest = *std::ranges::min_element(largest);
+  const auto isTied = [&](float position) {
+    return yoga::inexactEquals(position, smallest);
+  };
+  const auto fromCursor = largest.subspan(std::min(cursor, largest.size()));
+  auto lane = std::ranges::find_if(fromCursor, isTied);
+  if (lane != fromCursor.end()) {
+    return cursor + static_cast<size_t>(lane - fromCursor.begin());
+  }
+  lane = std::ranges::find_if(largest, isTied);
+  // A position that is not a number is equal to none
+  return lane != largest.end() ? static_cast<size_t>(lane - largest.begin())
+                               : 0;
+}
+
+// Finds the unplaced items that the tracks can be sized without. Every track
+// takes the largest contribution of each kind, and an unplaced item contributes
+// the same to every track. So an item does not count if another one of the same
+// span contributes as much (css-grid-3 §3.4.2 groups the items in this way).
+class CoveredItems {
+ public:
+  void add(
+      LaneItem& item,
+      const TrackSizing::AnyTrackContributions& contributions) {
+    for (auto& entry : std::span{entries_}.first(size_)) {
+      if (entry.item->span != item.span) {
+        continue;
+      }
+      if (entry.contributions.cover(contributions)) {
+        item.isCovered = true;
+        return;
+      }
+      if (contributions.cover(entry.contributions)) {
+        entry.item->isCovered = true;
+        entry = {&item, contributions};
+        return;
+      }
+    }
+    if (size_ < entries_.size()) {
+      entries_[size_++] = {&item, contributions};
+    }
+  }
+
+ private:
+  struct Entry {
+    LaneItem* item;
+    TrackSizing::AnyTrackContributions contributions;
+  };
+
+  // More kinds of item than this are not worth following: each one counts
+  std::array<Entry, 8> entries_;
+  size_t size_ = 0;
+};
+
+// Adds the items that the tracks are sized with. One that is not placed yet
+// contributes to every track it could be placed in.
+void addSizingItems(
+    std::span<LaneItem> items,
+    bool lanesAreColumns,
+    size_t trackCount,
+    TrackSizing& trackSizing,
+    std::vector<GridItem>& sizingItems) {
+  const auto dimension = lanesAreColumns ? Dimension::Width : Dimension::Height;
+  const auto sizingItem = [&](const LaneItem& item, size_t start) {
+    return lanesAreColumns
+        ? GridItem(start, start + item.span, 0, 1, item.node)
+        : GridItem(0, 1, start, start + item.span, item.node);
+  };
+  // With one track every item has one place, so none can be left out
+  size_t count = items.size();
+  if (trackCount > 1) {
+    // Only an item with another of its span can cover one or be covered, and
+    // one with a single place saves less than its measurement costs. The others
+    // count everywhere, and nothing is measured for them here. Spans from 63 on
+    // share a bit.
+    const auto spanBit = [](const LaneItem& item) {
+      return uint64_t{1} << std::min<size_t>(item.span, 63);
+    };
+    const auto canMove = [&](const LaneItem& item) {
+      return item.isAutoPlaced && item.span < trackCount;
+    };
+    uint64_t spans = 0;
+    uint64_t repeatedSpans = 0;
+    for (const auto& item : items) {
+      if (canMove(item)) {
+        repeatedSpans |= spans & spanBit(item);
+        spans |= spanBit(item);
+      }
+    }
+
+    if (repeatedSpans != 0) {
+      CoveredItems coveredItems;
+      // For the last item of one track, and the last one of several
+      std::array<TrackSizing::TakenContributions, 2> takenBySpan;
+      for (auto& item : items) {
+        if (!canMove(item) || (repeatedSpans & spanBit(item)) == 0) {
+          continue;
+        }
+        auto& taken = takenBySpan[item.span == 1 ? 0 : 1];
+        if (taken.span != item.span) {
+          taken = trackSizing.takenContributions(dimension, item.span);
+        }
+        if (taken.any) {
+          coveredItems.add(
+              item,
+              trackSizing.contributionsToAnyTrack(
+                  sizingItem(item, 0), dimension, taken));
+        } else {
+          item.isCovered = true;
+        }
+      }
+    }
+
+    count = 0;
+    for (const auto& item : items) {
+      if (!item.isCovered) {
+        count += item.isAutoPlaced ? trackCount - item.span + 1 : 1;
+      }
+    }
+  }
+  sizingItems.reserve(count);
+  for (const auto& item : items) {
+    if (item.isCovered) {
+      continue;
+    }
+    const size_t last = item.isAutoPlaced ? trackCount - item.span : item.start;
+    for (size_t start = item.isAutoPlaced ? 0 : item.start; start <= last;
+         start++) {
+      sizingItems.push_back(sizingItem(item, start));
+    }
+  }
 }
 
 } // namespace
@@ -203,22 +363,6 @@ void calculateGridLanesLayoutInternal(
   // Step 2: Size the tracks, as grid layout does. An item that is not placed
   // yet contributes to every track it could be placed in.
   std::vector<GridItem> sizingItems;
-  sizingItems.reserve(items.size());
-  const auto addSizingItem = [&](const LaneItem& item, size_t start) {
-    lanesAreColumns
-        ? sizingItems.emplace_back(start, start + item.span, 0, 1, item.node)
-        : sizingItems.emplace_back(0, 1, start, start + item.span, item.node);
-  };
-  for (const auto& item : items) {
-    if (item.isAutoPlaced) {
-      for (size_t start = 0; start + item.span <= trackCount; start++) {
-        addSizingItem(item, start);
-      }
-    } else {
-      addSizingItem(item, item.start);
-    }
-  }
-
   float containerInnerWidth =
       widthIsDefinite ? availableInnerWidth : YGUndefined;
   float containerInnerHeight =
@@ -236,6 +380,7 @@ void calculateGridLanesLayoutInternal(
       layoutMarkerData,
       depth,
       generationCount);
+  addSizingItems(items, lanesAreColumns, trackCount, trackSizing, sizingItems);
   // An item's size in the stacking axis is not known while the tracks are
   // sized
   trackSizing.runTrackSizingInOneAxis(gridDimension);
@@ -298,7 +443,9 @@ void calculateGridLanesLayoutInternal(
   const float stackingGap = style.computeGapForDimension(
       stackingDimension,
       lanesAreColumns ? containerInnerHeight : containerInnerWidth);
-  std::vector<float> runningPositions(trackCount, 0.0f);
+  // The second half is for the largest position of each span of tracks
+  std::vector<float> positions(2 * trackCount, 0.0f);
+  const auto runningPositions = std::span{positions}.first(trackCount);
   std::vector<float> itemPositions;
   itemPositions.reserve(items.size());
   std::vector<float> itemEnds;
@@ -312,21 +459,11 @@ void calculateGridLanesLayoutInternal(
   };
   for (auto& item : items) {
     if (item.isAutoPlaced) {
-      float smallest = positionAt(0, item.span);
-      for (size_t start = 1; start + item.span <= trackCount; start++) {
-        smallest = std::min(smallest, positionAt(start, item.span));
-      }
-      const auto isTied = [&](size_t start) {
-        return start + item.span <= trackCount &&
-            yoga::inexactEquals(positionAt(start, item.span), smallest);
-      };
-      item.start = cursor;
-      // One of the starts is tied. The count bounds the search all the same,
-      // against a position that is not a number.
-      for (size_t i = 0; i < trackCount && !isTied(item.start); i++) {
-        // Past the last track, look from the first one
-        item.start = item.start + item.span >= trackCount ? 0 : item.start + 1;
-      }
+      item.start = findLane(
+          runningPositions,
+          item.span,
+          cursor,
+          std::span{positions}.last(trackCount));
       cursor = item.start + item.span;
     }
     const float position = positionAt(item.start, item.span);

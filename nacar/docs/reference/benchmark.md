@@ -27,7 +27,19 @@ one alternates between one and four.
 `grid-dense` is `grid-flat` with `dense` packing and a 2 × 2 item in every five.
 It runs only `full`, at 200 and 2000 nodes.
 
-That is 104 scenarios, and `percent 200 owner-noise` makes 105.
+`static-flat`, `static-nested` and `static-list` are the same trees with
+`position: static` below the root, at 200 and 2000 nodes. The root is then the
+containing block of every node and
+[looks for absolute boxes](layout-algorithm.md#absolute-boxes-below-static-nodes)
+in all of them. They run `full`, `leaf-size`, `no-change` and `clone-leaf`.
+
+`lanes-flat` and `lanes-text` are a grid lanes container of four columns whose
+items have no position: fixed boxes, or measured leaves of which one in four
+spans two tracks. They run `full` and `root-resize`, at 3 and 200 nodes: a pair
+of items and a gallery.
+
+That is 136 scenarios, and `percent 200 owner-noise` makes 137.
+
 `run_scenarios.py` runs them under cachegrind:
 
 ```sh

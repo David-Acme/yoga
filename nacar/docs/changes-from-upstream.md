@@ -125,6 +125,38 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   layout of a grid of 200 items takes 35% fewer instructions, one of 1,000 items
   64% fewer, and a `dense` one of 1,000 items goes from 1,187 to 4.7 million.
 
+### Grid searches that met areas out of their reach
+
+- **Slow:** in a row with many columns, in `dense` packing without an item of one
+  cell or with items locked to columns, and beside an item of several rows, the
+  search for a place still compared with every area placed before.
+- **Changed:** the areas within reach are linked in the order of their rows, and
+  one leaves the list when no later search can meet it
+  (`yoga/algorithm/grid/AutoPlacement.{h,cpp}`,
+  [decision](decisions/0050-grid-areas-within-reach.md)).
+- **Commits:** `609a6fa00`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A table of 20 rows runs 3,265 instructions
+  for each cell with 365 columns, where it ran 6,635, and 3,397 with 4 columns,
+  where it ran 3,517.
+
+### Lanes that sized every item in every place
+
+- **Slow:** grid lanes size their tracks before they place their items, so an
+  item without a position counted in every track it could take, as one sizing
+  item for each. Time and memory grew as items times tracks, and 16,000 items in
+  16,000 tracks ran out of memory.
+- **Changed:** an item that another one covers adds none, an item is measured
+  only for what a track takes from it, and the search for a lane takes the
+  largest position of each span once
+  (`yoga/algorithm/grid/{GridLanesLayout,TrackSizing}.cpp`, `TrackSizing.h`,
+  [decision](decisions/0051-lanes-covered-items.md)).
+- **Commits:** `992e92f52`, `10916c2ac`, `9d709a136`.
+- **Upstream:** has the same cost. None recorded.
+- **Effect:** no layout change. A first layout of 1,000 items in `auto` tracks
+  runs 3,212 instructions for each item in 3 tracks and 3,402 in 30, where it
+  ran 5,563 and 32,306.
+
 ### A cost that grew with the siblings or the named areas
 
 - **Slow:** `YGNodeFreeRecursive` and `YGNodeRemoveChild` searched or shifted the
@@ -932,6 +964,53 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
   million before. No erratum: fresh layouts do not change.
 - **Decision:** [the child list and the cache](decisions/0037-set-children.md).
 
+### The search for absolute boxes
+
+- **Wrong:** each layout of a containing block looked for its absolute boxes in
+  every static node below it, also below nodes that answered from their cache,
+  and copied each shared child on the way.
+- **Changed:** a static node keeps one bit that says a search found none below it
+  ([when it goes away](reference/layout-algorithm.md#absolute-boxes-below-static-nodes)).
+  `YGNodeSetAlwaysFormsContainingBlock` tells the nodes above, which also stops
+  `YGNodeSwapChild` from taking a copy changed that way for an unchanged one.
+  Edited: `AbsoluteLayout.{h,cpp}` and `Node.{h,cpp}`.
+- **Commits:** `6e8490af`.
+- **Upstream:** no issue or pull request recorded.
+- **Effect:** same results, and fewer calls of the clone function. The next layout
+  of a static tree after one size changes takes, in thousands of instructions,
+  for the four incremental workloads of
+  [arewelayoutyet](https://github.com/marc2332/arewelayoutyet):
+
+  | Workload      | Nodes | Before | After |
+  | ------------- | ----: | -----: | ----: |
+  | `local`       | 1,365 |    269 |    37 |
+  | `propagation` | 1,373 |  2,780 | 2,548 |
+  | `clustered`   | 4,993 |    954 |   107 |
+  | `spread`      | 4,993 |  1,283 |   461 |
+
+  In the static rows of the [bench](reference/benchmark.md), a first layout takes
+  0.7% to 2.8% fewer, and one after an edit 4% to 63% fewer. No other row takes
+  more.
+
+- **Decision:** [0049](decisions/0049-absolute-search.md).
+
+### An absolute child in a static parent
+
+- **Wrong:** a containing block places the absolute children of the static nodes
+  below it from the measured size of their parent. When the cache answered the
+  layout above that parent, this was the size of its last measurement. A tree
+  laid out at a second size could then differ from a new one: in 3,569 of 600,000
+  layouts of random trees with an absolute child, and in 4,301 with errata 8184.
+- **Changed:** the size comes from the layout that the parent holds
+  (`yoga/algorithm/AbsoluteLayout.cpp`,
+  [why](reference/measurement-cache.md#what-a-measurement-leaves-behind)).
+- **Commits:** `d331c255`.
+- **Upstream:** no issue or pull request recorded.
+- **Effect:** none of those layouts differs now, and layouts of new trees do not
+  change, so there is no erratum. No bench row changes by 0.01%. In a static
+  tree with an absolute box in every container, a layout takes 0.01% to 0.07%
+  more instructions.
+
 ### Which functions are inlined
 
 - **Wrong:** not a layout fault. GCC's choice of what to inline moved with any
@@ -1054,6 +1133,43 @@ the [reuse of nearby sizes](#reuse-of-nearby-sizes),
 - **Upstream:** only stores the pointer.
 - **Effect:** only live output. The same function set again changes nothing.
 
+### The free space of a line that is only measured
+
+- **Wrong:** a pass that only measures a line, with its cross size given, skips
+  the flex step. With `FlexFromClampedFlexBasis` off, the free space was still
+  counted again from the sizes the items would flex from, and justification
+  centred or ended the items in it. A column around a centred row with a maximum
+  width of 60, whose item has a width of 300 and a maximum width of 100, was 0
+  wide; Chrome 159 makes it 60.
+- **Changed:** the free space is counted again only where the line is flexed
+  ([reference](reference/layout-algorithm.md#lines-that-are-only-measured)).
+- **Commits:** `109cfcd3`, tests `bafa2d13` and `116746df`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** only trees with that erratum off change. The default errata and
+  `Classic` keep their results. No erratum of its own
+  ([errata policy](decisions/0003-errata-policy.md)).
+
+### Limits of a line that none of them changes
+
+- **Slow:** each item of a flexed line had its minimum and maximum resolved
+  again wherever its start size was needed: 12 times in a layout for an item of
+  a growing row, without `FlexFromClampedFlexBasis`, though on most lines no
+  limit changes any item's size.
+- **Changed:** a line notes while it is collected whether one does. If none
+  does, no item starts frozen, each starts from its flex base size, and the free
+  space is not counted again: 5 times for each item.
+- **API:** none.
+- **Commits:** `a35ac3c5`, `04692b22`, `c0e34e57`, test `6f9aaeb0`.
+- **Upstream:** the code at `b38f9324` has it too; no issue recorded.
+- **Effect:** no box changes, on 2 million random trees with limits, on the
+  Chrome trees at errata 0, 8184 and `Classic`, and on the PanGui trees.
+- **Cost:** against `277eb85a`, no bench row rises above 0.1% with GCC 16.2 or
+  Clang 23.1. PanGui's `fit_nesting` takes 34% fewer instructions at errata 0
+  and `flex_expand_equal_weights` 23% fewer; the first layout of
+  `expand_with_min_constraint` takes 0.11% more. The library is 997 bytes larger with GCC
+  and 416 bytes smaller with Clang.
+- **Decision:** [a line with no clamped item](decisions/0048-flex-line-limits.md).
+
 ## Tools
 
 The [history oracle](../oracle/README.md) leaves the errata that keep results
@@ -1104,4 +1220,6 @@ These can conflict on an upstream merge.
 | `tests/YGGridTemplateAreasTest.cpp`                                 | The first area of a name, and no allocation for one                                  | `c9abfac78`, `a7a3f41eb`, `9b0ea4678`                                                                                                             |
 | new `tests/YGGrowthTest.cpp`, `tests/util/InstructionCounter.h`     | The cost of a child does not grow with its siblings                                  | `370070c49`, `7086e7ed8`, `731ea2c3c`, `c9abfac78`, `a7a3f41eb`, `99d67f060`                                                                      |
 | new `tests/YGNodeFreeTest.cpp`                                      | The order of the frees and a child listed twice                                      | `731ea2c3c`, `375ab463d`, `9b0ea4678`                                                                                                             |
+| new `tests/YGStaticPositionHistoryTest.cpp`                         | The static position of an absolute child, after a second layout and after a sibling  | `d331c255`                                                                                                                                        |
+| new `tests/YGAbsoluteSearchTest.cpp`                                | What static nodes remember of a search, against a direct one                         | `6e8490af`                                                                                                                                        |
 | `.github/dependabot.yml`, `.github/workflows/nacar-ci.yml`          | The fork's CI and update settings                                                    | `1061dc54`, `afe87323`                                                                                                                            |

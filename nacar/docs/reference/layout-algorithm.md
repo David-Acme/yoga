@@ -101,6 +101,14 @@ Related code:
   one row where the grid states one row and no more, and one column otherwise,
   so a grid with several columns and rows gets the width of its widest item.
 
+## Lines that are only measured
+
+A pass that measures a container whose cross size is given skips step 5: nothing
+reads the sizes its items would flex to. Step 6 still runs, to find how long the
+line is. The free space it justifies the line in is then what the items'
+hypothetical main sizes leave, their flex basis clamped by their minimum and
+maximum, not what is left of the sizes they would flex from.
+
 ## Free space with no grow factor left
 
 Step 5 takes two passes over a line, where
@@ -149,6 +157,10 @@ maximum is the size
 
 - `BoundAxis.h` bounds a size: `boundAxisWithinMinAndMax` and `boundAxis`.
   Bounding a result again does not change it.
+- Line collection notes whether a limit changes the flex base size of an item
+  of the line (`FlexLine::hasClampedItem`). Where none does, every item starts
+  to flex from its flex base size, and step 5 resolves no limit to find that
+  ([decision](../decisions/0048-flex-line-limits.md)).
 - Code that reads a maximum to limit the space on offer takes
   `usedMaxDimension`, which is never below the minimum.
 - Where both limits are lengths and the minimum is above the maximum,
@@ -174,10 +186,11 @@ Layout reads a node's children through two views.
   alignment uses it too.
 
 Grid auto-placement (`grid/AutoPlacement.cpp`) looks for the first free place for
-each item. It does not compare with areas that end above every later search, and
-a `dense` search starts at the furthest place where an item of the same kind that
-needs no more room was put, because no earlier place can be free
-([decision](../decisions/0046-grid-placement-search.md)).
+each item. It keeps the areas in the order of their rows and drops one when every
+cell of it is before the place where any later search can start. A `dense` search
+starts after the last item of the same kind that needed no more room, because no
+earlier place can be free. It follows 16 kinds of item
+([decision](../decisions/0050-grid-areas-within-reach.md)).
 
 Once a grid has placed its items, sizing its tracks and aligning them give the
 same result in any order. An absolute child takes no place, so `order` changes
@@ -236,6 +249,31 @@ of display. These are not seen:
 
 - a display written through the reference that `Node::style()` returns;
 - C++ code that gives a node a child with `Node::setOwner` alone.
+
+## Absolute boxes below static nodes
+
+The containing block of an absolute box is the nearest node above it that is not
+`position: static` or that has `YGNodeSetAlwaysFormsContainingBlock` set, else
+the root of the layout. That node lays the box out (step 11). It looks for its
+boxes through the static nodes below it, also through those that answered from
+their cache (`layoutAbsoluteDescendants`).
+
+A search that finds none below a static node marks it
+(`Node::hasNoAbsoluteBelow`), and later ones do not go below it. The mark goes
+away when:
+
+- the node gets dirty, as any change that dirties a node below it does;
+- a child joins its list, also through `Node` in C++, which dirties nothing;
+- `YGNodeSetAlwaysFormsContainingBlock` changes a node below it. That dirties
+  nothing either, so the setter goes up through the owners.
+
+A dirty node that a search meets gets no mark, and neither do those above it,
+because a change below a dirty node stops there. A clone meets one when it copies
+a shared child that its owner has changed.
+
+A copy of a node takes its mark. A search copies the shared children only where
+it goes, so a clone goes on sharing what is below a marked node. Why the mark is
+kept this way: [decision record](../decisions/0049-absolute-search.md).
 
 ## Flex-line storage
 

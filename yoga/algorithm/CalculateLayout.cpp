@@ -883,7 +883,7 @@ static float boundAxisWithAutoMin(
 // holds it on the far side of its flex base size (css-flexbox-1 §9.7, step 2).
 // It then takes no part in the distribution: its flex factor leaves the line's
 // total.
-static bool startsFrozenWithFlexFactor(
+static bool isHeldByBound(
     const yoga::Node* const node,
     const yoga::Node* const child,
     const FlexDirection mainAxis,
@@ -908,6 +908,26 @@ static bool startsFrozenWithFlexFactor(
                : flexBaseSize < hypotheticalMainSize;
 }
 
+// The same, without resolving anything on a line where no limit changes a size
+YOGA_ALWAYS_INLINE static inline bool startsFrozenWithFlexFactor(
+    const yoga::Node* const node,
+    const yoga::Node* const child,
+    const FlexDirection mainAxis,
+    const Direction direction,
+    const FlexLine& flexLine,
+    const float mainAxisOwnerSize,
+    const float ownerWidth) {
+  return flexLine.hasClampedItem &&
+      isHeldByBound(
+             node,
+             child,
+             mainAxis,
+             direction,
+             flexLine.layout.flexFactorInUse,
+             mainAxisOwnerSize,
+             ownerWidth);
+}
+
 // The size an item starts to grow or shrink from. An item that cannot flex in
 // the direction the line flexes, or whose minimum or maximum already holds it
 // on the far side of its flex base size, starts frozen at its hypothetical main
@@ -920,10 +940,14 @@ YOGA_ALWAYS_INLINE static inline float flexStartSize(
     const yoga::Node* const child,
     const FlexDirection mainAxis,
     const Direction direction,
-    const FlexFactorInUse flexFactorInUse,
+    const FlexLine& flexLine,
     const float mainAxisOwnerSize,
     const float ownerWidth) {
   const FloatOptional flexBaseSize = child->getLayout().computedFlexBasis;
+  if (!flexLine.hasClampedItem) {
+    return flexBaseSize.unwrap();
+  }
+  const FlexFactorInUse flexFactorInUse = flexLine.layout.flexFactorInUse;
   const FloatOptional hypotheticalMainSize = boundAxisWithinMinAndMax(
       child, direction, mainAxis, flexBaseSize, mainAxisOwnerSize, ownerWidth);
   if (flexFactorInUse == FlexFactorInUse::None ||
@@ -1108,7 +1132,7 @@ static float distributeFreeSpaceSecondPass(
         currentLineChild,
         mainAxis,
         direction,
-        flexLine.layout.flexFactorInUse,
+        flexLine,
         itemOwnerMainSize,
         itemOwnerWidth);
     float updatedMainSize = childFlexBasis;
@@ -1120,7 +1144,7 @@ static float distributeFreeSpaceSecondPass(
         currentLineChild,
         mainAxis,
         direction,
-        flexLine.layout.flexFactorInUse,
+        flexLine,
         itemOwnerMainSize,
         itemOwnerWidth);
     if (keepsFreezes &&
@@ -1463,7 +1487,7 @@ static float distributeFreeSpaceFirstPass(
             child,
             mainAxis,
             direction,
-            flexLine.layout.flexFactorInUse,
+            flexLine,
             itemOwnerMainSize,
             itemOwnerWidth)) {
       return std::nullopt;
@@ -1473,7 +1497,7 @@ static float distributeFreeSpaceFirstPass(
         child,
         mainAxis,
         direction,
-        flexLine.layout.flexFactorInUse,
+        flexLine,
         itemOwnerMainSize,
         itemOwnerWidth);
     if (shrinks) {
@@ -1518,7 +1542,10 @@ static float distributeFreeSpaceFirstPass(
   // hold violations of both kinds. Freeze only the kind that the sum of the
   // violations selects, and leave the other to the second pass
   // (css-flexbox-1 §9.7, step 4c and 4d). Under the errata every item starts
-  // within its bounds, and every violation is of one kind.
+  // within its bounds, and every violation is of one kind. No clamped item is
+  // no reason to skip the sum: a negative factor, or a percentage limit of
+  // another size, still gives such a line both kinds, and a line with no
+  // violation returns right after it.
   float totalViolation = 0;
   if (!node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
     for (auto currentLineChild : flexLine.itemsInFlow) {
@@ -1609,7 +1636,7 @@ static bool limitFreeSpaceToFlexFactorSum(
             child,
             mainAxis,
             direction,
-            flexFactorInUse,
+            flexLine,
             itemOwnerMainSize,
             itemOwnerWidth)) {
       sum += flexFactor;
@@ -1665,7 +1692,7 @@ static bool resolveFlexGrowWithoutTotal(
                child,
                mainAxis,
                direction,
-               flexLine.layout.flexFactorInUse,
+               flexLine,
                itemOwnerMainSize,
                itemOwnerWidth)
         ? 0.0f
@@ -1709,7 +1736,7 @@ static bool resolveFlexGrowWithoutTotal(
         child,
         mainAxis,
         direction,
-        flexLine.layout.flexFactorInUse,
+        flexLine,
         itemOwnerMainSize,
         itemOwnerWidth);
   };
@@ -2811,20 +2838,23 @@ std::optional<float> calculateLayoutImpl(
 
     // The hypothetical main sizes in sizeConsumed decide whether the line grows
     // or shrinks. The free space to distribute then counts each item at the
-    // size it starts to flex from.
+    // size it starts to flex from. A line that skips the flex step distributes
+    // nothing: its items keep their hypothetical main sizes, and justification
+    // needs the space those leave.
     if (flexLine.layout.remainingFreeSpace > 0) {
       flexLine.layout.flexFactorInUse = FlexFactorInUse::Grow;
     } else if (flexLine.layout.remainingFreeSpace < 0) {
       flexLine.layout.flexFactorInUse = FlexFactorInUse::Shrink;
     }
-    if (!node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
+    if (!canSkipFlex && flexLine.hasClampedItem &&
+        !node->hasErrata(Errata::FlexFromClampedFlexBasis)) {
       for (auto child : flexLine.itemsInFlow) {
         if (startsFrozenWithFlexFactor(
                 node,
                 child,
                 mainAxis,
                 direction,
-                flexLine.layout.flexFactorInUse,
+                flexLine,
                 itemOwnerMainSize,
                 itemOwnerWidth)) {
           if (flexLine.layout.flexFactorInUse == FlexFactorInUse::Grow) {
@@ -2835,20 +2865,21 @@ std::optional<float> calculateLayoutImpl(
                 child->getLayout().computedFlexBasis.unwrap();
           }
         }
-        const float hypotheticalMainSize = flexStartSize(
-            node,
-            child,
-            mainAxis,
-            direction,
-            FlexFactorInUse::None,
-            itemOwnerMainSize,
-            itemOwnerWidth);
+        const float hypotheticalMainSize =
+            boundAxisWithinMinAndMax(
+                child,
+                direction,
+                mainAxis,
+                child->getLayout().computedFlexBasis,
+                itemOwnerMainSize,
+                itemOwnerWidth)
+                .unwrap();
         const float startSize = flexStartSize(
             node,
             child,
             mainAxis,
             direction,
-            flexLine.layout.flexFactorInUse,
+            flexLine,
             itemOwnerMainSize,
             itemOwnerWidth);
         // Compare the sizes, not their difference to zero: two infinite sizes

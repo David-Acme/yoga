@@ -164,6 +164,21 @@ A configuration holds what its errata select, the comparison function of a
 measured node and the tolerance of the other comparisons (0 or 0.0001), so no
 lookup reads the errata.
 
+## What a measurement leaves behind
+
+A measurement writes the size of every node it visits, and a layout that the
+cache answers visits none of the nodes below. Their `measuredDimension` is then
+that of whichever measurement came last. So code that reads the size of a node it
+has not just laid out takes its `rawDimension`, which only a layout writes, as
+the placement of an absolute child in a static parent does
+(`layoutAbsoluteDescendants`). The size in `cachedLayout` is not enough: it goes
+away when the layout may not answer again, also between two absolute children of
+one parent.
+
+`calculateBaseline` does not do this yet. It reads the heights and positions below
+an aligned item as they were left, so an item aligned by its baseline can stand at
+another place in an edited tree than in a new one.
+
 ## A child replaced by `YGNodeSwapChild`
 
 The parent is marked dirty unless the new child lays out as the replaced one
@@ -173,7 +188,9 @@ when all of this holds:
 - both are clean;
 - both carry the same number, and it is not 0. `YGNodeClone` numbers a clean
   node and its copy, and dirtying a node takes its number away, so a new node, a
-  changed one and the copy of a dirty one have none. The number has 32 bits:
+  changed one and the copy of a dirty one have none. A change of
+  `alwaysFormsContainingBlock` takes away the numbers of the nodes above. The
+  number has 32 bits:
   after 4,294,967,295 numbered nodes it repeats. Two threads may clone one node
   at once: the number is stored with release order and read with acquire order,
   so a thread that sees the other's number also sees the count behind it, and

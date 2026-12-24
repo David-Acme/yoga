@@ -305,8 +305,28 @@ class YG_EXPORT Node : public ::YGNode {
     context_ = context;
   }
 
+  // Leaves the node clean, so the owners are told here: a box below may now be
+  // theirs to lay out, and they no longer lay out as their copies
   void setAlwaysFormsContainingBlock(bool alwaysFormsContainingBlock) {
+    if (alwaysFormsContainingBlock == alwaysFormsContainingBlock_) {
+      return;
+    }
     alwaysFormsContainingBlock_ = alwaysFormsContainingBlock;
+    for (Node* owner = getOwner(); owner != nullptr;
+         owner = owner->getOwner()) {
+      owner->hasNoAbsoluteBelow_ = false;
+      owner->cloneStamp_.store(0);
+    }
+  }
+
+  // Whether a search found, below this static node, no absolute box that a node
+  // above lays out, and nothing there changed since
+  bool hasNoAbsoluteBelow() const {
+    return hasNoAbsoluteBelow_;
+  }
+
+  void setHasNoAbsoluteBelow() {
+    hasNoAbsoluteBelow_ = true;
   }
 
   void setHasNewLayout(bool hasNewLayout) {
@@ -535,6 +555,7 @@ class YG_EXPORT Node : public ::YGNode {
   bool alwaysFormsContainingBlock_ : 1 = false;
   NodeType nodeType_ : bitCount<NodeType>() = NodeType::Default;
   bool mayListChildTwice_ : 1 = false;
+  bool hasNoAbsoluteBelow_ : 1 = false;
   SharedMark sharedMark_;
   // Beside the layout results, so that their copy stays a plain memory copy: a
   // taken child has it reset while another thread copies it

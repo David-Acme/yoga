@@ -74,6 +74,14 @@ SHAPES = {
 # The same trees with grid containers.
 GRID_SHAPES = ["grid-flat", "grid-nested", "grid-text"]
 GRID_SIZES = [200, 2000]
+# The same trees with `position: static` below the root, which then has to look
+# for its absolute boxes in all of them.
+STATIC_SHAPES = ["static-flat", "static-nested", "static-list"]
+STATIC_OPERATIONS = ["full", "leaf-size", "no-change", "clone-leaf"]
+# A pair of items in grid lanes, and a gallery.
+LANES_SHAPES = ["lanes-flat", "lanes-text"]
+LANES_SIZES = [3, 200]
+LANES_OPERATIONS = ["full", "root-resize"]
 TARGETED = [
     ("percent", 200, "owner-noise"),
     ("grid-dense", 200, "full"),
@@ -89,6 +97,16 @@ MATRIX = [
     for shape in GRID_SHAPES
     for nodes in GRID_SIZES
     for operation in OPERATIONS
+] + [
+    (shape, nodes, operation)
+    for shape in STATIC_SHAPES
+    for nodes in GRID_SIZES
+    for operation in STATIC_OPERATIONS
+] + [
+    (shape, nodes, operation)
+    for shape in LANES_SHAPES
+    for nodes in LANES_SIZES
+    for operation in LANES_OPERATIONS
 ] + TARGETED
 ERRATA_MODES = [None, "none"]
 
