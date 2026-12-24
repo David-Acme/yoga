@@ -35,24 +35,24 @@ void updateStyle(YGNodeRef node, IdxT idx, ValueT value) {
   }
 }
 
+// Width, height and flex basis are automatic until set, so a cleared one is
+// automatic again, and not a third state that every reader has to know about
+StyleSizeLength orAuto(StyleSizeLength size) {
+  return size.isUndefined() ? StyleSizeLength::ofAuto() : size;
+}
+
 } // namespace
 
 void YGNodeCopyStyle(YGNodeRef dstNode, YGNodeConstRef srcNode) {
   auto dst = resolveRef(dstNode);
   auto src = resolveRef(srcNode);
 
+  // Leaves the 2D tree clean, as every depth edit does
+  dst->setDepthStyle(src->getDepthStyle());
+
   if (dst->style() != src->style()) {
-    const bool wasContents = dst->style().display() == Display::Contents;
     dst->setStyle(src->style());
     dst->markDirtyAndPropagate();
-
-    // Recount the owner's display: contents children when the copy switches
-    // this node to or from it, as YGNodeStyleSetDisplay does
-    auto owner = dst->getOwner();
-    if (owner != nullptr &&
-        wasContents != (dst->style().display() == Display::Contents)) {
-      owner->setChildren(owner->getChildren());
-    }
   }
 }
 
@@ -224,14 +224,14 @@ int YGNodeStyleGetOrder(const YGNodeConstRef node) {
 
 void YGNodeStyleSetFlexBasis(const YGNodeRef node, const float flexBasis) {
   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
-      node, StyleSizeLength::points(flexBasis));
+      node, orAuto(StyleSizeLength::points(flexBasis)));
 }
 
 void YGNodeStyleSetFlexBasisPercent(
     const YGNodeRef node,
     const float flexBasisPercent) {
   updateStyle<&Style::flexBasis, &Style::setFlexBasis>(
-      node, StyleSizeLength::percent(flexBasisPercent));
+      node, orAuto(StyleSizeLength::percent(flexBasisPercent)));
 }
 
 void YGNodeStyleSetFlexBasisAuto(const YGNodeRef node) {
@@ -365,12 +365,12 @@ YGBoxSizing YGNodeStyleGetBoxSizing(const YGNodeConstRef node) {
 
 void YGNodeStyleSetWidth(YGNodeRef node, float points) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Width, StyleSizeLength::points(points));
+      node, Dimension::Width, orAuto(StyleSizeLength::points(points)));
 }
 
 void YGNodeStyleSetWidthPercent(YGNodeRef node, float percent) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Width, StyleSizeLength::percent(percent));
+      node, Dimension::Width, orAuto(StyleSizeLength::percent(percent)));
 }
 
 void YGNodeStyleSetWidthAuto(YGNodeRef node) {
@@ -399,12 +399,12 @@ YGValue YGNodeStyleGetWidth(YGNodeConstRef node) {
 
 void YGNodeStyleSetHeight(YGNodeRef node, float points) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Height, StyleSizeLength::points(points));
+      node, Dimension::Height, orAuto(StyleSizeLength::points(points)));
 }
 
 void YGNodeStyleSetHeightPercent(YGNodeRef node, float percent) {
   updateStyle<&Style::dimension, &Style::setDimension>(
-      node, Dimension::Height, StyleSizeLength::percent(percent));
+      node, Dimension::Height, orAuto(StyleSizeLength::percent(percent)));
 }
 
 void YGNodeStyleSetHeightAuto(YGNodeRef node) {
@@ -706,9 +706,14 @@ void YGNodeStyleSetGridTemplateColumn(
     size_t index,
     YGGridTrackType type,
     float value) {
-  resolveRef(node)->style().setGridTemplateColumnAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridTemplateColumns().size(),
+      "Grid template column index is out of range");
+  resolvedNode->style().setGridTemplateColumnAt(
       index, gridTrackSizeFromTypeAndValue(type, value));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridTemplateColumnMinMax(
@@ -718,12 +723,17 @@ void YGNodeStyleSetGridTemplateColumnMinMax(
     float minValue,
     YGGridTrackType maxType,
     float maxValue) {
-  resolveRef(node)->style().setGridTemplateColumnAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridTemplateColumns().size(),
+      "Grid template column index is out of range");
+  resolvedNode->style().setGridTemplateColumnAt(
       index,
       GridTrackSize::minmax(
           styleSizeLengthFromTypeAndValue(minType, minValue),
           styleSizeLengthFromTypeAndValue(maxType, maxValue)));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridTemplateColumnsAutoRepeat(
@@ -748,9 +758,14 @@ void YGNodeStyleSetGridTemplateRow(
     size_t index,
     YGGridTrackType type,
     float value) {
-  resolveRef(node)->style().setGridTemplateRowAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridTemplateRows().size(),
+      "Grid template row index is out of range");
+  resolvedNode->style().setGridTemplateRowAt(
       index, gridTrackSizeFromTypeAndValue(type, value));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridTemplateRowMinMax(
@@ -760,12 +775,17 @@ void YGNodeStyleSetGridTemplateRowMinMax(
     float minValue,
     YGGridTrackType maxType,
     float maxValue) {
-  resolveRef(node)->style().setGridTemplateRowAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridTemplateRows().size(),
+      "Grid template row index is out of range");
+  resolvedNode->style().setGridTemplateRowAt(
       index,
       GridTrackSize::minmax(
           styleSizeLengthFromTypeAndValue(minType, minValue),
           styleSizeLengthFromTypeAndValue(maxType, maxValue)));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridTemplateRowsAutoRepeat(
@@ -790,9 +810,14 @@ void YGNodeStyleSetGridAutoColumn(
     size_t index,
     YGGridTrackType type,
     float value) {
-  resolveRef(node)->style().setGridAutoColumnAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridAutoColumns().size(),
+      "Grid auto column index is out of range");
+  resolvedNode->style().setGridAutoColumnAt(
       index, gridTrackSizeFromTypeAndValue(type, value));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridAutoColumnMinMax(
@@ -802,12 +827,17 @@ void YGNodeStyleSetGridAutoColumnMinMax(
     float minValue,
     YGGridTrackType maxType,
     float maxValue) {
-  resolveRef(node)->style().setGridAutoColumnAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridAutoColumns().size(),
+      "Grid auto column index is out of range");
+  resolvedNode->style().setGridAutoColumnAt(
       index,
       GridTrackSize::minmax(
           styleSizeLengthFromTypeAndValue(minType, minValue),
           styleSizeLengthFromTypeAndValue(maxType, maxValue)));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 // GridAutoRows
@@ -822,9 +852,14 @@ void YGNodeStyleSetGridAutoRow(
     size_t index,
     YGGridTrackType type,
     float value) {
-  resolveRef(node)->style().setGridAutoRowAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridAutoRows().size(),
+      "Grid auto row index is out of range");
+  resolvedNode->style().setGridAutoRowAt(
       index, gridTrackSizeFromTypeAndValue(type, value));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 void YGNodeStyleSetGridAutoRowMinMax(
@@ -834,12 +869,17 @@ void YGNodeStyleSetGridAutoRowMinMax(
     float minValue,
     YGGridTrackType maxType,
     float maxValue) {
-  resolveRef(node)->style().setGridAutoRowAt(
+  auto resolvedNode = resolveRef(node);
+  yoga::assertFatalWithNode(
+      resolvedNode,
+      index < resolvedNode->style().gridAutoRows().size(),
+      "Grid auto row index is out of range");
+  resolvedNode->style().setGridAutoRowAt(
       index,
       GridTrackSize::minmax(
           styleSizeLengthFromTypeAndValue(minType, minValue),
           styleSizeLengthFromTypeAndValue(maxType, maxValue)));
-  resolveRef(node)->markDirtyAndPropagate();
+  resolvedNode->markDirtyAndPropagate();
 }
 
 // GridAutoFlow

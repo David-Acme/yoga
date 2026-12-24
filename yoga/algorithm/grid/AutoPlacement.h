@@ -22,6 +22,8 @@ struct AutoPlacement {
     int32_t rowStart;
     int32_t rowEnd;
     Node* node;
+    // The next area that a search can meet, while the algorithm runs
+    AutoPlacementItem* nextReachable = nullptr;
   };
 
   std::vector<AutoPlacementItem> gridItems;

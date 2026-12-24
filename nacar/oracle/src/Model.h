@@ -9,9 +9,11 @@
 
 #include <yoga/Yoga.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,38 @@ namespace nacar::oracle {
 
 inline constexpr std::size_t NO_NODE = std::numeric_limits<std::size_t>::max();
 
+/** By name, so that a Yoga without one of these flags still builds. */
+template <typename Errata>
+constexpr std::uint32_t historyErrataOf() {
+  std::uint32_t mask = 0;
+  if constexpr (requires { Errata::YGErrataPixelGridRoundingFeedsLayout; }) {
+    mask |= Errata::YGErrataPixelGridRoundingFeedsLayout;
+  }
+  if constexpr (requires { Errata::YGErrataCacheReusesNearbySizes; }) {
+    mask |= Errata::YGErrataCacheReusesNearbySizes;
+  }
+  if constexpr (requires { Errata::YGErrataFlexBasisKeptBetweenPasses; }) {
+    mask |= Errata::YGErrataFlexBasisKeptBetweenPasses;
+  }
+  return mask;
+}
+
+/** The errata that keep, on purpose, a layout that depends on earlier ones: a
+ * live tree may differ from a fresh one under them. */
+inline constexpr std::uint32_t HISTORY_ERRATA = historyErrataOf<YGErrata>();
+
+/** The errata that the configs of an extended run draw from: every flag that
+ * YGErrata names, less HISTORY_ERRATA unless `history`. */
+std::uint32_t errataMask(bool history);
+
+/** Extended pass: configs every tree draws from, their point scales, and the
+ * op buckets. */
+inline constexpr std::size_t CONFIG_POOL = 3;
+inline constexpr std::array<float, 6> CONFIG_SCALES =
+    {0.0F, 1.0F, 1.25F, 1.5F, 2.0F, 3.0F};
+inline constexpr std::size_t EXT_OP_COUNT = 16;
+inline constexpr std::size_t CLONE_OP = 13;
+
 /** One concrete mutation. The live tree and the model both interpret it. */
 enum class EditKind : std::uint8_t {
   NewNode,
@@ -32,7 +66,15 @@ enum class EditKind : std::uint8_t {
   Remove,
   Free,
   MarkDirty,
-  Layout
+  Layout,
+  SetConfig,
+  ConfigNew,
+  ConfigScale,
+  ConfigErrata,
+  SetNodeType,
+  EnsureOwned,
+  CloneStart,
+  CloneEnd
 };
 
 struct Edit {
@@ -47,6 +89,14 @@ struct Edit {
   float width = 0.0F;
   float height = 0.0F;
   bool rtl = false;
+  /** Extended pass: config index, config value, node type, and whether a
+   * layout checks the clone session's tree. */
+  std::size_t config = 0;
+  float scale = 0.0F;
+  std::uint32_t errata = 0;
+  std::uint32_t features = 0;
+  bool text = false;
+  bool inClone = false;
 };
 
 struct NodeState {
@@ -56,15 +106,25 @@ struct NodeState {
   std::vector<std::size_t> children;
   std::vector<Value> style;
   LeafParams leaf;
+  std::size_t config = 0;
+  bool text = false;
+  /** Clone session: still shared with the original tree, so a write copies it.
+   */
+  bool shared = false;
+};
+
+/** One entry of the extended pass's config pool. */
+struct ConfigState {
+  float scale = 1.0F;
+  std::uint32_t errata = 0;
+  std::uint32_t features = 0;
 };
 
 /** The authoritative description of the tree after each edit. */
 class Model {
  public:
-  Model(
-      std::uint8_t scaleIndex,
-      bool grid,
-      std::vector<std::size_t> dropped = {});
+  /** The empty model that planning `scenario` starts from. */
+  explicit Model(const Scenario& scenario);
 
   void apply(const Edit& edit);
 
@@ -93,6 +153,34 @@ class Model {
   bool grid() const {
     return grid_;
   }
+  /** A grid tree whose containers are mostly grid lanes, with the experimental
+   * feature on. */
+  bool lanes() const {
+    return lanes_;
+  }
+  /** The errata this run's configs draw from. */
+  std::uint32_t errataDrawn() const {
+    return errataDrawn_;
+  }
+
+  /** Copy for a clone session: every node but the root stays shared. */
+  Model cloneSession() const;
+  bool cloneMode() const {
+    return cloneMode_;
+  }
+  bool extended() const {
+    return extended_;
+  }
+  std::vector<ConfigState>& configs() {
+    return configs_;
+  }
+  const std::vector<ConfigState>& configs() const {
+    return configs_;
+  }
+  /** Continues the setting numbering of a clone session that has ended. */
+  void adoptSettings(const Model& other) {
+    settings_ = other.settings_;
+  }
 
   /** Counts one droppable style setting and tells whether it is dropped. */
   bool skipsNextSetting();
@@ -105,8 +193,13 @@ class Model {
   std::vector<NodeState> nodes_;
   std::uint8_t scaleIndex_;
   bool grid_;
+  bool lanes_;
+  std::uint32_t errataDrawn_;
   std::vector<std::size_t> dropped_;
+  bool extended_ = false;
   std::size_t settings_ = 0;
+  std::vector<ConfigState> configs_;
+  bool cloneMode_ = false;
 };
 
 /**
@@ -142,5 +235,32 @@ void planRoot(Model& model, std::uint64_t rootEntropy, std::vector<Edit>& out);
 /** Plans one step into edits, applying each to the model, and returns the
  * operation label used to cluster failures. */
 std::string planStep(Model& model, const Step& step, std::vector<Edit>& out);
+
+/** Plans an extended-pass scenario: the original tree and, between a clone
+ * step and its end, one clone session planned on a copy of the original. */
+class ExtPlanner {
+ public:
+  explicit ExtPlanner(const Scenario& scenario);
+
+  void planRoot(std::vector<Edit>& out);
+  /** Plans one step, including the layout that ends it. */
+  std::string planStep(const Step& step, std::vector<Edit>& out);
+
+  const Model& original() const {
+    return original_;
+  }
+  /** The clone session's model while a session is open, else nullptr. */
+  const Model* clone() const {
+    return clone_ ? &*clone_ : nullptr;
+  }
+  std::size_t settingCount() const;
+
+ private:
+  Model original_;
+  std::optional<Model> clone_;
+  std::size_t remaining_ = 0;
+  bool endPending_ = false;
+  std::uint64_t rootEntropy_;
+};
 
 } // namespace nacar::oracle

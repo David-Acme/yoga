@@ -89,7 +89,8 @@ void collapseEmptyAutoFitTracks(
     const GridTrackList& templateTracks,
     const GridTrackRepeat& repeat,
     AutoPlacement& autoPlacement,
-    Dimension dimension) {
+    Dimension dimension,
+    std::vector<int32_t>& lineAfterCollapse) {
   if (repeat.type != GridAutoRepeat::AutoFit ||
       !repeat.isWithin(templateTracks.size())) {
     return;
@@ -121,7 +122,7 @@ void collapseEmptyAutoFitTracks(
   }
 
   // The line before each track, once the collapsed tracks before it are gone
-  std::vector<int32_t> lineAfterCollapse(occupied.size() + 1);
+  lineAfterCollapse.resize(occupied.size() + 1);
   int32_t line = minStart;
   GridTrackList remainingTracks;
   remainingTracks.reserve(explicitTracks.size());

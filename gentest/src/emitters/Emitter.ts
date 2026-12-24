@@ -26,6 +26,7 @@ interface TestCase {
   rtlLayout: LayoutNode;
   experiments: string[];
   errata: string | null;
+  webDefaults: boolean;
   disabled: boolean;
 }
 
@@ -42,6 +43,7 @@ export class UnsupportedStyleError extends Error {}
 export default abstract class Emitter {
   protected lines: string[] = [];
   protected indents: string[] = [];
+  private webDefaults = false;
   protected indent: string;
 
   constructor(indent: string) {
@@ -84,6 +86,7 @@ export default abstract class Emitter {
     experiments: string[],
     errata: string | null,
     disabled: boolean,
+    webDefaults: boolean,
   ): void;
   abstract emitTestEpilogue(experiments: string[]): void;
   abstract emitTestTreePrologue(nodeName: string): void;
@@ -185,11 +188,13 @@ export default abstract class Emitter {
       const ltrTree = testCase.ltrLayout;
       const rtlTree = testCase.rtlLayout;
 
+      this.webDefaults = testCase.webDefaults;
       this.emitTestPrologue(
         testCase.name,
         testCase.experiments,
         testCase.errata,
         testCase.disabled,
+        testCase.webDefaults,
       );
 
       this.setupTestTree(ltrTree, 'root', null, undefined);
@@ -223,7 +228,7 @@ export default abstract class Emitter {
 
     const styles = parseStyleAttribute(node.styleAttr);
     const isRoot = parentName === null;
-    applyStyles(this, nodeName, styles, isRoot);
+    applyStyles(this, nodeName, styles, isRoot, this.webDefaults);
 
     if (parentName !== null && index !== undefined) {
       this.insertChild(parentName, nodeName, index);

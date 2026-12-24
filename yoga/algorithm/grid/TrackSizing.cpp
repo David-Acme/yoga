@@ -11,6 +11,8 @@
 #include <yoga/algorithm/Baseline.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
+#include <yoga/algorithm/PixelGrid.h>
 #include <yoga/algorithm/grid/GridLayout.h>
 #include <yoga/numeric/Comparison.h>
 #include <algorithm>
@@ -262,6 +264,14 @@ void TrackSizing::shimBaselineAlignedItems() {
         layoutMarkerData,
         depth,
         generationCount);
+    // This lays out the item even while its grid is only measured, and then no
+    // node above it says that its public layout was written over, to rounding
+    // or to the code that embeds Yoga
+    markRoundingStaleUpwards(item.node->getOwner());
+    for (auto* owner = item.node->getOwner(); owner != nullptr;
+         owner = owner->getOwner()) {
+      owner->setHasNewLayout(true);
+    }
 
     itemBaselines[i] = calculateBaseline(item.node) +
         item.node->style().computeInlineStartMargin(
@@ -1115,6 +1125,97 @@ float TrackSizing::maxContentContribution(
   return contribution;
 }
 
+TrackSizing::TakenContributions TrackSizing::takenContributions(
+    Dimension dimension,
+    size_t span) const {
+  const bool isWidth = dimension == Dimension::Width;
+  const auto& tracks = isWidth ? columnTracks : rowTracks;
+  const float containerSize =
+      isWidth ? containerInnerWidth : containerInnerHeight;
+  const bool isMaxContentConstraint =
+      (isWidth ? widthSizingMode : heightSizingMode) == SizingMode::MaxContent;
+  TakenContributions taken{.span = span};
+  // One more than the last track of each kind
+  size_t flexibleEnd = 0;
+  size_t intrinsicEnd = 0;
+  size_t maxContentEnd = 0;
+  size_t automaticMinimumEnd = 0;
+  for (size_t end = 1; end <= tracks.size(); end++) {
+    const auto& [minimum, maximum] = tracks[end - 1].trackSize;
+    const bool hasIntrinsicMinimum =
+        isIntrinsicSizingFunction(minimum, containerSize);
+    const bool hasIntrinsicMaximum =
+        isIntrinsicSizingFunction(maximum, containerSize);
+    if (isFlexibleSizingFunction(maximum)) {
+      flexibleEnd = end;
+    }
+    if (hasIntrinsicMinimum || hasIntrinsicMaximum) {
+      intrinsicEnd = end;
+    }
+    if (hasIntrinsicMaximum || minimum.isMaxContent() ||
+        (hasIntrinsicMinimum && isMaxContentConstraint)) {
+      maxContentEnd = end;
+    }
+    if (minimum.isAuto()) {
+      automaticMinimumEnd = end;
+    }
+    if (end < span) {
+      continue;
+    }
+
+    // The tracks of an item that ends here
+    const size_t start = end - span;
+    const bool isFlexible = flexibleEnd > start;
+    taken.any = taken.any || isFlexible || intrinsicEnd > start;
+    taken.maxContent = taken.maxContent ||
+        (isFlexible ? yoga::isUndefined(containerSize) : maxContentEnd > start);
+    // An item of several tracks has no automatic minimum size if one of them is
+    // flexible
+    taken.automaticMinimum = taken.automaticMinimum ||
+        (automaticMinimumEnd > start && (span == 1 || !isFlexible));
+  }
+  return taken;
+}
+
+TrackSizing::AnyTrackContributions TrackSizing::contributionsToAnyTrack(
+    const GridItem& item,
+    Dimension dimension,
+    const TakenContributions& taken) {
+  const bool isWidth = dimension == Dimension::Width;
+  const auto axis = isWidth ? FlexDirection::Row : FlexDirection::Column;
+  const auto& style = item.node->style();
+  const auto preferredSize = style.dimension(dimension);
+  const auto minSize = style.minDimension(dimension);
+  const bool hasPreferredSize =
+      !preferredSize.isAuto() && !preferredSize.isPercent();
+  const bool hasMinSize = minSize.isDefined() && !minSize.isAuto();
+
+  AnyTrackContributions contributions;
+  contributions.margin = style.computeMarginForAxis(axis, YGUndefined);
+  contributions.hasContentMinimum = !hasPreferredSize && !hasMinSize &&
+      style.overflow() == Overflow::Visible && taken.automaticMinimum;
+  if (hasPreferredSize || taken.maxContent || contributions.hasContentMinimum) {
+    contributions.maxContent = maxContentContribution(
+        item,
+        dimension,
+        calculateItemConstraints(item, YGUndefined, YGUndefined));
+  }
+  if (hasPreferredSize) {
+    contributions.minimum = contributions.maxContent;
+    return contributions;
+  }
+  contributions.minimum =
+      yoga::maxOrDefined(
+          hasMinSize ? style
+                           .resolvedMinDimension(
+                               direction, dimension, YGUndefined, YGUndefined)
+                           .unwrap()
+                     : 0.0f,
+          paddingAndBorderForAxis(item.node, axis, direction, YGUndefined)) +
+      contributions.margin;
+  return contributions;
+}
+
 // Minimum contribution: the smallest outer size the item can have
 // https://www.w3.org/TR/css-grid-1/#minimum-contribution
 
@@ -1398,10 +1499,10 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Justify::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        // Without tracks, as when auto-fit collapses them all, the lines are
+        // at the center
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Justify::SpaceEvenly:
@@ -1436,10 +1537,8 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Align::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Align::SpaceEvenly:
@@ -1476,6 +1575,8 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
       item, containingBlockWidth, containingBlockHeight);
 }
 
+// Flattened: runs for every grid item
+YOGA_FLATTEN
 TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
     const GridItem& item,
     float containingBlockWidth,
@@ -1544,9 +1645,8 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
   auto justifySelf = resolveChildJustification(node, item.node);
   auto alignSelf = resolveChildAlignment(node, item.node);
 
-  bool hasMarginInlineAuto = item.node->style().inlineStartMarginIsAuto(
-                                 FlexDirection::Row, direction) ||
-      item.node->style().inlineEndMarginIsAuto(FlexDirection::Row, direction);
+  bool hasMarginInlineAuto =
+      hasAutoMarginOnAxis(node, item.node, FlexDirection::Row, direction);
   bool hasMarginBlockAuto = item.node->style().inlineStartMarginIsAuto(
                                 FlexDirection::Column, direction) ||
       item.node->style().inlineEndMarginIsAuto(
@@ -1589,8 +1689,12 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           resolvedHeight * aspectRatio,
           containingBlockWidth,
           containingBlockWidth);
-      availableWidth = resolvedWidth + marginInline;
-      itemWidthSizingMode = SizingMode::StretchFit;
+      // An infinite transfer that no maximum bounds is not a size
+      if (!yoga::isinf(resolvedWidth) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+        availableWidth = resolvedWidth + marginInline;
+        itemWidthSizingMode = SizingMode::StretchFit;
+      }
     } else if (
         itemWidthSizingMode == SizingMode::StretchFit &&
         itemHeightSizingMode != SizingMode::StretchFit) {
@@ -1602,8 +1706,11 @@ TrackSizing::ItemConstraint TrackSizing::calculateItemConstraints(
           resolvedHeight,
           containingBlockHeight,
           containingBlockWidth);
-      availableHeight = resolvedHeight + marginBlock;
-      itemHeightSizingMode = SizingMode::StretchFit;
+      if (!yoga::isinf(resolvedHeight) ||
+          item.node->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)) {
+        availableHeight = resolvedHeight + marginBlock;
+        itemHeightSizingMode = SizingMode::StretchFit;
+      }
     }
   }
 

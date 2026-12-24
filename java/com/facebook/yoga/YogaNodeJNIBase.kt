@@ -90,8 +90,8 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
       return
     }
     val list = checkNotNull(children) { "YogaNode does not have children" }
-    list.removeAt(position)
-    list.add(position, newChild)
+    val previous = list.set(position, newChild)
+    if (previous.owner === this && list.none { it === previous }) previous.owner = null
     newChild.owner = this
     YogaNative.jni_YGNodeSwapChildJNI(nativePointer, newChild.nativePointer, position)
   }
@@ -137,7 +137,7 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
                 "Trying to remove a child of a YogaNode that does not have children",
             )
     val child = childList.removeAt(i)
-    child.owner = null
+    if (child.owner === this) child.owner = null
     YogaNative.jni_YGNodeRemoveChildJNI(nativePointer, child.nativePointer)
     return child
   }
@@ -539,7 +539,12 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
       YogaNative.jni_YGNodeStyleSetAspectRatioJNI(nativePointer, value)
     }
 
+  // The native function is one for every Java function, so core sees that it
+  // changed only when it is taken away first
   override fun setMeasureFunction(measureFunction: YogaMeasureFunction?) {
+    if (this.measureFunction != null && this.measureFunction !== measureFunction) {
+      YogaNative.jni_YGNodeSetHasMeasureFuncJNI(nativePointer, false)
+    }
     this.measureFunction = measureFunction
     YogaNative.jni_YGNodeSetHasMeasureFuncJNI(nativePointer, measureFunction != null)
   }
@@ -549,6 +554,9 @@ public abstract class YogaNodeJNIBase : YogaNode, Cloneable {
   }
 
   override fun setMinContentMeasureFunction(measureFunction: YogaMeasureFunction?) {
+    if (minContentMeasureFunction != null && minContentMeasureFunction !== measureFunction) {
+      YogaNative.jni_YGNodeSetHasMinContentMeasureFuncJNI(nativePointer, false)
+    }
     this.minContentMeasureFunction = measureFunction
     YogaNative.jni_YGNodeSetHasMinContentMeasureFuncJNI(nativePointer, measureFunction != null)
   }

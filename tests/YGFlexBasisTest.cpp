@@ -18,7 +18,9 @@ static YGSize measureAndCount(
   return YGSize{.width = 100, .height = 10};
 }
 
-TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
+// The item cannot shrink, so its contribution to the row's width is its flex
+// basis, with and without WebFlexBasis, as in Chrome.
+TEST(YogaTest, flex_basis_in_content_sized_row_counts_for_the_row) {
   YGConfigRef config = YGConfigNew();
 
   YGNodeRef root = YGNodeNewWithConfig(config);
@@ -34,7 +36,7 @@ TEST(YogaTest, flex_basis_in_content_sized_row_needs_web_flex_basis) {
   YGNodeInsertChild(root_child0, root_child0_child0, 0);
 
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
-  ASSERT_FLOAT_EQ(100, YGNodeLayoutGetWidth(root_child0));
+  ASSERT_FLOAT_EQ(300, YGNodeLayoutGetWidth(root_child0));
 
   YGConfigSetExperimentalFeatureEnabled(
       config, YGExperimentalFeatureWebFlexBasis, true);
@@ -79,6 +81,54 @@ TEST(YogaTest, flex_from_clamped_flex_basis_by_default) {
   ASSERT_FLOAT_EQ(100, YGNodeLayoutGetHeight(root_child1));
 
   YGNodeFreeRecursive(root);
+
+  YGConfigFree(config);
+}
+
+// A pass that only measures a line skips the flex step. It then centres or ends
+// the items in the space their clamped sizes leave, not the space they would
+// flex from. Chrome 159 makes the column 60 wide, and 0 was given.
+TEST(YogaTest, measured_line_justifies_in_the_space_its_clamped_items_leave) {
+  YGConfigRef config = YGConfigNew();
+  YGConfigSetErrata(config, YGErrataNone);
+
+  for (const auto& [justify, itemLeft] :
+       {std::pair{YGJustifyCenter, -20.0f},
+        std::pair{YGJustifyFlexEnd, -40.0f}}) {
+    YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(root, YGFlexDirectionRow);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+
+    YGNodeRef column = YGNodeNewWithConfig(config);
+    YGNodeStyleSetAlignItems(column, YGAlignFlexStart);
+    YGNodeInsertChild(root, column, 0);
+
+    YGNodeRef row = YGNodeNewWithConfig(config);
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetMaxWidth(row, 60);
+    YGNodeStyleSetHeight(row, 50);
+    YGNodeStyleSetJustifyContent(row, justify);
+    YGNodeInsertChild(column, row, 0);
+
+    YGNodeRef item = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(item, 300);
+    YGNodeStyleSetMaxWidth(item, 100);
+    YGNodeStyleSetFlexShrink(item, 1);
+    YGNodeInsertChild(row, item, 0);
+
+    YGNodeRef content = YGNodeNewWithConfig(config);
+    YGNodeStyleSetWidth(content, 100);
+    YGNodeStyleSetHeight(content, 5);
+    YGNodeInsertChild(item, content, 0);
+
+    YGNodeCalculateLayout(root, 400, YGUndefined, YGDirectionLTR);
+    EXPECT_FLOAT_EQ(60, YGNodeLayoutGetWidth(column));
+    EXPECT_FLOAT_EQ(60, YGNodeLayoutGetWidth(row));
+    EXPECT_FLOAT_EQ(100, YGNodeLayoutGetWidth(item));
+    EXPECT_FLOAT_EQ(itemLeft, YGNodeLayoutGetLeft(item));
+
+    YGNodeFreeRecursive(root);
+  }
 
   YGConfigFree(config);
 }
@@ -428,8 +478,9 @@ TEST(
   YGConfigFree(config);
 }
 
-// A row whose minimum width is above its maximum width keeps its items' flex
-// bases, as it does without this handling of contributions.
+// A row whose minimum width is above its maximum width is as wide as the
+// minimum. With the errata it is as wide as the maximum and keeps its items'
+// flex bases, as it does without this handling of contributions.
 TEST(
     YogaTest,
     flex_basis_length_in_row_with_conflicting_bounds_keeps_flex_basis) {
@@ -467,6 +518,14 @@ TEST(
   YGNodeStyleSetHeight(root_child0_child1_child0, 10);
   YGNodeInsertChild(root_child0_child1, root_child0_child1_child0, 0);
 
+  YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  ASSERT_FLOAT_EQ(80, YGNodeLayoutGetWidth(root_child0));
+
+  YGConfigSetErrata(
+      config,
+      static_cast<YGErrata>(
+          YGConfigGetErrata(config) |
+          YGErrataMaxDimensionOverridesMinDimension));
   YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
   ASSERT_FLOAT_EQ(40, YGNodeLayoutGetWidth(root_child0));
 
@@ -591,7 +650,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(item));
   ASSERT_NE(nullptr, context.clone);
 
-  // Two flexible children keep the clone's cached basis in use
+  // With two flexible children, the clone takes its basis from this request and
+  // not the one stored for a sole item. Chrome gives 50 to each.
   const auto cloneOwner = YGNodeNew();
   YGNodeStyleSetFlexDirection(cloneOwner, YGFlexDirectionRow);
   const auto peer = YGNodeNew();
@@ -600,7 +660,8 @@ TEST(YogaTest, sole_fractional_item_refreshes_basis_after_earlier_measure) {
   YGNodeInsertChild(cloneOwner, context.clone, 0);
   YGNodeInsertChild(cloneOwner, peer, 1);
   YGNodeCalculateLayout(cloneOwner, 100, YGUndefined, YGDirectionLTR);
-  EXPECT_FLOAT_EQ(40, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(context.clone));
+  EXPECT_FLOAT_EQ(50, YGNodeLayoutGetWidth(peer));
 
   YGNodeFreeRecursive(cloneOwner);
   YGNodeFreeRecursive(root);

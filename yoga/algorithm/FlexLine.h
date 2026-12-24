@@ -7,7 +7,9 @@
 
 #pragma once
 
-#include <vector>
+#include <array>
+#include <memory>
+#include <span>
 
 #include <yoga/Yoga.h>
 #include <yoga/algorithm/OrderedChildren.h>
@@ -36,6 +38,9 @@ struct FlexLineRunningLayout {
   // Set with remainingFreeSpace, before the free space is distributed.
   FlexFactorInUse flexFactorInUse{FlexFactorInUse::None};
 
+  // Whether an item of the line got a processed cross size for `max-content`
+  bool hasMaxContentCrossSize{false};
+
   // The size of the mainDim for the row after considering size, padding, margin
   // and border of flex items. This is used to calculate maxLineDim after going
   // through all the rows to decide on the main axis size of owner.
@@ -46,11 +51,48 @@ struct FlexLineRunningLayout {
   float crossDim{0.0f};
 };
 
+// Storage for the items of the flex lines of one container. Lines are laid out
+// one after another, and each line is dead before the next one is collected,
+// so one buffer serves every line of a flex pass. A container with up to
+// kInlineCapacity children keeps them inline and allocates nothing.
+class FlexLineItems {
+ public:
+  static constexpr size_t kInlineCapacity = 16;
+
+  explicit FlexLineItems(size_t capacity) : capacity_{capacity} {
+    if (capacity > kInlineCapacity) {
+      heap_ = std::allocator<yoga::Node*>{}.allocate(capacity);
+    }
+  }
+
+  FlexLineItems(const FlexLineItems&) = delete;
+  FlexLineItems& operator=(const FlexLineItems&) = delete;
+
+  ~FlexLineItems() {
+    if (heap_ != nullptr) {
+      std::allocator<yoga::Node*>{}.deallocate(heap_, capacity_);
+    }
+  }
+
+  yoga::Node** data() {
+    return heap_ != nullptr ? heap_ : inline_.data();
+  }
+
+  size_t capacity() const {
+    return capacity_;
+  }
+
+ private:
+  yoga::Node** heap_ = nullptr;
+  size_t capacity_;
+  std::array<yoga::Node*, kInlineCapacity> inline_;
+};
+
 struct FlexLine {
   // List of children which are part of the line flow. This means they are not
   // positioned absolutely, or with `display: "none"`, and do not overflow the
   // available dimensions.
-  const std::vector<yoga::Node*> itemsInFlow{};
+  const std::span<yoga::Node* const> itemsInFlow{};
 
   // Accumulation of the dimensions and margin of all the children on the
   // current line. This will be used in order to either set the dimensions of
@@ -58,12 +100,30 @@ struct FlexLine {
   // the flexible children.
   const float sizeConsumed{0.0f};
 
+  // Whether the minimum or maximum of an item changes its flex base size. If
+  // not, every item starts to flex from its flex base size.
+  const bool hasClampedItem{false};
+
   // Number of edges along the line flow with an auto margin.
   const size_t numberOfAutoMargins{0};
 
   // Layout information about the line computed in steps after line-breaking
   FlexLineRunningLayout layout{};
 };
+
+// Records on the visit of `container` which sizes of its owner the minimum and
+// maximum main sizes of its items read. calculateFlexLine() does it for the
+// items of its line
+void recordItemOwnerReads(yoga::Node* container, FlexDirection mainAxis);
+
+// How many of the item's main-axis margins are auto, read in the direction
+// that places them
+size_t countAutoMargins(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    FlexDirection mainAxis,
+    Direction direction,
+    Direction ownerDirection);
 
 // Calculates where a line starting at a given child should break, returning
 // information about the collective children on the line and leaving the
@@ -81,7 +141,8 @@ FlexLine calculateFlexLine(
     float availableInnerMainDim,
     OrderedChildren::Iterator& iterator,
     OrderedChildren::Iterator childrenEnd,
-    size_t lineCount);
+    size_t lineCount,
+    FlexLineItems& items);
 
 void alignFlexLines(
     yoga::Node* node,
@@ -103,5 +164,24 @@ void alignFlexLines(
     LayoutData& layoutMarkerData,
     uint32_t depth,
     uint32_t generationCount);
+
+// Sets the node's overflow flag for a line with negative free space, unless
+// float rounding explains the deficit and the items' sizes, summed in double,
+// fit the line
+void setFlexLineOverflow(
+    yoga::Node* node,
+    const FlexLine& line,
+    FlexDirection mainAxis,
+    float innerMainSize,
+    float innerWidth);
+
+// The leading offset that auto margins give an item on the cross axis, or
+// undefined when it has none there. `freeSpace` may be negative
+FloatOptional crossAxisAutoMarginOffset(
+    const yoga::Node* node,
+    const yoga::Node* child,
+    FlexDirection crossAxis,
+    Direction direction,
+    float freeSpace);
 
 } // namespace facebook::yoga

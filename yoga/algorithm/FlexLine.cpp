@@ -5,12 +5,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+
 #include <yoga/Yoga.h>
 
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/Baseline.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexBasis.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/FlexLine.h>
@@ -18,6 +23,65 @@
 
 namespace facebook::yoga {
 
+// The bits of Style::ownerReads() that an item's limits can read through
+static constexpr uint8_t kItemBits = Style::kBoundWidthPercent |
+    Style::kBoundHeightPercent | Style::kSizeWidthPercent |
+    Style::kSizeHeightPercent | Style::kPaddingInBoundWidth |
+    Style::kPaddingInBoundHeight;
+
+// Style::ownerReads() of a flex item, less its percentage sizes where nothing
+// reads them: only the automatic minimum does
+static uint8_t itemOwnerReads(const yoga::Node* const child) {
+  uint8_t reads = child->style().ownerReads();
+  constexpr uint8_t percentSizes =
+      Style::kSizeWidthPercent | Style::kSizeHeightPercent;
+  if ((reads & percentSizes) != 0 &&
+      child->hasErrata(Errata::MinSizeUndefinedInsteadOfAuto)) {
+    reads = static_cast<uint8_t>(reads & ~percentSizes);
+  }
+  return reads;
+}
+
+// Records on the visit of `container` which sizes of its owner the minimum and
+// maximum main sizes of its items read, from the OR of itemOwnerReads()
+static void addItemOwnerReads(
+    yoga::Node* const container,
+    const FlexDirection mainAxis,
+    const uint8_t itemReads) {
+  const int axis = isRow(mainAxis) ? 0 : 1;
+  uint8_t reuse = 0;
+  if ((itemReads &
+       ((Style::kBoundWidthPercent | Style::kSizeWidthPercent) << axis)) != 0) {
+    reuse = static_cast<uint8_t>(CachedMeasurement::kReadsOwnerWidth << axis);
+  }
+  // Padding resolves against the owner's width on both axes
+  if ((itemReads & (Style::kPaddingInBoundWidth << axis)) != 0) {
+    reuse |= CachedMeasurement::kReadsOwnerWidth;
+  }
+  // Without bit 7 the items resolve against the container's own size
+  if (reuse != 0 &&
+      container->hasErrata(
+          Errata::FlexItemPercentMinMaxAgainstContainerOwner) &&
+      !container->hasErrata(Errata::CacheReusesNearbySizes)) {
+    container->getLayout().addVisitReuse(reuse);
+  }
+}
+
+void recordItemOwnerReads(
+    yoga::Node* const container,
+    const FlexDirection mainAxis) {
+  uint8_t itemReads = 0;
+  for (const yoga::Node* const child : container->getLayoutChildren()) {
+    if (child->style().display() != Display::None &&
+        child->style().positionType() != PositionType::Absolute) {
+      itemReads |= itemOwnerReads(child);
+    }
+  }
+  addItemOwnerReads(container, mainAxis, itemReads);
+}
+
+// Flattened: runs for every flex line
+YOGA_FLATTEN
 FlexLine calculateFlexLine(
     yoga::Node* const node,
     const Direction ownerDirection,
@@ -27,9 +91,10 @@ FlexLine calculateFlexLine(
     const float availableInnerMainDim,
     OrderedChildren::Iterator& iterator,
     const OrderedChildren::Iterator childrenEnd,
-    const size_t lineCount) {
-  std::vector<yoga::Node*> itemsInFlow;
-  itemsInFlow.reserve(node->getChildCount());
+    const size_t lineCount,
+    FlexLineItems& items) {
+  yoga::Node** const itemsInFlow = items.data();
+  size_t itemCount = 0;
 
   float sizeConsumed = 0.0f;
   float totalFlexGrowFactors = 0.0f;
@@ -38,6 +103,8 @@ FlexLine calculateFlexLine(
   yoga::Node* firstElementInLine = nullptr;
 
   float sizeConsumedIncludingMinConstraint = 0;
+  bool hasClampedItem = false;
+  uint8_t itemReads = 0;
   const Direction direction = node->resolveDirection(ownerDirection);
   const FlexDirection mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
@@ -57,14 +124,13 @@ FlexLine calculateFlexLine(
       firstElementInLine = child;
     }
 
-    if (child->style().flexStartMarginIsAuto(mainAxis, ownerDirection)) {
-      numberOfAutoMargins++;
-    }
-    if (child->style().flexEndMarginIsAuto(mainAxis, ownerDirection)) {
-      numberOfAutoMargins++;
+    if (child->style().hasAutoMargin()) {
+      numberOfAutoMargins +=
+          countAutoMargins(node, child, mainAxis, direction, ownerDirection);
     }
 
     child->setLineIndex(lineCount);
+    itemReads |= child->style().ownerReads();
     const float childMarginMainAxis =
         child->style().computeMarginForAxis(mainAxis, availableInnerWidth);
     const float childLeadingGapMainAxis =
@@ -99,7 +165,7 @@ FlexLine calculateFlexLine(
     // container sized for one line with its items laid out on two.
     if (requiredMainDim > availableInnerMainDim &&
         !yoga::inexactEquals(requiredMainDim, availableInnerMainDim) &&
-        isNodeFlexWrap && !itemsInFlow.empty()) {
+        isNodeFlexWrap && itemCount != 0) {
       break;
     }
 
@@ -107,6 +173,13 @@ FlexLine calculateFlexLine(
         childMarginMainAxis + childLeadingGapMainAxis;
     sizeConsumed += flexBasisWithMinAndMaxConstraints + childMarginMainAxis +
         childLeadingGapMainAxis;
+
+    // Two undefined sizes differ too, which only takes the longer way. A branch
+    // costs Clang fewer instructions here than combining the result
+    if (flexBasisWithMinAndMaxConstraints !=
+        child->getLayout().computedFlexBasis.unwrap()) [[unlikely]] {
+      hasClampedItem = true;
+    }
 
     if (child->isNodeFlexible()) {
       totalFlexGrowFactors += child->resolveFlexGrow();
@@ -117,7 +190,18 @@ FlexLine calculateFlexLine(
           child->getLayout().computedFlexBasis.unwrap();
     }
 
-    itemsInFlow.push_back(child);
+    assert(itemCount < items.capacity());
+    itemsInFlow[itemCount++] = child;
+  }
+
+  // Few lines have an item with such a percentage: look at each one only then.
+  // The one that did not fit is the first of the next line
+  if ((itemReads & kItemBits) != 0) [[unlikely]] {
+    uint8_t reads = 0;
+    for (size_t i = 0; i < itemCount; i++) {
+      reads |= itemOwnerReads(itemsInFlow[i]);
+    }
+    addItemOwnerReads(node, mainAxis, reads);
   }
 
   // The total flex factor needs to be floored to 1.
@@ -131,8 +215,9 @@ FlexLine calculateFlexLine(
   }
 
   return FlexLine{
-      .itemsInFlow = std::move(itemsInFlow),
+      .itemsInFlow = std::span<yoga::Node* const>{itemsInFlow, itemCount},
       .sizeConsumed = sizeConsumed,
+      .hasClampedItem = hasClampedItem,
       .numberOfAutoMargins = numberOfAutoMargins,
       .layout = FlexLineRunningLayout{
           totalFlexGrowFactors,
@@ -216,6 +301,13 @@ void alignFlexLines(
             remainingAlignContentDim / static_cast<float>(lineCount - 1);
       }
       break;
+    case Align::Start:
+    case Align::End:
+      // The writing mode's edges. LegacyFlexLines takes neither
+      if (toFlexCrossAlignment(node, alignContent) == Align::FlexEnd) {
+        currentLead += remainingAlignContentDim;
+      }
+      break;
     default:
       break;
   }
@@ -282,10 +374,12 @@ void alignFlexLines(
                 crossAxis, direction, availableInnerCrossDim);
         const bool respectCrossSize = aspectRatioRespectsCrossSize(child);
         if (respectCrossSize) {
-          const bool autoStart =
-              child->style().flexStartMarginIsAuto(crossAxis, direction);
-          const bool autoEnd =
-              child->style().flexEndMarginIsAuto(crossAxis, direction);
+          const Direction autoMarginDirection =
+              resolveAutoMarginDirection(node, child, direction);
+          const bool autoStart = child->style().flexStartMarginIsAuto(
+              crossAxis, autoMarginDirection);
+          const bool autoEnd = child->style().flexEndMarginIsAuto(
+              crossAxis, autoMarginDirection);
           if (autoStart || autoEnd) {
             const float freeSpace = yoga::maxOrDefined(
                 0.0f,
@@ -294,25 +388,44 @@ void alignFlexLines(
             const float offset =
                 autoStart ? (autoEnd ? freeSpace / 2 : freeSpace) : 0.0f;
             child->setLayoutPosition(
-                lineStart + marginStart + offset, flexStartEdge(crossAxis));
+                lineStart +
+                    child->style().computeFlexStartMargin(
+                        crossAxis, autoMarginDirection, availableInnerWidth) +
+                    offset,
+                flexStartEdge(crossAxis));
+            collectHadOverflow(node, child);
             continue;
           }
         }
-        switch (resolveChildAlignment(node, child)) {
+        const auto placeAtLineStart = [&] {
+          child->setLayoutPosition(
+              lineStart + marginStart, flexStartEdge(crossAxis));
+        };
+        const auto placeAtLineEnd = [&] {
+          child->setLayoutPosition(
+              lineStart + lineHeight - marginEnd -
+                  child->getLayout().measuredDimension(dimension(crossAxis)),
+              flexStartEdge(crossAxis));
+        };
+        const Align itemAlign = resolveChildAlignment(node, child);
+        switch (itemAlign) {
           case Align::Start:
-          case Align::End:
-            // Not yet implemented
+          case Align::End: {
+            // The writing mode's edges. LegacyFlexLines takes neither
+            const Align flexAlign = toFlexCrossAlignment(node, itemAlign);
+            if (flexAlign == Align::FlexStart) {
+              placeAtLineStart();
+            } else if (flexAlign == Align::FlexEnd) {
+              placeAtLineEnd();
+            }
             break;
+          }
           case Align::FlexStart: {
-            child->setLayoutPosition(
-                lineStart + marginStart, flexStartEdge(crossAxis));
+            placeAtLineStart();
             break;
           }
           case Align::FlexEnd: {
-            child->setLayoutPosition(
-                lineStart + lineHeight - marginEnd -
-                    child->getLayout().measuredDimension(dimension(crossAxis)),
-                flexStartEdge(crossAxis));
+            placeAtLineEnd();
             break;
           }
           case Align::Center: {
@@ -387,11 +500,81 @@ void alignFlexLines(
           case Align::SpaceEvenly:
             break;
         }
+        collectHadOverflow(node, child);
       }
     }
 
     currentLead = currentLead + leadPerLine + lineHeight;
   }
+}
+
+void setFlexLineOverflow(
+    yoga::Node* node,
+    const FlexLine& line,
+    FlexDirection mainAxis,
+    float innerMainSize,
+    float innerWidth) {
+  // Recheck only a deficit of about what rounding explains: one float step,
+  // at the larger of the line's size and its items' sum, per item plus one
+  const float size = std::max(innerMainSize, line.sizeConsumed);
+  const float step = size - std::nextafter(size, 0.0f);
+  if (std::isfinite(step) &&
+      -line.layout.remainingFreeSpace <=
+          step * static_cast<float>(line.itemsInFlow.size() + 1)) {
+    // Add the items' final sizes in double to avoid accumulating float error
+    double used = 0.0;
+    if (line.itemsInFlow.size() > 1) {
+      const float gap =
+          node->style().computeGapForAxis(mainAxis, innerMainSize);
+      used = static_cast<double>(gap) *
+          static_cast<double>(line.itemsInFlow.size() - 1);
+    }
+    for (const auto* child : line.itemsInFlow) {
+      used += child->getLayout().measuredDimension(dimension(mainAxis));
+      used += child->style().computeMarginForAxis(mainAxis, innerWidth);
+    }
+
+    // Allow one step for rounding in the inputs
+    if (used - innerMainSize <= step) {
+      return;
+    }
+  }
+  node->setLayoutHadOverflow(true);
+}
+
+FloatOptional crossAxisAutoMarginOffset(
+    const yoga::Node* const node,
+    const yoga::Node* const child,
+    const FlexDirection crossAxis,
+    const Direction direction,
+    const float freeSpace) {
+  const Direction autoMarginDirection =
+      resolveAutoMarginDirection(node, child, direction);
+  const bool autoStart =
+      child->style().flexStartMarginIsAuto(crossAxis, autoMarginDirection);
+  const bool autoEnd =
+      child->style().flexEndMarginIsAuto(crossAxis, autoMarginDirection);
+  if (!autoStart && !autoEnd) {
+    return FloatOptional{};
+  }
+  const float space = yoga::maxOrDefined(0.0f, freeSpace);
+  return FloatOptional{autoStart ? (autoEnd ? space / 2 : space) : 0.0f};
+}
+
+size_t countAutoMargins(
+    const yoga::Node* const node,
+    const yoga::Node* const child,
+    const FlexDirection mainAxis,
+    const Direction direction,
+    const Direction ownerDirection) {
+  const Direction autoMarginDirection =
+      node->hasErrata(Errata::FlexAutoMarginUsesContainerDirection)
+      ? ownerDirection
+      : child->resolveDirection(direction);
+  return static_cast<size_t>(child->style().flexStartMarginIsAuto(
+             mainAxis, autoMarginDirection)) +
+      static_cast<size_t>(
+             child->style().flexEndMarginIsAuto(mainAxis, autoMarginDirection));
 }
 
 } // namespace facebook::yoga

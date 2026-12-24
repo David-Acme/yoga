@@ -14,6 +14,8 @@
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/Cache.h>
 #include <yoga/algorithm/FlexBasis.h>
+#include <yoga/algorithm/GridContainer.h>
+#include <yoga/algorithm/LayoutEdges.h>
 
 namespace facebook::yoga {
 
@@ -30,21 +32,23 @@ inline bool hasMemoizedMinContent(
           .minContentGeneration[yoga::to_underlying(axisDimension)];
   return memoizedGeneration == generationCount ||
       (memoizedGeneration != 0 &&
-       !isCacheStale(node, ownerDirection, generationCount));
+       !isCacheStale(
+           node, ownerDirection, generationCount, configEpoch(), false));
 }
 
-// A min-content size, and whether the walk behind it resolved a percentage
-// against the owner's width: the node's padding, or a padding or margin below
-// it, on either axis.
+// A min-content size, and whether the walk behind it read the owner's width:
+// for a height, a measured leaf or a percentage padding or margin below the
+// node. The node's own percentage padding is not counted:
+// computeChildMinContentContribution(), the only reader of the flag, adds it.
 struct MinContentSize {
   float size;
   bool resolvesAgainstOwnerWidth;
 };
 
-// The min-content of a leaf with a measure function: its memoized measurement,
-// which leaves out its padding and border, with them added. A height measured
-// at the leaf's width depends on the owner's width as well.
-inline MinContentSize leafMinContentSize(
+// The memoized min-content of `node`, which leaves out its padding and border,
+// with them added at this owner width: so only what the content itself read of
+// the owner width ties the memo to it.
+inline MinContentSize memoizedMinContentSize(
     const yoga::Node* const node,
     const FlexDirection requestedAxis,
     const Direction ownerDirection,
@@ -58,8 +62,7 @@ inline MinContentSize leafMinContentSize(
   const Dimension axisDimension = dimension(requestedAxis);
   return {
       layout.minContent[yoga::to_underlying(axisDimension)] + paddingAndBorder,
-      node->style().hasPercentPadding() ||
-          layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
+      layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
 }
 
 // The min-content of `node` that reading it gives, without writing to it: a
@@ -93,16 +96,12 @@ inline std::optional<MinContentSize> readMinContentMainSize(
   if (!hasMemoizedMinContent(
           node, axisDimension, ownerDirection, generationCount) ||
       (layout.minContentResolvesAgainstOwnerWidth(axisDimension) &&
-       !yoga::inexactEquals(
-           layout.minContentOwnerWidth[axisIndex], ownerWidth))) {
+       !isSameCachedSize(
+           node, layout.minContentOwnerWidth[axisIndex], ownerWidth))) {
     return std::nullopt;
   }
-  if (node->hasMeasureFunc()) {
-    return leafMinContentSize(node, requestedAxis, ownerDirection, ownerWidth);
-  }
-  return MinContentSize{
-      layout.minContent[axisIndex],
-      layout.minContentResolvesAgainstOwnerWidth(axisDimension)};
+  return memoizedMinContentSize(
+      node, requestedAxis, ownerDirection, ownerWidth);
 }
 
 template <bool trackOwnerWidth>
@@ -177,22 +176,31 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     // measurers naturally answer with longest-word width. A min-content
     // height is the height the content takes at the box's width (css-sizing-3
     // §2.1), so the leaf is measured at its width with no limit on its height.
-    const float width = wantRow
-        ? 0.0f
-        : contentWidthUnderOwner(
-              node, node->resolveDirection(ownerDirection), ownerWidth);
+    const Direction direction = node->resolveDirection(ownerDirection);
+    const float width =
+        wantRow ? 0.0f : contentWidthUnderOwner(node, direction, ownerWidth);
     const MeasureMode widthMode =
         yoga::isDefined(width) ? MeasureMode::AtMost : MeasureMode::Undefined;
+    // This probe is not a visit. Its callback still gets the direction and the
+    // edges of this call, and the previous ones are put back: the walk also
+    // reaches nodes that no visit writes again, such as display: contents ones.
+    const Direction laidOutDirection = layout.direction();
+    const LayoutResults::Edges laidOutEdges = layout.edges();
+    node->setLayoutDirection(direction);
+    refreshLayoutEdges(node, ownerDirection, ownerWidth);
     const YGSize size = node->hasMinContentMeasureFunc()
         ? node->measureMinContent(
               width, widthMode, YGUndefined, MeasureMode::Undefined)
         : node->measure(width, widthMode, YGUndefined, MeasureMode::Undefined);
+    node->setLayoutDirection(laidOutDirection);
+    layout.setEdges(laidOutEdges);
     layout.minContent[axisIndex] = wantRow ? size.width : size.height;
     layout.minContentOwnerWidth[axisIndex] = ownerWidth;
     layout.setMinContentResolvesAgainstOwnerWidth(
         dimension(requestedAxis), !wantRow);
     layout.minContentGeneration[axisIndex] = generationCount;
-    return leafMinContentSize(node, requestedAxis, ownerDirection, ownerWidth);
+    return memoizedMinContentSize(
+        node, requestedAxis, ownerDirection, ownerWidth);
   }
 
   const Direction direction = node->resolveDirection(ownerDirection);
@@ -200,25 +208,32 @@ inline MinContentSize measureOrWalkMinContentMainSize(
   // counts. A wrapping row can put each child on a line of its own, so its
   // largest child counts along it too (css-flexbox-1 §9.9.1). A wrapping
   // column still adds up: Chrome finds a min-content height by layout at an
-  // indefinite height, where nothing wraps.
-  const bool childrenAddUp = isRow(node->style().flexDirection()) == wantRow &&
-      (node->style().flexWrap() == Wrap::NoWrap || !wantRow);
+  // indefinite height, where nothing wraps. A grid container reads neither
+  // property: its items are taken to make one row or one column, which leaves
+  // out the other tracks of a grid with several of both.
+  const bool isGrid = isGridContainer(node);
+  const bool childrenAddUp =
+      (isGrid ? isOneRowGrid(node) : isRow(node->style().flexDirection())) ==
+          wantRow &&
+      (isGrid || node->style().flexWrap() == Wrap::NoWrap || !wantRow);
 
+  // A percentage in a child's padding or margin resolves against the node's
+  // content width: in a row walk, the size being found, so it counts as zero
+  // (css-sizing-3 §5.2.1).
+  //
   // A height measured at a leaf's width needs the width of each box above the
   // leaf. A column's children are walked against its content width, which a
   // stretched child fills. A row's children share its width by their content,
   // which the walk does not know, so they are walked against no width and
   // their text is as tall as it is unwrapped, the least it can be.
-  float childOwnerWidth = ownerWidth;
-  if (!wantRow) {
-    childOwnerWidth = childrenAddUp
-        ? contentWidthUnderOwner(node, direction, ownerWidth)
-        : YGUndefined;
+  float childOwnerWidth = YGUndefined;
+  if (!wantRow && childrenAddUp) {
+    childOwnerWidth = contentWidthUnderOwner(node, direction, ownerWidth);
   }
 
   float minContent = 0.0f;
   size_t itemCount = 0;
-  bool resolvesAgainstOwnerWidth = node->style().hasPercentPadding();
+  bool resolvesAgainstOwnerWidth = false;
 
   for (size_t i = 0; i < node->getChildCount(); i++) {
     const Style& childStyle = node->getChild(i)->style();
@@ -241,7 +256,8 @@ inline MinContentSize measureOrWalkMinContentMainSize(
     minContent = childrenAddUp ? minContent + childSize
                                : std::max(minContent, childSize);
     resolvesAgainstOwnerWidth = resolvesAgainstOwnerWidth ||
-        child.resolvesAgainstOwnerWidth || childStyle.hasPercentMargin();
+        (!wantRow &&
+         (child.resolvesAgainstOwnerWidth || childStyle.hasPercentMargin()));
   }
 
   // A percentage gap resolves against the size being found, so it counts as
@@ -251,17 +267,13 @@ inline MinContentSize measureOrWalkMinContentMainSize(
         static_cast<float>(itemCount - 1);
   }
 
-  minContent += node->style().computeFlexStartPaddingAndBorder(
-                    requestedAxis, direction, ownerWidth) +
-      node->style().computeFlexEndPaddingAndBorder(
-          requestedAxis, direction, ownerWidth);
-
   layout.minContent[axisIndex] = minContent;
   layout.minContentOwnerWidth[axisIndex] = ownerWidth;
   layout.setMinContentResolvesAgainstOwnerWidth(
       dimension(requestedAxis), resolvesAgainstOwnerWidth);
   layout.minContentGeneration[axisIndex] = generationCount;
-  return {minContent, resolvesAgainstOwnerWidth};
+  return memoizedMinContentSize(
+      node, requestedAxis, ownerDirection, ownerWidth);
 }
 
 inline MinContentSize computeChildMinContentMainSize(
@@ -345,18 +357,28 @@ computeChildMinContentContribution(
         : FloatOptional{};
     if (statedAcross.isDefined()) {
       // Leave percentage bounds unresolved while walking intrinsic sizes
+      const yoga::Node* const child = node->getChild(index);
+      const float transferred = usesContentBoxAspectRatio(child)
+          ? transferBoundedContentBoxCrossSize(
+                child,
+                statedAcross.unwrap(),
+                isRow(axis) ? FlexDirection::Column : FlexDirection::Row,
+                direction,
+                YGUndefined,
+                ownerWidth)
+          : (isRow(axis) ? statedAcross.unwrap() * aspectRatio.unwrap()
+                         : statedAcross.unwrap() / aspectRatio.unwrap());
+      // A transfer that is not a size leaves the contribution as it is
       contribution.size = std::max(
           contribution.size,
-          usesContentBoxAspectRatio(node->getChild(index))
-              ? transferBoundedContentBoxCrossSize(
-                    node->getChild(index),
-                    statedAcross.unwrap(),
-                    isRow(axis) ? FlexDirection::Column : FlexDirection::Row,
-                    direction,
-                    YGUndefined,
-                    ownerWidth)
-              : (isRow(axis) ? statedAcross.unwrap() * aspectRatio.unwrap()
-                             : statedAcross.unwrap() / aspectRatio.unwrap()));
+          boundTransferredSize(
+              child,
+              axis,
+              direction,
+              transferred,
+              0.0f,
+              YGUndefined,
+              ownerWidth));
     }
   }
 

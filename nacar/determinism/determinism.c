@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <yoga/Yoga.h>
@@ -20,6 +21,8 @@
 #define MIN_GRID_NODES 8
 #define REPORTED_NON_FINITE 20
 #define SEED UINT64_C(0x6e61636172)
+#define DEPTH_TREE_COUNT 240
+#define DEPTH_SEED UINT64_C(0x6465707468)
 
 #define FEATURE_LIST(X)                                               \
   X(DIRECTION, "direction")                                           \
@@ -517,6 +520,8 @@ build(uint64_t* rng, YGConfigRef config, Tree* tree, unsigned minCount) {
   return count;
 }
 
+static YGErrata g_errataOr = YGErrataNone;
+
 static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
   static const YGErrata ERRATA[16] = {
       YGErrataNone,
@@ -540,7 +545,7 @@ static Plan plan_extended(uint64_t* rng, YGConfigRef config) {
   plan.grid = pick(rng, 2) == 0;
   plan.baseline = pick(rng, 2) == 0;
   plan.gridLanes = pick(rng, 3) == 0;
-  YGConfigSetErrata(config, ERRATA[pick(rng, 16)]);
+  YGConfigSetErrata(config, ERRATA[pick(rng, 16)] | g_errataOr);
   YGConfigSetExperimentalFeatureEnabled(
       config, YGExperimentalFeatureWebFlexBasis, pick(rng, 3) == 0);
   YGConfigSetExperimentalFeatureEnabled(
@@ -1249,7 +1254,123 @@ static unsigned count_unlaid(const Tree* tree, unsigned count) {
   return n;
 }
 
-int main(void) {
+// Quarters from -8 to 71.75, so that some lengths are negative
+static float depth_length(uint64_t* rng) {
+  return quarter(rng, 320) - 8.0f;
+}
+
+static void depth_style(YGNodeRef node, uint64_t* rng) {
+  unsigned i;
+
+  for (i = pick(rng, 7); i > 0; i--) {
+    YGDepthEdge edge = pick(rng, 2) == 0 ? YGDepthEdgeBack : YGDepthEdgeFront;
+    YGDepthAlign align = (YGDepthAlign)pick(rng, 5);
+    float length = depth_length(rng);
+
+    switch (pick(rng, 13)) {
+      case 0:
+        YGNodeStyleSetDepth(node, length);
+        break;
+      case 1:
+        YGNodeStyleSetDepthPercent(node, length);
+        break;
+      case 2:
+        YGNodeStyleSetMinDepth(node, length);
+        break;
+      case 3:
+        YGNodeStyleSetMinDepthPercent(node, length);
+        break;
+      case 4:
+        YGNodeStyleSetMaxDepth(node, length);
+        break;
+      case 5:
+        YGNodeStyleSetMaxDepthPercent(node, length);
+        break;
+      case 6:
+        YGNodeStyleSetDepthPadding(node, edge, length / 8.0f);
+        break;
+      case 7:
+        YGNodeStyleSetDepthPaddingPercent(node, edge, length / 8.0f);
+        break;
+      case 8:
+        YGNodeStyleSetDepthPosition(node, edge, length);
+        break;
+      case 9:
+        YGNodeStyleSetDepthPositionPercent(node, edge, length);
+        break;
+      case 10:
+        YGNodeStyleSetDepthAlignItems(node, align);
+        break;
+      case 11:
+        YGNodeStyleSetDepthAlignSelf(node, align);
+        break;
+      default:
+        YGNodeStyleSetPositionType(node, (YGPositionType)pick(rng, 3));
+        break;
+    }
+  }
+  if (pick(rng, 16) == 0) {
+    YGNodeStyleSetDisplay(
+        node, pick(rng, 2) == 0 ? YGDisplayNone : YGDisplayContents);
+  }
+  if (pick(rng, 16) == 0) {
+    YGNodeSetAlwaysFormsContainingBlock(node, true);
+  }
+}
+
+// The depth and z of trees from a stream of their own, so that the depth axis
+// changes no line and no hash of the 2D corpus
+static void depth_corpus(void) {
+  uint64_t rng = DEPTH_SEED;
+  Sha256 total;
+  uint8_t digest[32];
+  char hex[65];
+  unsigned t;
+
+  sha256_init(&total);
+  printf("depth-trees %u\n", DEPTH_TREE_COUNT);
+  for (t = 0; t < DEPTH_TREE_COUNT; t++) {
+    YGNodeRef nodes[MAX_NODES];
+    Sha256 treeHash;
+    unsigned count = 1 + pick(&rng, MAX_NODES);
+    unsigned i;
+
+    for (i = 0; i < count; i++) {
+      nodes[i] = YGNodeNew();
+      depth_style(nodes[i], &rng);
+      if (i > 0) {
+        YGNodeRef parent = nodes[pick(&rng, i)];
+        YGNodeInsertChild(parent, nodes[i], YGNodeGetChildCount(parent));
+      }
+    }
+    float availableDepth =
+        pick(&rng, 3) == 0 ? YGUndefined : quarter(&rng, 800);
+    YGNodeCalculateLayout3D(
+        nodes[0], 400.0f, 300.0f, availableDepth, YGDirectionLTR);
+
+    sha256_init(&treeHash);
+    for (i = 0; i < count; i++) {
+      feed_value(
+          &treeHash, &total, YGNodeLayoutGetDepth(nodes[i]), t, i, "depth");
+      feed_value(&treeHash, &total, YGNodeLayoutGetZ(nodes[i]), t, i, "z");
+    }
+    sha256_final(&treeHash, digest);
+    to_hex(digest, hex);
+    printf("depth-tree %u nodes %u sha256 %s\n", t, count, hex);
+    YGNodeFreeRecursive(nodes[0]);
+  }
+  sha256_final(&total, digest);
+  to_hex(digest, hex);
+  printf("depth sha256 %s\n", hex);
+}
+
+int main(int argc, char** argv) {
+  if (argc == 3 && strcmp(argv[1], "--errata-or") == 0) {
+    g_errataOr = (YGErrata)strtoul(argv[2], NULL, 0);
+  } else if (argc != 1) {
+    fprintf(stderr, "usage: %s [--errata-or <mask>]\n", argv[0]);
+    return 2;
+  }
   uint64_t rng = SEED;
   Sha256 total;
   uint8_t digest[32];
@@ -1273,6 +1394,9 @@ int main(void) {
     bool extended = t >= BASE_TREE_COUNT;
     float scale = POINT_SCALES[t % 5];
     YGConfigRef config = YGConfigNew();
+    if (g_errataOr != YGErrataNone) {
+      YGConfigSetErrata(config, YGConfigGetErrata(config) | g_errataOr);
+    }
     YGErrata initialErrata = YGConfigGetErrata(config);
     Plan plan = {false, false, false};
     Tree tree;
@@ -1336,6 +1460,7 @@ int main(void) {
         featureTrees[f],
         featureNodes[f]);
   }
+  depth_corpus();
   printf("unlaid-nodes %u\n", unlaid);
   printf("nan-or-inf %u\n", g_nonFinite);
   sha256_final(&total, digest);

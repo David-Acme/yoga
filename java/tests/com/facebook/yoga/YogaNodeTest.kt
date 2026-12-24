@@ -70,6 +70,61 @@ class YogaNodeTest {
   }
 
   @Test
+  fun testChangedMeasureFunctionDirtiesNode() {
+    val root = createNode()
+    root.setWidth(200f)
+    root.alignItems = YogaAlign.FLEX_START
+    val leaf = createNode()
+    root.addChildAt(leaf, 0)
+    val layout = { root.calculateLayout(YogaConstants.UNDEFINED, YogaConstants.UNDEFINED) }
+    val side40 = YogaMeasureFunction { _, _, _, _, _ -> YogaMeasureOutput.make(40, 40) }
+    val side70 = YogaMeasureFunction { _, _, _, _, _ -> YogaMeasureOutput.make(70, 70) }
+    leaf.setMeasureFunction(side40)
+    layout()
+
+    // The same function again changes nothing
+    leaf.setMeasureFunction(side40)
+    assertFalse(leaf.isDirty())
+
+    leaf.setMeasureFunction(side70)
+    assertTrue(leaf.isDirty())
+    layout()
+    assertEquals(70, leaf.layoutHeight.toInt())
+
+    leaf.setMeasureFunction(null)
+    assertTrue(leaf.isDirty())
+    layout()
+    assertEquals(0, leaf.layoutHeight.toInt())
+  }
+
+  @Test
+  fun testChangedMinContentMeasureFunctionDirtiesNode() {
+    val config = YogaConfigFactory.create()
+    config.setErrata(YogaErrata.NONE)
+    val root = YogaNodeFactory.create(config)
+    root.flexDirection = YogaFlexDirection.ROW
+    root.setWidth(10f)
+    val leaf = YogaNodeFactory.create(config)
+    leaf.flexShrink = 1f
+    root.addChildAt(leaf, 0)
+    val layout = { root.calculateLayout(YogaConstants.UNDEFINED, YogaConstants.UNDEFINED) }
+    val side40 = YogaMeasureFunction { _, _, _, _, _ -> YogaMeasureOutput.make(40, 40) }
+    val side70 = YogaMeasureFunction { _, _, _, _, _ -> YogaMeasureOutput.make(70, 70) }
+    leaf.setMeasureFunction(side40)
+    leaf.setMinContentMeasureFunction(side40)
+    layout()
+    assertEquals(40, leaf.layoutWidth.toInt())
+
+    leaf.setMinContentMeasureFunction(side40)
+    assertFalse(leaf.isDirty())
+
+    leaf.setMinContentMeasureFunction(side70)
+    assertTrue(leaf.isDirty())
+    layout()
+    assertEquals(70, leaf.layoutWidth.toInt())
+  }
+
+  @Test
   fun testMeasureFloat() {
     val node = createNode()
     node.setMeasureFunction(

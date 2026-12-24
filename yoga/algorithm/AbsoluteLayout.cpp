@@ -5,23 +5,40 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <algorithm>
+
 #include <yoga/algorithm/AbsoluteLayout.h>
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/GridContainer.h>
+#include <yoga/algorithm/MaxContent.h>
 #include <yoga/algorithm/TrailingPosition.h>
+#include <yoga/algorithm/grid/GridLayout.h>
 
 namespace facebook::yoga {
 
-// Whether absolutely positioned children are placed as grid layout places
-// them: against the padding box, in the inline and block axes, by their
-// self-alignment.
-static bool isGridContainer(const yoga::Node* const node) {
-  const Display display = node->style().display();
-  return display == Display::Grid ||
-      (display == Display::GridLanes &&
-       node->getConfig()->isExperimentalFeatureEnabled(
-           ExperimentalFeature::GridLanes));
+// A grid container places its absolute children as grid layout places its
+// items: against the padding box, in the inline and block axes, by their
+// self-alignment. flex-direction and flex-wrap do not apply to it
+static bool followsFlexFlow(const yoga::Node* const parent) {
+  return !isGridContainer(parent) ||
+      parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);
+}
+
+// Whether a child without insets is placed inside the padding of its parent. A
+// grid places it in its content box, or in its padding box when the grid is the
+// containing block (css-grid-1 §9.2)
+static bool isPlacedInsidePadding(
+    const yoga::Node* const containingNode,
+    const yoga::Node* const parent,
+    const yoga::Node* const child) {
+  if (isGridContainer(parent)) {
+    return parent != containingNode &&
+        !parent->hasErrata(Errata::GridAbsoluteLegacyStaticPosition);
+  }
+  return !child->hasErrata(
+      Errata::AbsolutePositionWithoutInsetsExcludesPadding);
 }
 
 static inline void setFlexStartLayoutPosition(
@@ -29,16 +46,17 @@ static inline void setFlexStartLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding,
+    const AbsoluteArea* const area) {
   float position = child->style().computeFlexStartMargin(
                        axis, direction, containingBlockWidth) +
       parent->getLayout().border(flexStartEdge(axis));
+  if (area != nullptr) {
+    position += area->at(flexStartEdge(axis));
+  }
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     position += parent->getLayout().padding(flexStartEdge(axis));
   }
 
@@ -50,16 +68,17 @@ static inline void setFlexEndLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding,
+    const AbsoluteArea* const area) {
   float flexEndPosition = parent->getLayout().border(flexEndEdge(axis)) +
       child->style().computeFlexEndMargin(
           axis, direction, containingBlockWidth);
+  if (area != nullptr) {
+    flexEndPosition += area->at(flexEndEdge(axis));
+  }
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     flexEndPosition += parent->getLayout().padding(flexEndEdge(axis));
   }
 
@@ -73,17 +92,19 @@ static inline void setCenterLayoutPosition(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection axis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding,
+    const AbsoluteArea* const area) {
   float parentContentBoxSize =
       parent->getLayout().measuredDimension(dimension(axis)) -
       parent->getLayout().border(flexStartEdge(axis)) -
       parent->getLayout().border(flexEndEdge(axis));
+  if (area != nullptr) {
+    parentContentBoxSize -=
+        area->at(flexStartEdge(axis)) + area->at(flexEndEdge(axis));
+  }
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     parentContentBoxSize -= parent->getLayout().padding(flexStartEdge(axis));
     parentContentBoxSize -= parent->getLayout().padding(flexEndEdge(axis));
   }
@@ -97,12 +118,11 @@ static inline void setCenterLayoutPosition(
       child->style().computeFlexStartMargin(
           axis, direction, containingBlockWidth);
 
-  // https://www.w3.org/TR/css-grid-1/#abspos
-  // absolute positioned grid items are positioned relative to the padding edge
-  // of the grid container
-  if (!child->hasErrata(Errata::AbsolutePositionWithoutInsetsExcludesPadding) &&
-      !isGridContainer(parent)) {
+  if (insidePadding) {
     position += parent->getLayout().padding(flexStartEdge(axis));
+  }
+  if (area != nullptr) {
+    position += area->at(flexStartEdge(axis));
   }
 
   child->setLayoutPosition(position, flexStartEdge(axis));
@@ -113,10 +133,12 @@ static void justifyAbsoluteChild(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection mainAxis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding,
+    const AbsoluteArea* const area) {
   const Justify justify = isGridContainer(parent)
       ? resolveChildJustification(parent, child)
-      : parent->style().justifyContent();
+      : toFlexJustification(parent, parent->style().justifyContent());
   switch (justify) {
     case Justify::Start:
     case Justify::Auto:
@@ -124,18 +146,36 @@ static void justifyAbsoluteChild(
     case Justify::FlexStart:
     case Justify::SpaceBetween:
       setFlexStartLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
     case Justify::End:
     case Justify::FlexEnd:
       setFlexEndLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
     case Justify::Center:
     case Justify::SpaceAround:
     case Justify::SpaceEvenly:
       setCenterLayoutPosition(
-          parent, child, direction, mainAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          mainAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
   }
 }
@@ -145,10 +185,16 @@ static void alignAbsoluteChild(
     yoga::Node* child,
     const Direction direction,
     const FlexDirection crossAxis,
-    const float containingBlockWidth) {
+    const float containingBlockWidth,
+    const bool insidePadding,
+    const AbsoluteArea* const area) {
   Align itemAlign = resolveChildAlignment(parent, child);
-  const Wrap parentWrap = parent->style().flexWrap();
-  if (parentWrap == Wrap::WrapReverse) {
+  // A grid reads `start` and `end` below, as its items do
+  if (isFlexContainer(parent)) {
+    itemAlign = toFlexCrossAlignment(parent, itemAlign);
+  }
+  if (followsFlexFlow(parent) &&
+      parent->style().flexWrap() == Wrap::WrapReverse) {
     if (itemAlign == Align::FlexEnd) {
       itemAlign = Align::FlexStart;
     } else if (itemAlign != Align::Center) {
@@ -166,16 +212,34 @@ static void alignAbsoluteChild(
     case Align::Stretch:
     case Align::SpaceEvenly:
       setFlexStartLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
     case Align::End:
     case Align::FlexEnd:
       setFlexEndLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
     case Align::Center:
       setCenterLayoutPosition(
-          parent, child, direction, crossAxis, containingBlockWidth);
+          parent,
+          child,
+          direction,
+          crossAxis,
+          containingBlockWidth,
+          insidePadding,
+          area);
       break;
   }
 }
@@ -204,7 +268,8 @@ static void positionAbsoluteChild(
     const FlexDirection axis,
     const bool isMainAxis,
     const float containingBlockWidth,
-    const float containingBlockHeight) {
+    const float containingBlockHeight,
+    const AbsoluteArea* const area) {
   const bool isAxisRow = isRow(axis);
   const float containingBlockSize =
       isAxisRow ? containingBlockWidth : containingBlockHeight;
@@ -219,12 +284,16 @@ static void positionAbsoluteChild(
   // necessary.
   if (child->style().isInlineStartPositionDefined(axis, direction) &&
       !child->style().isInlineStartPositionAuto(axis, direction)) {
-    const float positionRelativeToInlineStart =
+    float positionRelativeToInlineStart =
         child->style().computeInlineStartPosition(
             axis, direction, containingBlockSize) +
         containingNode->style().computeInlineStartBorder(axis, direction) +
         child->style().computeInlineStartMargin(
             axis, direction, containingBlockSize);
+    if (area != nullptr) {
+      positionRelativeToInlineStart +=
+          area->at(inlineStartEdge(axis, direction));
+    }
     const float positionRelativeToFlexStart =
         inlineStartEdge(axis, direction) != flexStartEdge(axis)
         ? getPositionOfOppositeEdge(
@@ -235,7 +304,7 @@ static void positionAbsoluteChild(
   } else if (
       child->style().isInlineEndPositionDefined(axis, direction) &&
       !child->style().isInlineEndPositionAuto(axis, direction)) {
-    const float positionRelativeToInlineStart =
+    float positionRelativeToInlineStart =
         containingNode->getLayout().measuredDimension(dimension(axis)) -
         child->getLayout().measuredDimension(dimension(axis)) -
         containingNode->style().computeInlineEndBorder(axis, direction) -
@@ -243,6 +312,9 @@ static void positionAbsoluteChild(
             axis, direction, containingBlockSize) -
         child->style().computeInlineEndPosition(
             axis, direction, containingBlockSize);
+    if (area != nullptr) {
+      positionRelativeToInlineStart -= area->at(inlineEndEdge(axis, direction));
+    }
     const float positionRelativeToFlexStart =
         inlineStartEdge(axis, direction) != flexStartEdge(axis)
         ? getPositionOfOppositeEdge(
@@ -251,10 +323,27 @@ static void positionAbsoluteChild(
 
     child->setLayoutPosition(positionRelativeToFlexStart, flexStartEdge(axis));
   } else {
+    const bool insidePadding =
+        isPlacedInsidePadding(containingNode, parent, child);
+    // The static position of a deeper descendant comes from its own parent
+    const AbsoluteArea* const alignmentArea =
+        parent == containingNode ? area : nullptr;
     isMainAxis ? justifyAbsoluteChild(
-                     parent, child, direction, axis, containingBlockWidth)
+                     parent,
+                     child,
+                     direction,
+                     axis,
+                     containingBlockWidth,
+                     insidePadding,
+                     alignmentArea)
                : alignAbsoluteChild(
-                     parent, child, direction, axis, containingBlockWidth);
+                     parent,
+                     child,
+                     direction,
+                     axis,
+                     containingBlockWidth,
+                     insidePadding,
+                     alignmentArea);
   }
 }
 
@@ -268,7 +357,8 @@ void layoutAbsoluteChild(
     const Direction direction,
     LayoutData& layoutMarkerData,
     const uint32_t depth,
-    const uint32_t generationCount) {
+    const uint32_t generationCount,
+    const AbsoluteArea* const area) {
   // For grid containers, use inline (Row) and block (Column) axes for
   // positioning, since grid alignment properties (justify-self, align-self)
   // operate on inline/block axes, not main/cross axes based on flex-direction.
@@ -279,6 +369,18 @@ void layoutAbsoluteChild(
       ? FlexDirection::Column
       : resolveCrossDirection(mainAxis, direction);
   const bool isMainAxisRow = isRow(mainAxis);
+
+  // A flex container's layout writes all four edges of its children. A grid's
+  // writes none here, and the edges of an earlier layout would stay
+  if (isGridContainer(node)) {
+    for (const PhysicalEdge edge :
+         {PhysicalEdge::Left,
+          PhysicalEdge::Top,
+          PhysicalEdge::Right,
+          PhysicalEdge::Bottom}) {
+      child->setLayoutPosition(0.0f, edge);
+    }
+  }
 
   float childWidth = YGUndefined;
   float childHeight = YGUndefined;
@@ -301,14 +403,16 @@ void layoutAbsoluteChild(
         marginRow;
   } else {
     // If the child doesn't have a specified width, compute the width based on
-    // the left/right offsets if they're defined.
+    // the left/right offsets if they're defined. A `max-content` width
+    // ignores them.
     if (child->style().isFlexStartPositionDefined(
             FlexDirection::Row, direction) &&
         child->style().isFlexEndPositionDefined(
             FlexDirection::Row, direction) &&
         !child->style().isFlexStartPositionAuto(
             FlexDirection::Row, direction) &&
-        !child->style().isFlexEndPositionAuto(FlexDirection::Row, direction)) {
+        !child->style().isFlexEndPositionAuto(FlexDirection::Row, direction) &&
+        !child->getProcessedDimension(Dimension::Width).isMaxContent()) {
       childWidth =
           containingNode->getLayout().measuredDimension(Dimension::Width) -
           (containingNode->style().computeFlexStartBorder(
@@ -319,6 +423,10 @@ void layoutAbsoluteChild(
                FlexDirection::Row, direction, containingBlockWidth) +
            child->style().computeFlexEndPosition(
                FlexDirection::Row, direction, containingBlockWidth));
+      if (area != nullptr) {
+        childWidth -=
+            area->at(PhysicalEdge::Left) + area->at(PhysicalEdge::Right);
+      }
       childWidth = boundAxis(
           child,
           FlexDirection::Row,
@@ -340,7 +448,8 @@ void layoutAbsoluteChild(
         marginColumn;
   } else {
     // If the child doesn't have a specified height, compute the height based
-    // on the top/bottom offsets if they're defined.
+    // on the top/bottom offsets if they're defined. A `max-content` height
+    // ignores them.
     if (child->style().isFlexStartPositionDefined(
             FlexDirection::Column, direction) &&
         child->style().isFlexEndPositionDefined(
@@ -348,7 +457,8 @@ void layoutAbsoluteChild(
         !child->style().isFlexStartPositionAuto(
             FlexDirection::Column, direction) &&
         !child->style().isFlexEndPositionAuto(
-            FlexDirection::Column, direction)) {
+            FlexDirection::Column, direction) &&
+        !child->getProcessedDimension(Dimension::Height).isMaxContent()) {
       childHeight =
           containingNode->getLayout().measuredDimension(Dimension::Height) -
           (containingNode->style().computeFlexStartBorder(
@@ -359,6 +469,10 @@ void layoutAbsoluteChild(
                FlexDirection::Column, direction, containingBlockHeight) +
            child->style().computeFlexEndPosition(
                FlexDirection::Column, direction, containingBlockHeight));
+      if (area != nullptr) {
+        childHeight -=
+            area->at(PhysicalEdge::Top) + area->at(PhysicalEdge::Bottom);
+      }
       childHeight = boundAxis(
           child,
           FlexDirection::Column,
@@ -369,6 +483,26 @@ void layoutAbsoluteChild(
     }
   }
 
+  // A minimum above the maximum is the size, however it was found
+  const FloatOptional winningMinWidth = minDimensionAboveMax(
+      child,
+      direction,
+      Dimension::Width,
+      containingBlockWidth,
+      containingBlockWidth);
+  if (winningMinWidth.isDefined()) {
+    childWidth = winningMinWidth.unwrap() + marginRow;
+  }
+  const FloatOptional winningMinHeight = minDimensionAboveMax(
+      child,
+      direction,
+      Dimension::Height,
+      containingBlockHeight,
+      containingBlockWidth);
+  if (winningMinHeight.isDefined()) {
+    childHeight = winningMinHeight.unwrap() + marginColumn;
+  }
+
   // Exactly one dimension needs to be defined for us to be able to do aspect
   // ratio calculation. One dimension being the anchor and the other being
   // flexible.
@@ -376,17 +510,51 @@ void layoutAbsoluteChild(
   if (yoga::isUndefined(childWidth) ^ yoga::isUndefined(childHeight)) {
     if (childStyle.aspectRatio().isDefined()) {
       if (yoga::isUndefined(childWidth)) {
-        childWidth = marginRow +
-            (childHeight - marginColumn) * childStyle.aspectRatio().unwrap();
-      } else if (yoga::isUndefined(childHeight)) {
-        childHeight = marginColumn +
-            (childWidth - marginRow) / childStyle.aspectRatio().unwrap();
+        childWidth = boundTransferredSize(
+            child,
+            FlexDirection::Row,
+            direction,
+            (childHeight - marginColumn) * childStyle.aspectRatio().unwrap(),
+            marginRow,
+            containingBlockWidth,
+            containingBlockWidth);
+        // The height's minimum and maximum also bound a `max-content` width
+        // through the ratio (css-sizing-4 §4.4)
+        if (yoga::isDefined(childWidth) &&
+            child->getProcessedDimension(Dimension::Width).isMaxContent()) {
+          childWidth = marginRow +
+              boundByTransferredHeightLimits(
+                           child,
+                           childWidth - marginRow,
+                           child->resolveDirection(direction),
+                           containingBlockWidth,
+                           containingBlockHeight);
+        }
+      } else if (
+          yoga::isUndefined(childHeight) &&
+          !child->getProcessedDimension(Dimension::Height).isMaxContent()) {
+        childHeight = boundTransferredSize(
+            child,
+            FlexDirection::Column,
+            direction,
+            (childWidth - marginRow) / childStyle.aspectRatio().unwrap(),
+            marginColumn,
+            containingBlockHeight,
+            containingBlockWidth);
       }
     }
   }
 
   // If we're still missing one or the other dimension, measure the content.
   if (yoga::isUndefined(childWidth) || yoga::isUndefined(childHeight)) {
+    // A `max-content` width takes no limit from the containing block, only
+    // from the child's own maximum
+    const bool hasMaxContentWidth = yoga::isUndefined(childWidth) &&
+        child->getProcessedDimension(Dimension::Width).isMaxContent();
+    const bool hasMaxContentHeight = yoga::isUndefined(childHeight) &&
+        child->getProcessedDimension(Dimension::Height).isMaxContent();
+    // The ratio may replace a height that only the content gave
+    const bool hasContentHeight = yoga::isUndefined(childHeight);
     childWidthSizingMode = yoga::isUndefined(childWidth)
         ? SizingMode::MaxContent
         : SizingMode::StretchFit;
@@ -398,11 +566,24 @@ void layoutAbsoluteChild(
     // child to that size as well. This allows text within the absolute child
     // to wrap to the size of its owner. This is the same behavior as many
     // browsers implement.
-    if (!isMainAxisRow && yoga::isUndefined(childWidth) &&
+    // In a grid area the content wraps to the area, as css-position-3 §4 says
+    // of every containing block
+    if ((!isMainAxisRow || area != nullptr) && yoga::isUndefined(childWidth) &&
         widthMode != SizingMode::MaxContent &&
-        yoga::isDefined(containingBlockWidth) && containingBlockWidth > 0) {
+        yoga::isDefined(containingBlockWidth) && containingBlockWidth > 0 &&
+        !hasMaxContentWidth) {
       childWidth = containingBlockWidth;
       childWidthSizingMode = SizingMode::FitContent;
+    }
+    if (hasMaxContentWidth) {
+      constrainMaxSizeForMode(
+          child,
+          direction,
+          FlexDirection::Row,
+          containingBlockWidth,
+          containingBlockWidth,
+          &childWidthSizingMode,
+          &childWidth);
     }
 
     calculateLayoutInternal(
@@ -425,6 +606,52 @@ void layoutAbsoluteChild(
     childHeight = child->getLayout().measuredDimension(Dimension::Height) +
         child->style().computeMarginForAxis(
             FlexDirection::Column, containingBlockWidth);
+    if (hasMaxContentWidth || hasMaxContentHeight) {
+      clearPercentageFlexBases(child);
+    }
+    if ((hasMaxContentWidth || hasMaxContentHeight) &&
+        childStyle.aspectRatio().isDefined()) {
+      // The aspect ratio transfers the width to a `max-content` height, which
+      // is no smaller than the content, and a `max-content` width to an auto
+      // height (css-sizing-4 §4.2)
+      const Direction childDirection = child->resolveDirection(direction);
+      float width = child->getLayout().measuredDimension(Dimension::Width);
+      if (hasMaxContentWidth) {
+        width = boundByTransferredHeightLimits(
+            child,
+            width,
+            childDirection,
+            containingBlockWidth,
+            containingBlockHeight);
+        childWidth = marginRow + width;
+      }
+      if (hasContentHeight) {
+        const float height = hasMaxContentHeight
+            ? maxContentHeightWithAspectRatio(
+                  child,
+                  width,
+                  childDirection,
+                  containingBlockWidth,
+                  containingBlockHeight)
+            : boundTransferredSize(
+                  child,
+                  FlexDirection::Column,
+                  childDirection,
+                  transferAspectRatio(
+                      child,
+                      width,
+                      Dimension::Width,
+                      childDirection,
+                      containingBlockWidth),
+                  0.0f,
+                  containingBlockHeight,
+                  containingBlockWidth);
+        // A transfer that is not a size leaves the content's height
+        if (yoga::isDefined(height)) {
+          childHeight = marginColumn + height;
+        }
+      }
+    }
   }
 
   calculateLayoutInternal(
@@ -450,7 +677,8 @@ void layoutAbsoluteChild(
       mainAxis,
       true /*isMainAxis*/,
       containingBlockWidth,
-      containingBlockHeight);
+      containingBlockHeight,
+      area);
   positionAbsoluteChild(
       containingNode,
       node,
@@ -459,10 +687,25 @@ void layoutAbsoluteChild(
       crossAxis,
       false /*isMainAxis*/,
       containingBlockWidth,
-      containingBlockHeight);
+      containingBlockHeight,
+      area);
 }
 
-bool layoutAbsoluteDescendants(
+// Whether a change in the children of a node would dirty it. A change in a
+// dirty node dirties no other
+static bool tellsOfNewAbsolutes(const yoga::Node* const node) {
+  if (node->isDirty()) {
+    return false;
+  }
+  for (const auto child : node->getLayoutChildren()) {
+    if (child->isDirty()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+AbsoluteDescendants layoutAbsoluteDescendants(
     yoga::Node* containingNode,
     yoga::Node* currentNode,
     SizingMode widthSizingMode,
@@ -473,23 +716,52 @@ bool layoutAbsoluteDescendants(
     float currentNodeLeftOffsetFromContainingBlock,
     float currentNodeTopOffsetFromContainingBlock,
     float containingNodeAvailableInnerWidth,
-    float containingNodeAvailableInnerHeight) {
-  bool hasNewLayout = false;
+    float containingNodeAvailableInnerHeight,
+    const GridLines* const gridLines) {
+  auto result = AbsoluteDescendants::None;
   for (auto child : currentNode->getLayoutChildren()) {
     if (child->style().display() == Display::None) {
       continue;
     } else if (child->style().positionType() == PositionType::Absolute) {
+      if (currentNode != containingNode) {
+        // The child is placed in the box that its parent was laid out with. A
+        // layout that an ancestor's cache answered leaves the parent the size
+        // of whichever measurement came last
+        LayoutResults& layout = currentNode->getLayout();
+        layout.setMeasuredDimension(
+            Dimension::Width, layout.rawDimension(Dimension::Width));
+        layout.setMeasuredDimension(
+            Dimension::Height, layout.rawDimension(Dimension::Height));
+      }
       const bool absoluteErrata =
           currentNode->hasErrata(Errata::AbsolutePercentAgainstInnerSize);
-      const float containingBlockWidth = absoluteErrata
+      float containingBlockWidth = absoluteErrata
           ? containingNodeAvailableInnerWidth
           : containingNode->getLayout().measuredDimension(Dimension::Width) -
               containingNode->style().computeBorderForAxis(FlexDirection::Row);
-      const float containingBlockHeight = absoluteErrata
+      float containingBlockHeight = absoluteErrata
           ? containingNodeAvailableInnerHeight
           : containingNode->getLayout().measuredDimension(Dimension::Height) -
               containingNode->style().computeBorderForAxis(
                   FlexDirection::Column);
+
+      std::optional<AbsoluteArea> area;
+      if (gridLines != nullptr) {
+        const float paddingBoxWidth =
+            containingNode->getLayout().measuredDimension(Dimension::Width) -
+            containingNode->style().computeBorderForAxis(FlexDirection::Row);
+        const float paddingBoxHeight =
+            containingNode->getLayout().measuredDimension(Dimension::Height) -
+            containingNode->style().computeBorderForAxis(FlexDirection::Column);
+        area = gridAreaOfAbsoluteChild(
+            *gridLines, child, paddingBoxWidth, paddingBoxHeight);
+        if (area) {
+          containingBlockWidth = paddingBoxWidth -
+              area->at(PhysicalEdge::Left) - area->at(PhysicalEdge::Right);
+          containingBlockHeight = paddingBoxHeight -
+              area->at(PhysicalEdge::Top) - area->at(PhysicalEdge::Bottom);
+        }
+      }
 
       layoutAbsoluteChild(
           containingNode,
@@ -501,9 +773,13 @@ bool layoutAbsoluteDescendants(
           currentNodeDirection,
           layoutMarkerData,
           currentDepth,
-          generationCount);
+          generationCount,
+          area ? &*area : nullptr);
 
-      hasNewLayout = hasNewLayout || child->getHasNewLayout();
+      result = std::max(
+          result,
+          child->getHasNewLayout() ? AbsoluteDescendants::HaveNewLayout
+                                   : AbsoluteDescendants::Unchanged);
 
       /*
        * At this point the child has its position set but only on its the
@@ -515,7 +791,9 @@ bool layoutAbsoluteDescendants(
        * axes.
        */
       const FlexDirection parentMainAxis = resolveDirection(
-          currentNode->style().flexDirection(), currentNodeDirection);
+          followsFlexFlow(currentNode) ? currentNode->style().flexDirection()
+                                       : FlexDirection::Row,
+          currentNodeDirection);
       const FlexDirection parentCrossAxis =
           resolveCrossDirection(parentMainAxis, currentNodeDirection);
 
@@ -546,10 +824,8 @@ bool layoutAbsoluteDescendants(
        * set with positions that are relative to the containing block if insets
        * are defined
        */
-      const float childLeftPosition =
-          child->getLayout().position(PhysicalEdge::Left);
-      const float childTopPosition =
-          child->getLayout().position(PhysicalEdge::Top);
+      const float childLeftPosition = child->layoutPosition(PhysicalEdge::Left);
+      const float childTopPosition = child->layoutPosition(PhysicalEdge::Top);
 
       const float childLeftOffsetFromParent = horizontalInsetsDefined
           ? (childLeftPosition - currentNodeLeftOffsetFromContainingBlock)
@@ -563,38 +839,56 @@ bool layoutAbsoluteDescendants(
     } else if (
         child->style().positionType() == PositionType::Static &&
         !child->alwaysFormsContainingBlock()) {
-      // We may write new layout results for absolute descendants of "child"
-      // which are positioned relative to the current containing block instead
-      // of their parent. "child" may not be dirty, or have new constraints, so
-      // absolute positioning may be the first time during this layout pass that
-      // we need to mutate these descendants. Make sure the path of
-      // nodes to them is mutable before positioning.
-      child->cloneChildrenIfNeeded();
-      const Direction childDirection =
-          child->resolveDirection(currentNodeDirection);
-      // By now all descendants of the containing block that are not absolute
-      // will have their positions set for left and top.
-      const float childLeftOffsetFromContainingBlock =
-          currentNodeLeftOffsetFromContainingBlock +
-          child->getLayout().position(PhysicalEdge::Left);
-      const float childTopOffsetFromContainingBlock =
-          currentNodeTopOffsetFromContainingBlock +
-          child->getLayout().position(PhysicalEdge::Top);
+      if (!child->hasNoAbsoluteBelow()) {
+        auto below = AbsoluteDescendants::None;
+        if (child->getChildCount() > 0) {
+          // We may write new layout results for absolute descendants of "child"
+          // which are positioned relative to the current containing block
+          // instead of their parent. "child" may not be dirty, or have new
+          // constraints, so absolute positioning may be the first time during
+          // this layout pass that we need to mutate these descendants. Make
+          // sure the path of nodes to them is mutable before positioning.
+          child->cloneChildrenIfNeeded();
+          const Direction childDirection =
+              child->resolveDirection(currentNodeDirection);
+          // By now all descendants of the containing block that are not
+          // absolute will have their positions set for left and top.
+          const float childLeftOffsetFromContainingBlock =
+              currentNodeLeftOffsetFromContainingBlock +
+              child->layoutPosition(PhysicalEdge::Left);
+          const float childTopOffsetFromContainingBlock =
+              currentNodeTopOffsetFromContainingBlock +
+              child->layoutPosition(PhysicalEdge::Top);
 
-      hasNewLayout = layoutAbsoluteDescendants(
-                         containingNode,
-                         child,
-                         widthSizingMode,
-                         childDirection,
-                         layoutMarkerData,
-                         currentDepth + 1,
-                         generationCount,
-                         childLeftOffsetFromContainingBlock,
-                         childTopOffsetFromContainingBlock,
-                         containingNodeAvailableInnerWidth,
-                         containingNodeAvailableInnerHeight) ||
-          hasNewLayout;
+          below = layoutAbsoluteDescendants(
+              containingNode,
+              child,
+              widthSizingMode,
+              childDirection,
+              layoutMarkerData,
+              currentDepth + 1,
+              generationCount,
+              childLeftOffsetFromContainingBlock,
+              childTopOffsetFromContainingBlock,
+              containingNodeAvailableInnerWidth,
+              containingNodeAvailableInnerHeight,
+              gridLines);
+        }
+        if (below == AbsoluteDescendants::HaveNewLayout) {
+          // The child was not laid out, so nothing else says its subtree was
+          // written
+          child->getLayout().markRoundingStale();
+        } else if (below == AbsoluteDescendants::None) {
+          if (tellsOfNewAbsolutes(child)) {
+            child->setHasNoAbsoluteBelow();
+          } else {
+            below = AbsoluteDescendants::Unchanged;
+          }
+        }
+        result = std::max(result, below);
+      }
 
+      const bool hasNewLayout = result == AbsoluteDescendants::HaveNewLayout;
       cleanupContentsNodesRecursively(
           child, /* didPerformLayout */ hasNewLayout);
       if (hasNewLayout) {
@@ -602,6 +896,6 @@ bool layoutAbsoluteDescendants(
       }
     }
   }
-  return hasNewLayout;
+  return result;
 }
 } // namespace facebook::yoga

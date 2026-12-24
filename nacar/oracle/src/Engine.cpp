@@ -6,17 +6,22 @@
  */
 
 #include "nacar/oracle/src/Engine.h"
+#include "nacar/oracle/src/EmbedderCopy.h"
 
 #include <yoga/Yoga.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "nacar/oracle/src/Depth.h"
+#include "nacar/oracle/src/Extended.h"
 #include "nacar/oracle/src/Layout.h"
 #include "nacar/oracle/src/Model.h"
 #include "nacar/oracle/src/Properties.h"
@@ -48,10 +53,58 @@ std::string describeValue(const Value& value) {
       describe(value.number);
 }
 
+constexpr std::array<double, 3> PIXEL_SCALES = {1.0, 2.0, 3.0};
+
+struct Box {
+  bool rendered = true;
+  std::array<double, 4> edges{};
+};
+
+Box boxOf(YGNodeRef node) {
+  Box box;
+  double x = 0.0;
+  double y = 0.0;
+  for (auto current = node; current != nullptr;
+       current = YGNodeGetParent(current)) {
+    x += static_cast<double>(YGNodeLayoutGetLeft(current));
+    y += static_cast<double>(YGNodeLayoutGetTop(current));
+    box.rendered =
+        box.rendered && YGNodeStyleGetDisplay(current) != YGDisplayNone;
+  }
+  const auto width = static_cast<double>(YGNodeLayoutGetWidth(node));
+  const auto height = static_cast<double>(YGNodeLayoutGetHeight(node));
+  box.edges = {x, x + width, y, y + height};
+  return box;
+}
+
+bool pixelDiffers(double live, double fresh, double scale) {
+  const bool liveFinite = std::isfinite(live);
+  const bool freshFinite = std::isfinite(fresh);
+  if (!liveFinite || !freshFinite) {
+    return liveFinite != freshFinite;
+  }
+  return std::round(live * scale) != std::round(fresh * scale);
+}
+
+bool boxesDiffer(const Box& live, const Box& fresh) {
+  if (!live.rendered && !fresh.rendered) {
+    return false;
+  }
+  for (const auto scale : PIXEL_SCALES) {
+    for (std::size_t edge = 0; edge < live.edges.size(); ++edge) {
+      if (pixelDiffers(live.edges[edge], fresh.edges[edge], scale)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 class LiveTree {
  public:
-  explicit LiveTree(Model& model) : model_{model}, config_{YGConfigNew()} {
-    YGConfigSetPointScaleFactor(config_, model.scale());
+  LiveTree(Model& model, float scale) : model_{model}, config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, scale);
+    enableLanes(config_, model.lanes());
   }
 
   LiveTree(const LiveTree&) = delete;
@@ -96,6 +149,9 @@ class LiveTree {
         return;
       case EditKind::Layout:
         return;
+      default:
+        throw std::logic_error{
+            "an extended-pass edit reached the flex or grid pass"};
     }
   }
 
@@ -112,8 +168,9 @@ class LiveTree {
 /** The same final state built from scratch, with no edit history. */
 class FreshTree {
  public:
-  explicit FreshTree(Model& model) : config_{YGConfigNew()} {
-    YGConfigSetPointScaleFactor(config_, model.scale());
+  FreshTree(Model& model, float scale) : config_{YGConfigNew()} {
+    YGConfigSetPointScaleFactor(config_, scale);
+    enableLanes(config_, model.lanes());
     for (const auto index : model.alive()) {
       auto& state = model.node(index);
       refs_[index] = YGNodeNewWithConfig(config_);
@@ -178,6 +235,9 @@ void checkModel(
         auto expected = model.node(node).style[slotOf(prop, sub)];
         if (expected.kind == Kind::Span) {
           expected = Value::ofAuto();
+        } else if (expected.kind == Kind::Undefined) {
+          // A cleared value reads back as the default
+          expected = defaultValue(prop);
         }
         const auto actual = readProperty(live.ref(node), prop, sub);
         if (actual != expected) {
@@ -192,33 +252,129 @@ void checkModel(
   }
 }
 
+float scaleOf(const Model& model, const RunOptions& options) {
+  return options.scale > 0 ? options.scale : model.scale();
+}
+
+bool hasDirtyNode(YGNodeRef node) {
+  if (YGNodeIsDirty(node)) {
+    return true;
+  }
+  for (std::size_t index = 0; index < YGNodeGetChildCount(node); ++index) {
+    if (hasDirtyNode(YGNodeGetChild(node, index))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void verify(
     Model& model,
     const LiveTree& live,
+    EmbedderCopy& embedder,
     const Edit& layout,
     std::size_t step,
     const std::string& label,
     Report& report,
-    bool trace) {
+    const RunOptions& options,
+    std::uint64_t entropy) {
   const auto direction = layout.rtl ? YGDirectionRTL : YGDirectionLTR;
-  YGNodeCalculateLayout(live.ref(0), layout.width, layout.height, direction);
-  FreshTree fresh{model};
-  YGNodeCalculateLayout(fresh.root(), layout.width, layout.height, direction);
+  const auto calculate = [&](YGNodeRef root) {
+    if (options.depth) {
+      layoutWithDepth(root, layout.width, layout.height, direction, entropy);
+    } else {
+      YGNodeCalculateLayout(root, layout.width, layout.height, direction);
+    }
+  };
+  calculate(live.ref(0));
+  if (hasDirtyNode(live.ref(0))) {
+    report.dirtySteps += 1;
+  }
+  const bool flagged = embedder.follows(
+      model, [&](std::size_t index) { return live.ref(index); });
+  if (!flagged || !roundedAsByFullPass(live.ref(0))) {
+    report.roundingSteps += 1;
+    if (report.roundingDetail.empty()) {
+      report.roundingDetail = "step " + std::to_string(step) + " " + label +
+          (flagged ? "" : " flags");
+    }
+  }
+  FreshTree fresh{model, scaleOf(model, options)};
+  if (options.depth) {
+    for (const auto node : model.alive()) {
+      copyDepthStyle(live.ref(node), fresh.ref(node));
+    }
+  }
+  calculate(fresh.root());
+
+  if (options.depth) {
+    bool differs = false;
+    // A depth is measured for the box as laid out, so it may differ where that
+    // box does
+    bool sameBoxes = true;
+    for (const auto node : model.alive()) {
+      sameBoxes = sameBoxes &&
+          sameLayout(readLayout(live.ref(node)), readLayout(fresh.ref(node)));
+    }
+    for (const auto node : model.alive()) {
+      const auto actual = readDepth(live.ref(node));
+      const auto expected = readDepth(fresh.ref(node));
+      for (const auto word : {actual[0], actual[1], expected[0], expected[1]}) {
+        report.fingerprint = fold(report.fingerprint, word);
+      }
+      if (!differs &&
+          ((sameBoxes && actual != expected) || !isFinite(actual))) {
+        differs = true;
+        report.depthSteps += 1;
+        if (report.depthDetail.empty()) {
+          report.depthDetail = "step " + std::to_string(step) + " " + label +
+              " node " + std::to_string(node) + " live depth and z " +
+              describe(std::bit_cast<float>(actual[0])) + " " +
+              describe(std::bit_cast<float>(actual[1])) + " fresh " +
+              describe(std::bit_cast<float>(expected[0])) + " " +
+              describe(std::bit_cast<float>(expected[1]));
+        }
+      }
+    }
+  }
 
   StepFailure failure;
   failure.step = step;
   failure.label = label;
+  bool visible = false;
+  bool overflowDiffers = false;
   for (const auto node : model.alive()) {
+    if (!overflowDiffers &&
+        YGNodeLayoutGetHadOverflow(live.ref(node)) !=
+            YGNodeLayoutGetHadOverflow(fresh.ref(node))) {
+      overflowDiffers = true;
+      report.overflowSteps += 1;
+      if (report.overflowDetail.empty()) {
+        report.overflowDetail = "step " + std::to_string(step) + " " + label +
+            " node " + std::to_string(node);
+      }
+    }
     const auto actual = readLayout(live.ref(node));
     const auto expected = readLayout(fresh.ref(node));
     for (std::size_t field = 0; field < LAYOUT_FIELD_COUNT; ++field) {
       report.fingerprint = fold(report.fingerprint, bitsOf(actual[field]));
       report.fingerprint = fold(report.fingerprint, bitsOf(expected[field]));
-      const std::string where =
-          "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
-      if (trace) {
+      // Built only for a text that is kept: this loop runs for every field of
+      // every node after every layout
+      const auto where = [&] {
+        return "node " + std::to_string(node) + " " + LAYOUT_FIELD_NAMES[field];
+      };
+      if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
+          std::isfinite(actual[field]) && std::isfinite(expected[field])) {
+        failure.maxDelta = std::max(
+            failure.maxDelta,
+            std::fabs(
+                static_cast<double>(actual[field]) -
+                static_cast<double>(expected[field])));
+      }
+      if (options.trace) {
         report.trace.push_back(
-            "step " + std::to_string(step) + " " + label + " " + where +
+            "step " + std::to_string(step) + " " + label + " " + where() +
             " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]));
       }
@@ -230,7 +386,7 @@ void verify(
         failure.nonFinite = true;
         failure.nonFiniteKey = std::string{"nonfinite "} + origin + " " +
             LAYOUT_FIELD_NAMES[field] + " " + label;
-        failure.nonFiniteDetail = where + " live=" + describe(actual[field]) +
+        failure.nonFiniteDetail = where() + " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]);
       }
       if (bitsOf(actual[field]) != bitsOf(expected[field]) &&
@@ -238,17 +394,70 @@ void verify(
         failure.mismatch = true;
         failure.mismatchKey =
             std::string{"mismatch "} + LAYOUT_FIELD_NAMES[field] + " " + label;
-        failure.mismatchDetail = where + " live=" + describe(actual[field]) +
+        failure.mismatchDetail = where() + " live=" + describe(actual[field]) +
             " fresh=" + describe(expected[field]);
       }
     }
+    if (options.magnitudes && !visible) {
+      visible = boxesDiffer(boxOf(live.ref(node)), boxOf(fresh.ref(node)));
+    }
+  }
+  if (hasSilentContainer(live.ref(0))) {
+    report.silentSteps += 1;
+    if (report.silentDetail.empty()) {
+      report.silentDetail = "step " + std::to_string(step) + " " + label;
+    }
   }
   if (failure.mismatch || failure.nonFinite) {
+    failure.visible = visible;
     report.failures.push_back(std::move(failure));
   }
 }
 
 } // namespace
+
+const char* failureKindName(FailureKind kind) {
+  switch (kind) {
+    case FailureKind::Mismatch:
+      return "mismatch";
+    case FailureKind::NonFinite:
+      return "nonfinite";
+    case FailureKind::Dirty:
+      return "dirty";
+    case FailureKind::Grid:
+      return "grid";
+    case FailureKind::CloneMismatch:
+      return "clone-mismatch";
+    case FailureKind::CloneNonFinite:
+      return "clone-nonfinite";
+    case FailureKind::CloneDirty:
+      return "clone-dirty";
+    case FailureKind::CloneGrid:
+      return "clone-grid";
+    case FailureKind::CloneOriginalLayout:
+      return "clone-original-layout";
+    case FailureKind::CloneOriginalDirty:
+      return "clone-original-dirty";
+  }
+  return "unknown";
+}
+
+std::size_t Report::findingSteps(FailureKind kind) const {
+  std::size_t count = 0;
+  for (const auto& finding : findings) {
+    count += finding.kind == kind ? 1U : 0U;
+  }
+  return count;
+}
+
+const Finding* Report::firstFinding(FailureKind kind) const {
+  for (const auto& finding : findings) {
+    if (finding.kind == kind) {
+      return &finding;
+    }
+  }
+  return nullptr;
+}
 
 std::size_t Report::mismatchSteps() const {
   std::size_t count = 0;
@@ -285,10 +494,14 @@ const StepFailure* Report::firstNonFinite() const {
 }
 
 Report runScenario(const Scenario& scenario, RunOptions options) {
+  if (scenario.extended) {
+    return runExtendedScenario(scenario, options);
+  }
   Report report;
   report.fingerprint = FNV_OFFSET;
-  Model model{scenario.scale, scenario.grid, scenario.dropped};
-  LiveTree live{model};
+  Model model{scenario};
+  LiveTree live{model, scaleOf(model, options)};
+  EmbedderCopy embedder;
   std::vector<Edit> edits;
   std::size_t step = 0;
   try {
@@ -298,13 +511,31 @@ Report runScenario(const Scenario& scenario, RunOptions options) {
     }
     for (step = 0; step < scenario.steps.size(); ++step) {
       edits.clear();
+      const auto entropy = scenario.steps[step].entropy;
+      if (options.depth) {
+        std::vector<YGNodeRef> nodes;
+        for (const auto node : model.alive()) {
+          nodes.push_back(live.ref(node));
+        }
+        editDepth(entropy, nodes);
+        editDepthLeaves(entropy, nodes, options.depthBlind);
+      }
       const auto label = planStep(model, scenario.steps[step], edits);
       const bool laidOut =
           options.layoutEveryStep || step + 1 == scenario.steps.size();
       for (const auto& edit : edits) {
         if (edit.kind == EditKind::Layout) {
           if (laidOut) {
-            verify(model, live, edit, step, label, report, options.trace);
+            verify(
+                model,
+                live,
+                embedder,
+                edit,
+                step,
+                label,
+                report,
+                options,
+                entropy);
           }
         } else {
           live.apply(edit);

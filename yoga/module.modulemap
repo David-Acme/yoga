@@ -11,6 +11,7 @@ module yoga [system] {
         header "YGEnums.h"
         header "YGMacros.h"
         header "YGNode.h"
+        header "YGNodeDepth.h"
         header "YGNodeLayout.h"
         header "YGNodeStyle.h"
         header "YGPixelGrid.h"

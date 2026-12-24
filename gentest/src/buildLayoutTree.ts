@@ -55,8 +55,8 @@ export default async function buildLayoutTree(
         var child = parent.children[i];
         var rect = child.getBoundingClientRect();
         var size = getRoundedSize(child);
-        var left = Math.round(rect.left - parentLeft);
-        var top = Math.round(rect.top - parentTop);
+        var left = Math.round(rect.left) - Math.round(parentLeft);
+        var top = Math.round(rect.top) - Math.round(parentTop);
 
         var innerText = '';
         if (child.children.length === 0 && child.innerText) {
@@ -72,6 +72,7 @@ export default async function buildLayoutTree(
           styleAttr: originalStyles.get(child) || '',
           experiments: child.dataset.experiments ? child.dataset.experiments.split(' ') : [],
           errata: child.dataset.errata || null,
+          webDefaults: child.dataset.webDefaults === 'true',
           disabled: child.dataset.disabled === 'true',
           innerText: innerText,
           children: walkTree(child, rect.left, rect.top)
@@ -97,6 +98,7 @@ interface RawNode {
   styleAttr: string;
   experiments: string[];
   errata: string | null;
+  webDefaults: boolean;
   disabled: boolean;
   innerText: string;
   children: RawNode[];

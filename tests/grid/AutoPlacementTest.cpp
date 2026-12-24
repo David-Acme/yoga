@@ -8,9 +8,15 @@
 #include <gtest/gtest.h>
 #include <yoga/Yoga.h>
 #include <yoga/algorithm/grid/AutoPlacement.h>
+#include <yoga/algorithm/grid/LinePlacement.h>
 #include <yoga/node/Node.h>
 #include <yoga/style/GridTrackSize.h>
 #include <yoga/style/StyleLength.h>
+
+#include <algorithm>
+#include <memory>
+#include <random>
+#include <vector>
 
 using namespace facebook::yoga;
 
@@ -750,5 +756,261 @@ TEST_F(GridAutoplacementTest, definite_column_widens_the_grid_for_auto_items) {
   for (int32_t i = 0; i < 3; i++) {
     EXPECT_EQ(placement.gridItems[static_cast<size_t>(i)].columnStart, i);
     EXPECT_EQ(placement.gridItems[static_cast<size_t>(i)].rowStart, 0);
+  }
+}
+
+namespace {
+
+// The placement algorithm as css-grid-1 §8.5 words it: every search starts
+// where the specification says, and tries one track after another against every
+// area.
+std::vector<AutoPlacement::AutoPlacementItem>
+placeOneTrackAtATime(const Node* container, int32_t columns, int32_t rows) {
+  struct Item {
+    Node* node;
+    LinePlacement column;
+    LinePlacement row;
+    bool hasColumn;
+    bool hasRow;
+  };
+  const auto flow = container->style().gridAutoFlow();
+  const bool transposed =
+      flow == GridAutoFlow::Column || flow == GridAutoFlow::ColumnDense;
+  const bool dense =
+      flow == GridAutoFlow::RowDense || flow == GridAutoFlow::ColumnDense;
+  if (transposed) {
+    std::swap(columns, rows);
+  }
+  std::vector<Item> items;
+  for (Node* child : container->getChildren()) {
+    const auto& style = child->style();
+    Item item{
+        child,
+        resolveLinePlacement(
+            transposed ? style.gridRowStart() : style.gridColumnStart(),
+            transposed ? style.gridRowEnd() : style.gridColumnEnd(),
+            columns + 1),
+        resolveLinePlacement(
+            transposed ? style.gridColumnStart() : style.gridRowStart(),
+            transposed ? style.gridColumnEnd() : style.gridRowEnd(),
+            rows + 1),
+        isDefiniteLine(style.gridColumnStart()) ||
+            isDefiniteLine(style.gridColumnEnd()),
+        isDefiniteLine(style.gridRowStart()) ||
+            isDefiniteLine(style.gridRowEnd())};
+    if (transposed) {
+      std::swap(item.hasColumn, item.hasRow);
+    }
+    items.push_back(item);
+  }
+
+  std::vector<AutoPlacement::AutoPlacementItem> placed;
+  int32_t firstColumn = 0;
+  int32_t lastColumn = columns;
+  int32_t firstRow = 0;
+  const auto isFree = [&](int32_t column, int32_t row, const Item& item) {
+    return std::ranges::none_of(placed, [&](const auto& area) {
+      return area.rowStart < row + item.row.span && area.rowEnd > row &&
+          area.columnStart < column + item.column.span &&
+          area.columnEnd > column;
+    });
+  };
+  const auto place = [&](int32_t column, int32_t row, const Item& item) {
+    placed.push_back(
+        {.columnStart = column,
+         .columnEnd = column + item.column.span,
+         .rowStart = row,
+         .rowEnd = row + item.row.span,
+         .node = item.node});
+    firstRow = std::min(firstRow, row);
+  };
+
+  int32_t widestSpan = 1;
+  for (const auto& item : items) {
+    if (item.hasColumn) {
+      firstColumn = std::min(firstColumn, item.column.start);
+      lastColumn = std::max(lastColumn, item.column.end);
+    } else {
+      widestSpan = std::max(widestSpan, item.column.span);
+    }
+    if (item.hasColumn && item.hasRow) {
+      place(item.column.start, item.row.start, item);
+    }
+  }
+  std::vector<const Item*> lockedToRow;
+  for (const auto& item : items) {
+    if (!item.hasColumn && item.hasRow) {
+      int32_t column = firstColumn;
+      if (!dense) {
+        for (const auto* earlier : lockedToRow) {
+          if (earlier->row.start == item.row.start) {
+            const auto area = std::ranges::find(
+                placed, earlier->node, &AutoPlacement::AutoPlacementItem::node);
+            column = std::max(column, area->columnEnd);
+          }
+        }
+      }
+      while (!isFree(column, item.row.start, item)) {
+        column++;
+      }
+      place(column, item.row.start, item);
+      lastColumn = std::max(lastColumn, column + item.column.span);
+      lockedToRow.push_back(&item);
+    }
+  }
+  lastColumn = std::max(lastColumn, firstColumn + widestSpan);
+
+  const int32_t gridTop = firstRow;
+  int32_t column = firstColumn;
+  int32_t row = gridTop;
+  for (const auto& item : items) {
+    if (item.hasRow) {
+      continue;
+    }
+    if (item.hasColumn) {
+      row = dense ? gridTop : item.column.start < column ? row + 1 : row;
+      column = item.column.start;
+      while (!isFree(column, row, item)) {
+        row++;
+      }
+    } else {
+      if (dense) {
+        column = firstColumn;
+        row = gridTop;
+      }
+      while (column + item.column.span > lastColumn ||
+             !isFree(column, row, item)) {
+        column++;
+        if (column + item.column.span > lastColumn) {
+          column = firstColumn;
+          row++;
+        }
+      }
+    }
+    place(column, row, item);
+  }
+
+  if (transposed) {
+    for (auto& area : placed) {
+      std::swap(area.columnStart, area.rowStart);
+      std::swap(area.columnEnd, area.rowEnd);
+    }
+  }
+  return placed;
+}
+
+} // namespace
+
+TEST_F(GridAutoplacementTest, searches_find_what_a_track_by_track_one_finds) {
+  std::mt19937 random(20261223);
+  const auto below = [&](uint32_t limit) {
+    return static_cast<int32_t>(random() % limit);
+  };
+  size_t itemCount = 0;
+  for (int tree = 0; tree < 3000; tree++) {
+    SCOPED_TRACE(tree);
+    gridContainer->style().setGridAutoFlow(static_cast<GridAutoFlow>(below(4)));
+    // A large grid has more kinds of item than dense packing follows
+    const bool isLarge = below(8) == 0;
+    const int32_t columns = below(isLarge ? 24 : 6);
+    const int32_t rows = below(5);
+    const int32_t columnLocked = below(5);
+    const int32_t rowLocked = below(5);
+    const uint32_t largestSpan =
+        1 + static_cast<uint32_t>(below(isLarge ? 8 : 4));
+    const auto lines = [&](int32_t lockedOfFour) {
+      const auto line = GridLine::fromInteger(below(isLarge ? 24 : 12) - 4);
+      const auto span = GridLine::span(1 + below(largestSpan));
+      if (below(4) >= lockedOfFour) {
+        return below(2) == 0 ? std::pair{GridLine::auto_(), GridLine::auto_()}
+                             : std::pair{GridLine::auto_(), span};
+      }
+      return below(2) == 0 ? std::pair{line, span} : std::pair{span, line};
+    };
+    for (int32_t count = 1 + below(isLarge ? 90 : 30); count > 0; count--) {
+      const auto [columnStart, columnEnd] = lines(columnLocked);
+      const auto [rowStart, rowEnd] = lines(rowLocked);
+      createGridItem(columnStart, columnEnd, rowStart, rowEnd);
+    }
+
+    const auto expected = placeOneTrackAtATime(gridContainer, columns, rows);
+    const auto actual = AutoPlacement::performAutoPlacement(
+                            gridContainer,
+                            static_cast<size_t>(columns),
+                            static_cast<size_t>(rows))
+                            .gridItems;
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); i++) {
+      SCOPED_TRACE(i);
+      ASSERT_EQ(actual[i].node, expected[i].node);
+      ASSERT_EQ(actual[i].columnStart, expected[i].columnStart);
+      ASSERT_EQ(actual[i].columnEnd, expected[i].columnEnd);
+      ASSERT_EQ(actual[i].rowStart, expected[i].rowStart);
+      ASSERT_EQ(actual[i].rowEnd, expected[i].rowEnd);
+    }
+    itemCount += actual.size();
+    for (auto* item : gridContainer->getChildren()) {
+      delete item;
+    }
+    gridContainer->clearChildren();
+  }
+  EXPECT_GT(itemCount, 50000u);
+}
+
+// The grid has one child, so the list of placed items cannot take its size from
+// the number of children
+TEST_F(GridAutoplacementTest, items_of_a_contents_child_go_where_children_do) {
+  std::mt19937 random(20261223);
+  const auto below = [&](uint32_t limit) {
+    return static_cast<int32_t>(random() % limit);
+  };
+  for (int tree = 0; tree < 200; tree++) {
+    SCOPED_TRACE(tree);
+    Node direct;
+    Node wrapped;
+    Node wrapper;
+    wrapper.style().setDisplay(Display::Contents);
+    wrapped.insertChild(&wrapper, 0);
+    wrapper.setOwner(&wrapped);
+    const auto autoFlow = static_cast<GridAutoFlow>(below(4));
+    std::vector<std::unique_ptr<Node>> items;
+    for (Node* container : {&direct, &wrapped}) {
+      container->style().setDisplay(Display::Grid);
+      container->style().setGridAutoFlow(autoFlow);
+    }
+    for (size_t i = 0; i < 40; i++) {
+      const auto columnStart = below(4) == 0
+          ? GridLine::fromInteger(1 + below(5))
+          : GridLine::auto_();
+      const auto rowStart = below(4) == 0 ? GridLine::fromInteger(1 + below(9))
+                                          : GridLine::auto_();
+      const auto columnEnd = GridLine::span(1 + below(3));
+      const auto rowEnd = GridLine::span(1 + below(3));
+      for (Node* owner : {&direct, &wrapper}) {
+        Node* item = items.emplace_back(std::make_unique<Node>()).get();
+        item->style().setGridColumnStart(columnStart);
+        item->style().setGridColumnEnd(columnEnd);
+        item->style().setGridRowStart(rowStart);
+        item->style().setGridRowEnd(rowEnd);
+        owner->insertChild(item, i);
+        item->setOwner(owner);
+      }
+    }
+
+    const auto expected =
+        AutoPlacement::performAutoPlacement(&direct, 5, 3).gridItems;
+    const auto actual =
+        AutoPlacement::performAutoPlacement(&wrapped, 5, 3).gridItems;
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); i++) {
+      SCOPED_TRACE(i);
+      ASSERT_EQ(actual[i].columnStart, expected[i].columnStart);
+      ASSERT_EQ(actual[i].columnEnd, expected[i].columnEnd);
+      ASSERT_EQ(actual[i].rowStart, expected[i].rowStart);
+      ASSERT_EQ(actual[i].rowEnd, expected[i].rowEnd);
+    }
+    direct.clearChildren();
+    wrapped.clearChildren();
+    wrapper.clearChildren();
   }
 }

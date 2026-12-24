@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 #include <yoga/Yoga.h>
 
@@ -25,18 +26,34 @@ struct CachedMeasurement {
   float ownerWidth{-1};
   float ownerHeight{-1};
 
-  // Keep the two modes and the flag together in one four-byte slot
+  // Keep the two modes and the flags together in one four-byte slot
   SizingMode widthSizingMode{SizingMode::MaxContent};
   SizingMode heightSizingMode{SizingMode::MaxContent};
 
-  // Whether the node's height was definite, so that its children's percentage
-  // heights resolved against it.
-  bool hasDefiniteHeight{true};
+  // What a lookup tests besides the sizes, in one byte that the visit that
+  // stores the entry fills (nacar/docs/reference/measurement-cache.md).
+
+  // The height was definite: percentage heights of children resolved against it
+  static constexpr uint8_t kDefiniteForPercentages = 1 << 0;
+  // The same for their flex bases, which no erratum widens
+  static constexpr uint8_t kDefiniteForFlexBases = 1 << 1;
+  // The result depends on the owner's width or height
+  static constexpr uint8_t kReadsOwnerWidth = 1 << 2;
+  static constexpr uint8_t kReadsOwnerHeight = 1 << 3;
+  // The result depends on kDefiniteForPercentages
+  static constexpr uint8_t kReadsDefiniteness = 1 << 4;
+  // The result can depend on kDefiniteForFlexBases
+  static constexpr uint8_t kReadsFlexBasisDefiniteness = 1 << 5;
+  // The computed size is not the one the content was measured at, so that it
+  // says nothing about another request
+  static constexpr uint8_t kAnswersOnlyItsRequest = 1 << 6;
+
+  uint8_t reuse{kDefiniteForPercentages | kDefiniteForFlexBases};
 
   bool operator==(CachedMeasurement measurement) const {
     bool isEqual = widthSizingMode == measurement.widthSizingMode &&
         heightSizingMode == measurement.heightSizingMode &&
-        hasDefiniteHeight == measurement.hasDefiniteHeight;
+        reuse == measurement.reuse;
 
     if (!yoga::isUndefined(availableWidth) ||
         !yoga::isUndefined(measurement.availableWidth)) {

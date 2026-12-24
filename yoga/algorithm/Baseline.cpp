@@ -59,7 +59,7 @@ float calculateBaseline(const yoga::Node* node) {
   }
 
   const float baseline = calculateBaseline(baselineChild);
-  return baseline + baselineChild->getLayout().position(PhysicalEdge::Top);
+  return baseline + baselineChild->layoutPosition(PhysicalEdge::Top);
 }
 
 bool isBaselineLayout(const yoga::Node* node) {

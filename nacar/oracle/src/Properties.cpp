@@ -133,7 +133,15 @@ constexpr std::array<EnumChoice, 3> OVERFLOWS = {
     NACAR_CHOICE(YGOverflowVisible),
     NACAR_CHOICE(YGOverflowHidden),
     NACAR_CHOICE(YGOverflowScroll)};
-#if NACAR_ORACLE_HAS_GRID
+#if NACAR_ORACLE_HAS_GRID_LANES
+constexpr std::array<EnumChoice, 5> DISPLAYS = {
+    NACAR_CHOICE(YGDisplayFlex),
+    NACAR_CHOICE(YGDisplayNone),
+    NACAR_CHOICE(YGDisplayContents),
+    NACAR_CHOICE(YGDisplayGrid),
+    NACAR_CHOICE(YGDisplayGridLanes)};
+constexpr int LANES_DISPLAY = YGDisplayGridLanes;
+#elif NACAR_ORACLE_HAS_GRID
 constexpr std::array<EnumChoice, 4> DISPLAYS = {
     NACAR_CHOICE(YGDisplayFlex),
     NACAR_CHOICE(YGDisplayNone),
@@ -200,6 +208,9 @@ constexpr std::array<EnumChoice, 4> GRID_AUTO_FLOWS = {
 constexpr int GRID_DISPLAY = YGDisplayGrid;
 #else
 constexpr int GRID_DISPLAY = YGDisplayFlex;
+#endif
+#if !NACAR_ORACLE_HAS_GRID_LANES
+constexpr int LANES_DISPLAY = GRID_DISPLAY;
 #endif
 
 #undef NACAR_CHOICE
@@ -293,11 +304,21 @@ const char* trackTypeName(std::uint8_t code) {
 }
 #endif
 
+// One of `values` numbers from 0 up, but half of the draws of the largest one
+// are a cleared value. A zero and a cleared value are both drawn: they differ
+// where an edge, a gutter or a shorthand shows through the cleared one
+Value orCleared(Random& random, std::uint32_t values, Value (*make)(float)) {
+  const auto pick = random.below(2 * values);
+  return pick == 2 * values - 1 ? Value::ofUndefined()
+                                : make(static_cast<float>(pick % values));
+}
+
 Value extent(Random& random) {
   switch (random.below(8)) {
     case 0:
-    case 1:
       return Value::ofAuto();
+    case 1:
+      return Value::ofUndefined();
     case 2:
       return Value::ofPercent(static_cast<float>(random.between(0, 100)));
     default:
@@ -338,7 +359,7 @@ Value margin(Random& random) {
     case 2:
       return Value::ofPercent(static_cast<float>(random.between(0, 100)));
     default:
-      return Value::ofPoints(static_cast<float>(random.between(0, 8)));
+      return orCleared(random, 9, Value::ofPoints);
   }
 }
 
@@ -346,14 +367,14 @@ Value padding(Random& random) {
   if (random.below(4) == 0) {
     return Value::ofPercent(static_cast<float>(random.between(0, 100)));
   }
-  return Value::ofPoints(static_cast<float>(random.between(0, 8)));
+  return orCleared(random, 9, Value::ofPoints);
 }
 
 Value gap(Random& random) {
   if (random.below(4) == 0) {
     return Value::ofPercent(static_cast<float>(random.between(0, 100)));
   }
-  return Value::ofPoints(static_cast<float>(random.between(0, 6)));
+  return orCleared(random, 7, Value::ofPoints);
 }
 
 Value gridLine(Random& random) {
@@ -378,11 +399,11 @@ Value gridTrack(Random& random) {
           2, static_cast<float>(random.between(0, 100)), 0.0F);
     case 3:
       return Value::ofTrack(3, static_cast<float>(random.between(1, 3)), 0.0F);
-    default:
-      return Value::ofTrack(
-          4,
-          static_cast<float>(random.between(1, 3)),
-          static_cast<float>(random.between(0, 48)));
+    default: {
+      const auto number = static_cast<float>(random.between(1, 3));
+      const auto minimum = static_cast<float>(random.between(0, 48));
+      return Value::ofTrack(4, number, minimum);
+    }
   }
 }
 
@@ -452,6 +473,11 @@ Value fromYogaValue(YGValue value) {
     default:
       return Value::ofUndefined();
   }
+}
+
+// The number a setter gets: a cleared value is YGUndefined
+float numberOf(const Value& v) {
+  return v.kind == Kind::Undefined ? YGUndefined : v.number;
 }
 
 } // namespace
@@ -657,7 +683,7 @@ Value randomValue(Prop prop, bool grid, Random& random) {
       return Value::ofNumber(static_cast<float>(random.below(4)) - 1.0F);
     case Prop::FlexGrow:
     case Prop::FlexShrink:
-      return Value::ofNumber(static_cast<float>(random.below(3)));
+      return orCleared(random, 3, Value::ofNumber);
     case Prop::AspectRatio:
       if (random.below(3) == 0) {
         return Value::ofUndefined();
@@ -679,7 +705,7 @@ Value randomValue(Prop prop, bool grid, Random& random) {
     case Prop::Padding:
       return padding(random);
     case Prop::Border:
-      return Value::ofPoints(static_cast<float>(random.below(4)));
+      return orCleared(random, 4, Value::ofPoints);
     case Prop::Gap:
       return gap(random);
     case Prop::Display: {
@@ -731,8 +757,44 @@ Value randomValue(Prop prop, bool grid, Random& random) {
   std::abort();
 }
 
+Value lanesDisplay() {
+  return Value::ofNumber(static_cast<float>(LANES_DISPLAY));
+}
+
+Value randomLanesDisplay(Random& random) {
+  constexpr std::array<int, 8> CHOICES = {
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      LANES_DISPLAY,
+      GRID_DISPLAY,
+      YGDisplayFlex,
+      YGDisplayNone,
+      YGDisplayContents};
+  return Value::ofNumber(static_cast<float>(CHOICES[random.below(8)]));
+}
+
+void enableLanes(
+    [[maybe_unused]] YGConfigRef config,
+    [[maybe_unused]] bool lanes) {
+#if NACAR_ORACLE_HAS_GRID_LANES
+  if (lanes) {
+    YGConfigSetExperimentalFeatureEnabled(
+        config, YGExperimentalFeatureGridLanes, true);
+  }
+#endif
+}
+
+std::string printLanesFeature(bool lanes, std::string_view config) {
+  return lanes ? "  YGConfigSetExperimentalFeatureEnabled(" +
+          std::string{config} + ", YGExperimentalFeatureGridLanes, true);\n"
+               : std::string{};
+}
+
+// A new tree never sets what the live one cleared, so the two are compared
 bool needsApplying(Prop prop, std::size_t /*sub*/, const Value& value) {
-  return isAlwaysApplied(prop) || value != defaultValue(prop);
+  return value.kind != Kind::Undefined &&
+      (isAlwaysApplied(prop) || value != defaultValue(prop));
 }
 
 void applyProperty(YGNodeRef node, Prop prop, std::size_t sub, const Value& v) {
@@ -776,10 +838,10 @@ void applyProperty(YGNodeRef node, Prop prop, std::size_t sub, const Value& v) {
       YGNodeStyleSetAlignContent(node, static_cast<YGAlign>(v.number));
       return;
     case Prop::FlexGrow:
-      YGNodeStyleSetFlexGrow(node, v.number);
+      YGNodeStyleSetFlexGrow(node, numberOf(v));
       return;
     case Prop::FlexShrink:
-      YGNodeStyleSetFlexShrink(node, v.number);
+      YGNodeStyleSetFlexShrink(node, numberOf(v));
       return;
     case Prop::FlexBasis:
       applySized(
@@ -790,8 +852,7 @@ void applyProperty(YGNodeRef node, Prop prop, std::size_t sub, const Value& v) {
           YGNodeStyleSetFlexBasisAuto);
       return;
     case Prop::AspectRatio:
-      YGNodeStyleSetAspectRatio(
-          node, v.kind == Kind::Undefined ? YGUndefined : v.number);
+      YGNodeStyleSetAspectRatio(node, numberOf(v));
       return;
     case Prop::Width:
       applySized(
@@ -863,17 +924,17 @@ void applyProperty(YGNodeRef node, Prop prop, std::size_t sub, const Value& v) {
       if (v.kind == Kind::Percent) {
         YGNodeStyleSetPaddingPercent(node, EDGES[sub], v.number);
       } else {
-        YGNodeStyleSetPadding(node, EDGES[sub], v.number);
+        YGNodeStyleSetPadding(node, EDGES[sub], numberOf(v));
       }
       return;
     case Prop::Border:
-      YGNodeStyleSetBorder(node, EDGES[sub], v.number);
+      YGNodeStyleSetBorder(node, EDGES[sub], numberOf(v));
       return;
     case Prop::Gap:
       if (v.kind == Kind::Percent) {
         YGNodeStyleSetGapPercent(node, GUTTERS[sub], v.number);
       } else {
-        YGNodeStyleSetGap(node, GUTTERS[sub], v.number);
+        YGNodeStyleSetGap(node, GUTTERS[sub], numberOf(v));
       }
       return;
     default:
@@ -1101,10 +1162,10 @@ std::string printProperty(
       return {};
 #endif
     case Prop::FlexGrow:
-      return "YGNodeStyleSetFlexGrow(" + n + ", " + formatFloat(v.number) +
+      return "YGNodeStyleSetFlexGrow(" + n + ", " + formatFloat(numberOf(v)) +
           ");";
     case Prop::FlexShrink:
-      return "YGNodeStyleSetFlexShrink(" + n + ", " + formatFloat(v.number) +
+      return "YGNodeStyleSetFlexShrink(" + n + ", " + formatFloat(numberOf(v)) +
           ");";
     case Prop::FlexBasis:
       return sized(
@@ -1154,17 +1215,17 @@ std::string printProperty(
             formatFloat(v.number) + ");";
       }
       return "YGNodeStyleSetPadding(" + n + ", " + edge + ", " +
-          formatFloat(v.number) + ");";
+          formatFloat(numberOf(v)) + ");";
     case Prop::Border:
       return "YGNodeStyleSetBorder(" + n + ", " + edge + ", " +
-          formatFloat(v.number) + ");";
+          formatFloat(numberOf(v)) + ");";
     case Prop::Gap:
       if (v.kind == Kind::Percent) {
         return "YGNodeStyleSetGapPercent(" + n + ", " + gutter + ", " +
             formatFloat(v.number) + ");";
       }
       return "YGNodeStyleSetGap(" + n + ", " + gutter + ", " +
-          formatFloat(v.number) + ");";
+          formatFloat(numberOf(v)) + ");";
     default:
       break;
   }

@@ -6,16 +6,33 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <iostream>
+#include <utility>
 
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/debug/AssertFatal.h>
 #include <yoga/debug/Log.h>
 #include <yoga/node/Node.h>
+#include <yoga/node/RoundingEpoch.h>
 #include <yoga/numeric/Comparison.h>
 
 namespace facebook::yoga {
+
+namespace {
+std::atomic<uint32_t> lastCloneStamp{0};
+// The last one given before the latest layout ended
+std::atomic<uint32_t> expiredCloneStamp{0};
+
+// Whether no layout has ended since the stamp was given
+bool isCurrentCloneStamp(const uint32_t stamp) {
+  // Acquire, so that `last` is not read as less than `expired`
+  const uint32_t expired = expiredCloneStamp.load(std::memory_order_acquire);
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  return stamp != 0 && stamp - expired - 1 < last - expired;
+}
+} // namespace
 
 Node::Node() : Node{&Config::getDefault()} {}
 
@@ -34,24 +51,24 @@ Node::Node(Node&& node) noexcept
       isDirty_(node.isDirty_),
       alwaysFormsContainingBlock_(node.alwaysFormsContainingBlock_),
       nodeType_(node.nodeType_),
+      mayListChildTwice_(node.mayListChildTwice_),
+      sharedMark_(std::move(node.sharedMark_)),
+      cloneStamp_(node.cloneStamp_),
       context_(node.context_),
       measureFunc_(node.measureFunc_),
-      minContentMeasureFunc_(node.minContentMeasureFunc_),
-      minContentWidth_(node.minContentWidth_),
-      minContentHeight_(node.minContentHeight_),
-      baselineFunc_(node.baselineFunc_),
-      dirtiedFunc_(node.dirtiedFunc_),
+      rareData_(std::move(node.rareData_)),
       style_(std::move(node.style_)),
       layout_(node.layout_),
       lineIndex_(node.lineIndex_),
       contentsChildrenCount_(node.contentsChildrenCount_),
       owner_(node.owner_),
       children_(std::move(node.children_)),
-      config_(node.config_),
-      processedDimensions_(node.processedDimensions_) {
+      config_(node.config_) {
   for (auto c : children_) {
     c->setOwner(this);
   }
+  // Also the children it shared, whose changes of display it was not told
+  setChildren(children_);
 }
 
 YGSize Node::measure(
@@ -87,7 +104,9 @@ YGSize Node::measureMinContent(
     MeasureMode widthMode,
     float availableHeight,
     MeasureMode heightMode) {
-  auto size = minContentMeasureFunc_(
+  const auto minContentMeasureFunc =
+      rareData_.get(&NodeRareData::minContentMeasureFunc);
+  auto size = minContentMeasureFunc(
       this,
       availableWidth,
       unscopedEnum(widthMode),
@@ -112,7 +131,8 @@ YGSize Node::measureMinContent(
 }
 
 float Node::baseline(float width, float height) const {
-  return baselineFunc_(this, width, height);
+  const auto baselineFunc = rareData_.get(&NodeRareData::baselineFunc);
+  return baselineFunc(this, width, height);
 }
 
 float Node::dimensionWithMargin(
@@ -128,6 +148,15 @@ bool Node::isLayoutDimensionDefined(const FlexDirection axis) {
 }
 
 // Setters
+
+// Out of line, so that a shared library moves its own rounding count
+void Node::setNodeType(NodeType nodeType) {
+  // Pixel rounding depends on the type
+  if (nodeType != nodeType_ && layout_.generationCount != 0) {
+    invalidateRounding();
+  }
+  nodeType_ = nodeType;
+}
 
 void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
   if (measureFunc == nullptr) {
@@ -146,16 +175,37 @@ void Node::setMeasureFunc(YGMeasureFunc measureFunc) {
   }
 
   measureFunc_ = measureFunc;
+  // This function replaces a 3D one, which YGNodeSetMeasureFunc3D records after
+  if (NodeDepth* const depth = getDepth()) {
+    depth->leaf = {};
+  }
+}
+
+// A node is told of a change of display only by its own children, so the count
+// may have missed a shared one that is now display: contents. Only an own child
+// is taken from it, and it never runs below the own ones
+void Node::uncountLeavingChild(const Node* child) {
+  if (child->style().display() == Display::Contents &&
+      child->getOwner() == this) {
+    contentsChildrenCount_--;
+  }
+}
+
+void Node::noteJoiningChild(const Node* child) {
+  // A child in the list already has this owner or another one, or is shared and
+  // lost it. One with no owner that no tree shares cannot be in the list
+  if (child->hasOwner() || child->isMarkedShared()) {
+    mayListChildTwice_ = true;
+  }
+  hasNoAbsoluteBelow_ = false;
 }
 
 void Node::replaceChild(Node* child, size_t index) {
-  auto previousChild = children_[index];
-  if (previousChild->style().display() == Display::Contents &&
-      child->style().display() != Display::Contents) {
-    contentsChildrenCount_--;
-  } else if (
-      previousChild->style().display() != Display::Contents &&
-      child->style().display() == Display::Contents) {
+  if (child != children_[index]) {
+    noteJoiningChild(child);
+  }
+  uncountLeavingChild(children_[index]);
+  if (child->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
 
@@ -163,12 +213,11 @@ void Node::replaceChild(Node* child, size_t index) {
 }
 
 void Node::replaceChild(Node* oldChild, Node* newChild) {
-  if (oldChild->style().display() == Display::Contents &&
-      newChild->style().display() != Display::Contents) {
-    contentsChildrenCount_--;
-  } else if (
-      oldChild->style().display() != Display::Contents &&
-      newChild->style().display() == Display::Contents) {
+  if (newChild != oldChild) {
+    noteJoiningChild(newChild);
+  }
+  uncountLeavingChild(oldChild);
+  if (newChild->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
 
@@ -176,6 +225,7 @@ void Node::replaceChild(Node* oldChild, Node* newChild) {
 }
 
 void Node::insertChild(Node* child, size_t index) {
+  noteJoiningChild(child);
   if (child->style().display() == Display::Contents) {
     contentsChildrenCount_++;
   }
@@ -194,10 +244,18 @@ void Node::setConfig(yoga::Config* config) {
   if (yoga::configUpdateInvalidatesLayout(*config_, *config)) {
     markDirtyAndPropagate();
     layout_.configVersion = 0;
-  } else {
-    // If the config is functionally the same, then align the configVersion so
-    // that we can reuse the layout cache
-    layout_.configVersion = config->getVersion();
+    if (layout_.generationCount != 0) {
+      invalidateRounding();
+    }
+  } else if (layout_.configVersion != 0) {
+    // The configs are functionally the same, so the layout cache stays, unless
+    // the old one changed after it was computed
+    if (isConfigChangeAfter(config_->changedAt(), layout_.configVersion)) {
+      layout_.configVersion = 0;
+    } else {
+      // A later change of the new config has to reach the cache
+      config->markReadByLayout();
+    }
   }
 
   config_ = config;
@@ -208,16 +266,67 @@ void Node::setDirty(bool isDirty) {
     return;
   }
   isDirty_ = isDirty;
-  if (isDirty && (dirtiedFunc_ != nullptr)) {
-    dirtiedFunc_(this);
+  if (isDirty) {
+    hasNoAbsoluteBelow_ = false;
+    cloneStamp_.store(0);
+    if (const auto dirtiedFunc = getDirtiedFunc()) {
+      dirtiedFunc(this);
+    }
+  }
+}
+
+void Node::stampForClone() const {
+  const uint32_t stamp = cloneStamp_.load();
+  if (isDirty_ || isCurrentCloneStamp(stamp)) {
+    return;
+  }
+  // One number in 2^32 is 0, which says no copy and only loses a cache
+  cloneStamp_.replace(
+      stamp, lastCloneStamp.fetch_add(1, std::memory_order_relaxed) + 1);
+}
+
+void Node::expireCloneStamps() {
+  const uint32_t last = lastCloneStamp.load(std::memory_order_relaxed);
+  uint32_t expired = expiredCloneStamp.load(std::memory_order_relaxed);
+  // Another thread may have expired later ones
+  while (static_cast<int32_t>(last - expired) > 0 &&
+         !expiredCloneStamp.compare_exchange_weak(
+             expired,
+             last,
+             std::memory_order_release,
+             std::memory_order_relaxed)) {
   }
 }
 
 void Node::setChildren(const std::vector<Node*>& children) {
+  // A node's own list comes back to have its display: contents children counted
+  // again. Another list is taken as it is, repeats and all
+  if (&children != &children_) {
+    mayListChildTwice_ = !children.empty();
+  }
+  hasNoAbsoluteBelow_ = false;
   children_ = children;
+  countContentsChildren();
+}
 
+bool Node::takeChildren(std::vector<Node*>&& children) {
+  children_ = std::move(children);
+  // YGNodeSetChildren has left each child once
+  mayListChildTwice_ = false;
+  size_t contents = 0;
+  bool hasDepth = false;
+  for (Node* const child : children_) {
+    child->storeOwner(this);
+    contents += child->style().display() == Display::Contents ? 1 : 0;
+    hasDepth = hasDepth || child->getDepth() != nullptr;
+  }
+  contentsChildrenCount_ = contents;
+  return hasDepth;
+}
+
+void Node::countContentsChildren() {
   contentsChildrenCount_ = 0;
-  for (const auto& child : children) {
+  for (const auto& child : children_) {
     if (child->style().display() == Display::Contents) {
       contentsChildrenCount_++;
     }
@@ -225,12 +334,16 @@ void Node::setChildren(const std::vector<Node*>& children) {
 }
 
 bool Node::removeChild(Node* child) {
+  // A host that empties a list takes the last child each time. While no child
+  // is listed twice, the last one is the only one equal to it
+  if (!mayListChildTwice_ && !children_.empty() && children_.back() == child) {
+    uncountLeavingChild(child);
+    children_.pop_back();
+    return true;
+  }
   auto p = std::find(children_.begin(), children_.end(), child);
   if (p != children_.end()) {
-    if (child->style().display() == Display::Contents) {
-      contentsChildrenCount_--;
-    }
-
+    uncountLeavingChild(child);
     children_.erase(p);
     return true;
   }
@@ -238,11 +351,14 @@ bool Node::removeChild(Node* child) {
 }
 
 void Node::removeChild(size_t index) {
-  if (children_[index]->style().display() == Display::Contents) {
-    contentsChildrenCount_--;
-  }
-
+  uncountLeavingChild(children_[index]);
   children_.erase(children_.begin() + static_cast<ptrdiff_t>(index));
+}
+
+std::vector<Node*> Node::releaseChildren() {
+  contentsChildrenCount_ = 0;
+  mayListChildTwice_ = false;
+  return std::exchange(children_, {});
 }
 
 void Node::setLayoutDirection(Direction direction) {
@@ -265,23 +381,44 @@ void Node::setLayoutLastOwnerDirection(Direction direction) {
   layout_.lastOwnerDirection = direction;
 }
 
-void Node::setLayoutPosition(float position, PhysicalEdge edge) {
-  layout_.setPosition(edge, position);
-}
-
 void Node::setLayoutMeasuredDimension(
     float measuredDimension,
     Dimension dimension) {
   layout_.setMeasuredDimension(dimension, measuredDimension);
 }
 
+void Node::setLayout(const LayoutResults& layout) {
+  layout_ = layout;
+  depthSource_.store(DepthSource::None);
+}
+
 void Node::setLayoutHadOverflow(bool hadOverflow) {
   layout_.setHadOverflow(hadOverflow);
 }
 
+NodeDepth& Node::ensureDepth() {
+  NodeDepth& depth = rareData_.ensureDepth();
+  for (Node* node = getOwner(); node != nullptr && node->getDepth() == nullptr;
+       node = node->getOwner()) {
+    node->rareData_.ensureDepth();
+  }
+  return depth;
+}
+
+const DepthStyle& Node::getDepthStyle() const {
+  static const DepthStyle kDefault;
+  const NodeDepth* depth = getDepth();
+  return depth == nullptr ? kDefault : depth->style;
+}
+
+void Node::setDepthStyle(const DepthStyle& style) {
+  if (getDepthStyle() != style) {
+    ensureDepth().style = style;
+  }
+}
+
 void Node::setLayoutDimension(float lengthValue, Dimension dimension) {
   layout_.setDimension(dimension, lengthValue);
-  layout_.setRawDimension(dimension, lengthValue);
 }
 
 // If both left and right are defined, then use left. Otherwise return +left or
@@ -309,7 +446,7 @@ void Node::setPosition(
   /* Root nodes should always be laid out as LTR, so we don't return negative
    * values. */
   const Direction directionRespectingRoot =
-      getOwner() != nullptr ? direction : Direction::LTR;
+      hasOwner() ? direction : Direction::LTR;
   const FlexDirection mainAxis =
       yoga::resolveDirection(style_.flexDirection(), directionRespectingRoot);
   const FlexDirection crossAxis =
@@ -355,8 +492,17 @@ Style::SizeLength Node::processFlexBasis() const {
     return flexBasis;
   }
   if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-    return config_->useWebDefaults() ? StyleSizeLength::ofAuto()
-                                     : StyleSizeLength::points(0);
+    const bool isWeb = config_->useWebDefaults();
+    if (isWeb &&
+        config_->hasErrata(Errata::FlexShorthandAutoBasisUnderWebDefaults)) {
+      return StyleSizeLength::ofAuto();
+    }
+    // `flex: <number>` is CSS's `<number> 1 0%`. Under web defaults that holds
+    // with `WebFlexBasis` too, which is closer to browsers there.
+    return (config_->useWebFlexBasis() && !isWeb) ||
+            config_->hasErrata(Errata::FlexBasisKeptBetweenPasses)
+        ? StyleSizeLength::points(0)
+        : StyleSizeLength::percent(0);
   }
   return StyleSizeLength::ofAuto();
 }
@@ -394,16 +540,8 @@ FloatOptional Node::resolveProcessedFlexBasis(
                                              : FloatOptional{0.0});
 }
 
-void Node::processDimensions() {
-  for (auto dim : {Dimension::Width, Dimension::Height}) {
-    if (style_.maxDimension(dim).isDefined() &&
-        yoga::inexactEquals(
-            style_.maxDimension(dim), style_.minDimension(dim))) {
-      processedDimensions_[yoga::to_underlying(dim)] = style_.maxDimension(dim);
-    } else {
-      processedDimensions_[yoga::to_underlying(dim)] = style_.dimension(dim);
-    }
-  }
+bool Node::processedDimensionsMatchStyle() const {
+  return style_.processedDimensionsMatchStyle();
 }
 
 Direction Node::resolveDirection(const Direction ownerDirection) const {
@@ -418,6 +556,7 @@ Direction Node::resolveDirection(const Direction ownerDirection) const {
 void Node::clearChildren() {
   children_.clear();
   children_.shrink_to_fit();
+  mayListChildTwice_ = false;
 }
 
 // Other Methods
@@ -430,13 +569,16 @@ void Node::cloneChildrenIfNeeded() {
 
 void Node::cloneChildIfNeeded(size_t index) {
   Node*& child = children_[index];
-  if (child->getOwner() == this) {
+  if (child->isOwnedBy(this)) {
     return;
   }
   child = resolveRef(config_->cloneNode(child, this, index));
   child->setOwner(this);
 
   if (child->style().display() == Display::Contents) [[unlikely]] {
+    // It may have become display: contents while shared. Counting it twice only
+    // keeps walks asking each child
+    contentsChildrenCount_++;
     // The contents node's children are treated as children of the
     // contents node's parent for layout purposes, so they need
     // to be cloned as well.
@@ -450,16 +592,44 @@ void Node::cloneContentsChildrenIfNeeded() {
   size_t i = 0;
   for (Node*& child : children_) {
     if (child->style().display() == Display::Contents &&
-        child->getOwner() != this) {
+        !child->isOwnedBy(this)) {
       child = resolveRef(config_->cloneNode(child, this, i));
       child->setOwner(this);
+      contentsChildrenCount_++;
       child->cloneChildrenIfNeeded();
     }
     i += 1;
   }
 }
 
+bool Node::laysOutAs(const Node& other) const {
+  if (isDirty_) {
+    return false;
+  }
+  if (this == &other) {
+    return true;
+  }
+  // Every other change dirties the node or one above it, which takes its number
+  // away. A layout may leave other results without dirtying: other constraints,
+  // or the pixel rounding of a subtree that only moved. So none may have run
+  const uint32_t stamp = cloneStamp_.load();
+  return isCurrentCloneStamp(stamp) && stamp == other.cloneStamp_.load() &&
+      nodeType_ == other.nodeType_ &&
+      alwaysFormsContainingBlock_ == other.alwaysFormsContainingBlock_ &&
+      context_ == other.context_ && measureFunc_ == other.measureFunc_ &&
+      rareData_.get(&NodeRareData::baselineFunc) ==
+      other.rareData_.get(&NodeRareData::baselineFunc) &&
+      rareData_.get(&NodeRareData::minContentMeasureFunc) ==
+      other.rareData_.get(&NodeRareData::minContentMeasureFunc);
+}
+
 void Node::markDirtyAndPropagate() {
+  // The content may have changed, also that of a node already dirty. Written
+  // only where there is something to drop: another tree may hold the node
+  if (NodeDepth* const depth = getDepth();
+      depth != nullptr && depth->leaf.isMeasured) {
+    depth->leaf.isMeasured = false;
+  }
   if (!isDirty_) {
     setDirty(true);
     setLayoutComputedFlexBasis(FloatOptional());
@@ -467,41 +637,6 @@ void Node::markDirtyAndPropagate() {
       owner->markDirtyAndPropagate();
     }
   }
-}
-
-float Node::resolveFlexGrow() const {
-  // Root nodes flexGrow should always be 0
-  if (getOwner() == nullptr) {
-    return 0.0;
-  }
-  if (style_.flexGrow().isDefined()) {
-    return style_.flexGrow().unwrap();
-  }
-  if (style_.flex().isDefined() && style_.flex().unwrap() > 0.0f) {
-    return style_.flex().unwrap();
-  }
-  return Style::DefaultFlexGrow;
-}
-
-float Node::resolveFlexShrink() const {
-  if (getOwner() == nullptr) {
-    return 0.0;
-  }
-  if (style_.flexShrink().isDefined()) {
-    return style_.flexShrink().unwrap();
-  }
-  if (!config_->useWebDefaults() && style_.flex().isDefined() &&
-      style_.flex().unwrap() < 0.0f) {
-    return -style_.flex().unwrap();
-  }
-  return config_->useWebDefaults() ? Style::WebDefaultFlexShrink
-                                   : Style::DefaultFlexShrink;
-}
-
-bool Node::isNodeFlexible() {
-  return (
-      (style_.positionType() != PositionType::Absolute) &&
-      (resolveFlexGrow() != 0 || resolveFlexShrink() != 0));
 }
 
 void Node::reset() {
@@ -515,6 +650,16 @@ void Node::reset() {
       "Cannot reset a node still attached to a owner");
 
   *this = Node{getConfig()};
+}
+
+size_t Node::countLayoutChildren() const {
+  size_t count = 0;
+  for (auto iter = getLayoutChildren().begin();
+       iter != getLayoutChildren().end();
+       ++iter) {
+    count++;
+  }
+  return count;
 }
 
 } // namespace facebook::yoga

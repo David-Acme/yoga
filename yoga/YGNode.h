@@ -40,6 +40,11 @@ YG_EXPORT YGNodeRef YGNodeNewWithConfig(YGConfigConstRef config);
  * Returns a mutable copy of an existing node, with the same context and
  * children, but no owner set. Does not call the function set by
  * YGConfigSetCloneNodeFunc().
+ *
+ * Clones of a tree that no thread writes may be laid out on several threads at
+ * once. Once another tree has taken one of its nodes, with YGNodeSwapChild,
+ * YGNodeSetChildren or YGNodeInsertChild, a tree may only be cloned or freed.
+ * See nacar/docs/reference/threads.md.
  */
 YG_EXPORT YGNodeRef YGNodeClone(YGNodeConstRef node);
 
@@ -121,6 +126,15 @@ YG_EXPORT void YGNodeInsertChild(YGNodeRef node, YGNodeRef child, size_t index);
 
 /**
  * Replaces the child node at a given index with a new one.
+ *
+ * A replaced child that only this node owns is taken out as by
+ * YGNodeRemoveChild. The node is marked dirty, unless the new child is a clone
+ * of the replaced one, neither has been changed since and no layout of any tree
+ * has run since. After changing the context or a function of a node below the
+ * new child, call YGNodeMarkDirty, as after changing it in place.
+ *
+ * A new child taken from another tree belongs to this one: the other tree may
+ * then only be cloned or freed.
  */
 YG_EXPORT void YGNodeSwapChild(YGNodeRef node, YGNodeRef child, size_t index);
 
@@ -136,6 +150,17 @@ YG_EXPORT void YGNodeRemoveAllChildren(YGNodeRef node);
 
 /**
  * Sets children according to the given list of nodes.
+ *
+ * A child that is dropped is taken out as by YGNodeRemoveChild if this node
+ * owns it, and left as it is if another node does. A child taken from another
+ * tree belongs to this one: the other tree may then only be cloned or freed.
+ *
+ * The node is marked dirty, unless the list has as many children as before and
+ * each one is the child it replaces, not dirty, or a clone of it as
+ * YGNodeSwapChild accepts.
+ *
+ * A node listed twice is a fatal error, raised after the list is set with each
+ * node once. The call takes time linear in the two lists.
  */
 YG_EXPORT void
 YGNodeSetChildren(YGNodeRef owner, const YGNodeRef* children, size_t count);
@@ -210,8 +235,9 @@ typedef YGSize (*YGMeasureFunc)(
 
 /**
  * Allows providing custom measurements for a Yoga leaf node (usually for
- * measuring text). YGNodeMarkDirty() must be set if content effecting the
- * measurements of the node changes.
+ * measuring text). Setting another function, or NULL, marks the node dirty.
+ * YGNodeMarkDirty() must be called if content effecting the measurements of the
+ * node changes.
  */
 YG_EXPORT void YGNodeSetMeasureFunc(YGNodeRef node, YGMeasureFunc measureFunc);
 
@@ -252,7 +278,8 @@ typedef YGSize (*YGMinContentMeasureFunc)(
 
 /**
  * Provides a measure function specialised for min-content probes. See
- * `YGMinContentMeasureFunc`.
+ * `YGMinContentMeasureFunc`. Setting another function, or NULL, marks the node
+ * dirty.
  */
 YG_EXPORT void YGNodeSetMinContentMeasureFunc(
     YGNodeRef node,

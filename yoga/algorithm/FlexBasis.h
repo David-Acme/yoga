@@ -8,12 +8,15 @@
 #pragma once
 
 #include <array>
+#include <cassert>
 #include <optional>
 
 #include <yoga/algorithm/Align.h>
 #include <yoga/algorithm/BoundAxis.h>
 #include <yoga/algorithm/CalculateLayout.h>
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
+#include <yoga/algorithm/GridContainer.h>
 #include <yoga/algorithm/SizingMode.h>
 #include <yoga/node/Node.h>
 #include <yoga/numeric/Comparison.h>
@@ -60,6 +63,8 @@ inline bool isColumnStretchEdge(
   const auto& ownerStyle = owner->style();
   const auto& childStyle = child->style();
   const auto childWidth = child->getProcessedDimension(Dimension::Width);
+  // Not isFlexContainer: no layout of grid lanes without their feature differs
+  // here, and the call costs instructions in every flex tree
   return ownerStyle.display() == Display::Flex &&
       isColumn(ownerStyle.flexDirection()) &&
       ownerStyle.flexWrap() == Wrap::NoWrap &&
@@ -221,9 +226,8 @@ inline bool isHeightFitContentIndependent(const yoga::Node& node) {
       !hasNonZeroFlex(node) && style.boxSizing() == BoxSizing::BorderBox &&
       !style.aspectRatio().isDefined() &&
       style.positionType() != PositionType::Absolute &&
-      style.overflow() != Overflow::Scroll &&
-      style.display() == Display::Flex && isColumn(style.flexDirection()) &&
-      style.alignItems() == Align::Stretch &&
+      style.overflow() != Overflow::Scroll && isFlexContainer(&node) &&
+      isColumn(style.flexDirection()) && style.alignItems() == Align::Stretch &&
       (style.alignSelf() == Align::Auto ||
        style.alignSelf() == Align::Stretch) &&
       style.justifyContent() <= Justify::FlexStart &&
@@ -255,11 +259,15 @@ inline bool canSkipHeightFitContent(const yoga::Node* const root) {
   return true;
 }
 
-// Whether `node`'s minimum width is above its maximum width
+// Whether `node`'s minimum width is above its maximum width, with the errata
+// that lets the maximum win there
 inline bool hasConflictingWidthBounds(
     const yoga::Node* const node,
     const Direction direction,
     const float ownerWidth) {
+  if (!node->hasErrata(Errata::MaxDimensionOverridesMinDimension)) {
+    return false;
+  }
   const FloatOptional minWidth = node->style().resolvedMinDimension(
       direction, Dimension::Width, ownerWidth, ownerWidth);
   const FloatOptional maxWidth = node->style().resolvedMaxDimension(
@@ -268,7 +276,7 @@ inline bool hasConflictingWidthBounds(
       minWidth > maxWidth;
 }
 
-// Whether an in-flow item of `node` has a minimum width above its maximum width
+// Whether an in-flow item of `node` has such bounds
 inline bool hasItemWithConflictingWidthBounds(
     const yoga::Node* const node,
     const Direction direction,
@@ -288,10 +296,20 @@ inline bool usesContentBoxAspectRatio(const yoga::Node* node) {
       node->style().boxSizing() == BoxSizing::ContentBox;
 }
 
+// The margin that a stretched item adds to the size its ratio gives. A
+// border-box item left it out, which
+// Errata::FlexAspectRatioTransferDropsSizes keeps.
+inline float stretchedTransferMargin(
+    const yoga::Node* const child,
+    const float margin) {
+  return usesContentBoxAspectRatio(child) ||
+          !child->hasErrata(Errata::FlexAspectRatioTransferDropsSizes)
+      ? margin
+      : 0.0f;
+}
+
 // CSS Sizing §4.1 applies the ratio to the box selected by box-sizing
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -315,9 +333,7 @@ inline float transferContentBoxAspectRatio(
       style.computePaddingAndBorderForDimension(direction, to, ownerWidth);
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -346,9 +362,7 @@ inline float transferBoundedContentBoxCrossSize(
       style, usedCrossSize, crossDimension, direction, ownerWidth);
 }
 
-#if __has_cpp_attribute(gnu::noinline)
-[[gnu::noinline]]
-#endif
+YOGA_NOINLINE
 #if __has_cpp_attribute(gnu::cold)
 [[gnu::cold]]
 #endif
@@ -360,9 +374,27 @@ inline bool canStretchAspectRatioItemForBasis(
     const float ownerCrossSize) {
   return node->style().flexWrap() == Wrap::NoWrap &&
       hasStretchableAspectRatioCrossSize(child, crossAxis, ownerCrossSize) &&
-      !child->style().flexStartMarginIsAuto(crossAxis, direction) &&
-      !child->style().flexEndMarginIsAuto(crossAxis, direction);
+      !hasAutoMarginOnAxis(node, child, crossAxis, direction);
 }
+
+// Computes the flex base size of `child` if it has a `max-content` flex basis,
+// width or height, and returns whether it did. A percentage width reads as auto
+// where `percentWidthIsIndefinite`, as on the ordinary path.
+bool tryComputeMaxContentFlexBasis(
+    const yoga::Node* node,
+    yoga::Node* child,
+    float width,
+    SizingMode widthMode,
+    float height,
+    float ownerWidth,
+    float ownerHeight,
+    SizingMode heightMode,
+    Direction direction,
+    LayoutData& layoutMarkerData,
+    uint32_t depth,
+    uint32_t generationCount,
+    Style::SizeLength styleFlexBasis,
+    bool percentWidthIsIndefinite);
 
 // Returns whether the flex base size it sets is the item's contribution to the
 // width of a row sized by its content and differs from the item's flex basis,
@@ -385,7 +417,8 @@ inline bool computeFlexBasisForChild(
     const uint32_t depth,
     const uint32_t generationCount,
     const Style::SizeLength styleFlexBasis,
-    const bool takesRowContributions) {
+    const bool takesRowContributions,
+    const bool keepsFlexBasis) {
   const auto mainAxis =
       resolveDirection(node->style().flexDirection(), direction);
   const bool isMainAxisRow = isRow(mainAxis);
@@ -404,13 +437,28 @@ inline bool computeFlexBasisForChild(
             styleFlexBasis, direction, mainAxis, mainAxisOwnerSize, ownerWidth)
       : FloatOptional{};
 
-  const bool webFlexBasis =
-      hasLengthBasis && child->getConfig()->useWebFlexBasis();
+  // A container measured without a main size counts the contribution of an item
+  // whose flex basis is a length (css-flexbox-1 §9.9.1), as under
+  // `WebFlexBasis`. A container whose style sets `max-content` is laid out at
+  // the size that came from that, so its items take the same bases there.
+  const bool hasMaxContentMainSize = !keepsFlexBasis &&
+      styleFlexBasis.isPoints() && !child->getConfig()->useWebFlexBasis() &&
+      node->style().hasMaxContentSize() &&
+      node->style().dimension(dimension(mainAxis)).isMaxContent();
+  const bool webFlexBasis = hasLengthBasis &&
+      (child->getConfig()->useWebFlexBasis() || hasMaxContentMainSize ||
+       (yoga::isUndefined(mainAxisSize) &&
+        (node->style().hasMaxContentSize() ||
+         (styleFlexBasis.isPoints() && !keepsFlexBasis))));
   const bool hasExactMainSize =
       (isMainAxisRow ? widthMode : heightMode) == SizingMode::StretchFit;
 
-  bool useResolvedFlexBasis =
-      resolvedFlexBasis.isDefined() && yoga::isDefined(mainAxisSize);
+  // A percentage of an indefinite height stands for the content
+  // (css-flexbox-1 §9.8)
+  bool useResolvedFlexBasis = resolvedFlexBasis.isDefined() &&
+      yoga::isDefined(mainAxisSize) && !hasMaxContentMainSize &&
+      (keepsFlexBasis || isMainAxisRow || !styleFlexBasis.isPercent() ||
+       node->getLayout().isHeightDefinite());
   bool isFlexibleLengthInContentSizedRow = false;
   bool usesMaxContentContribution = false;
   bool flexBasisCapsContent = false;
@@ -418,10 +466,10 @@ inline bool computeFlexBasisForChild(
   if (webFlexBasis) {
     // A percentage flex basis resolves against the container's main size, which
     // is indefinite while the container is sized by its content; the available
-    // size is only an upper bound. The item is then sized as if its flex basis
-    // were `auto`. The spec says `content` (css-flexbox-1 §7.2.3); `auto` keeps
-    // an item's `width` in a row's size, as its max-content contribution does
-    // in a browser.
+    // size is only an upper bound. In a row the item is then sized as if its
+    // flex basis were `auto`: that keeps its `width` in the row's size, as its
+    // max-content contribution does in a browser. In a column it is its content
+    // (css-flexbox-1 §7.2.3).
     const bool isPercentageOfIndefiniteMainSize =
         !hasExactMainSize && styleFlexBasis.isPercent();
 
@@ -445,23 +493,36 @@ inline bool computeFlexBasisForChild(
     // out again at the size this gives it, so there the contribution is also
     // the item's flex base size.
     usesMaxContentContribution = styleFlexBasis.isPoints() &&
-        (yoga::isUndefined(mainAxisSize) || isFlexibleLengthInContentSizedRow);
-    flexBasisCapsContent =
-        usesMaxContentContribution && child->resolveFlexGrow() == 0;
-    flexBasisFloorsContent =
-        usesMaxContentContribution && child->resolveFlexShrink() == 0;
+        (yoga::isUndefined(mainAxisSize) || hasMaxContentMainSize ||
+         isFlexibleLengthInContentSizedRow);
+    // Without `WebFlexBasis`, a column sized by its content is sized from its
+    // flex bases, as in browsers, so there a length basis is the contribution
+    // whatever the item's factors. A container that sets `max-content` leaves
+    // the content uncapped: Yoga gives an item with a length flex basis no
+    // automatic minimum, which in CSS keeps at least the content's min-content
+    // size (css-flexbox-1 §4.5).
+    const bool isWeb = child->getConfig()->useWebFlexBasis();
+    const bool isMaxContentContainer =
+        !isWeb && node->style().hasMaxContentSize();
+    const bool isSizedFromBases = !isWeb && !isMainAxisRow;
+    flexBasisCapsContent = usesMaxContentContribution &&
+        !isMaxContentContainer &&
+        (isSizedFromBases || child->resolveFlexGrow() == 0);
+    flexBasisFloorsContent = usesMaxContentContribution &&
+        (isSizedFromBases || child->resolveFlexShrink() == 0);
   }
 
   if (useResolvedFlexBasis) {
-    // A basis computed earlier in this layout may come from the item's
-    // content, if the container was first measured with no main size. Replace
-    // it once the container has an exact main size, where the items flex from
-    // their flex bases. A container sized by its content within an available
-    // size keeps it, as the item's contribution to that size.
-    if (child->getLayout().computedFlexBasis.isUndefined() ||
-        (webFlexBasis &&
-         (hasExactMainSize ||
-          child->getLayout().computedFlexBasisGeneration != generationCount))) {
+    // The basis comes from this request, never from one an earlier pass
+    // stored. The erratum keeps a stored one, as a container sized by its
+    // content then does with the content an earlier pass measured; under
+    // `WebFlexBasis` only one from this layout.
+    const bool keepsStoredFlexBasis = keepsFlexBasis &&
+        child->getLayout().computedFlexBasis.isDefined() &&
+        (!webFlexBasis ||
+         (!hasExactMainSize &&
+          child->getLayout().computedFlexBasisGeneration == generationCount));
+    if (!keepsStoredFlexBasis) {
       const FloatOptional paddingAndBorder = FloatOptional(
           paddingAndBorderForAxis(child, mainAxis, direction, ownerWidth));
       child->setLayoutComputedFlexBasis(
@@ -475,6 +536,24 @@ inline bool computeFlexBasisForChild(
             resolvedFlexBasis,
             FloatOptional(paddingAndBorderForAxis(
                 child, mainAxis, direction, ownerWidth))));
+  } else if (
+      child->style().hasMaxContentSize() &&
+      tryComputeMaxContentFlexBasis(
+          node,
+          child,
+          width,
+          widthMode,
+          height,
+          ownerWidth,
+          ownerHeight,
+          heightMode,
+          direction,
+          layoutMarkerData,
+          depth,
+          generationCount,
+          styleFlexBasis,
+          isFlexibleLengthInContentSizedRow)) [[unlikely]] {
+    // The flex base size comes from a `max-content` size
   } else {
     // A percentage width would resolve against the width the contribution is
     // for, so the contribution comes from the item's content instead
@@ -483,8 +562,11 @@ inline bool computeFlexBasisForChild(
         child->hasDefiniteLength(Dimension::Width, ownerWidth) &&
         !(isFlexibleLengthInContentSizedRow &&
           child->getProcessedDimension(Dimension::Width).isPercent());
+    // A percentage basis of a column that got here did not resolve, so it
+    // stands for the content, which the item's `height` is not
     const bool isColumnStyleDimDefined =
-        child->hasDefiniteLength(Dimension::Height, ownerHeight);
+        child->hasDefiniteLength(Dimension::Height, ownerHeight) &&
+        (isMainAxisRow || keepsFlexBasis || !styleFlexBasis.isPercent());
     if (isMainAxisRow && isRowStyleDimDefined) {
       // The width is definite, so use that as the flex basis.
       const FloatOptional paddingAndBorder =
@@ -547,10 +629,12 @@ inline bool computeFlexBasisForChild(
       // all major browsers appear to implement the following logic. A row that
       // shrinks its items to fit the space available would do so in this
       // measure too, and its flex base size in a row is its max-content width
-      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. Other
-      // items keep the space, so that text in them wraps to it.
+      // (css-flexbox-1 §9.2, step 3E), so measure it without that space. So
+      // does a grid, which has no flex-direction. Other items keep the space,
+      // so that text in them wraps to it.
       const bool isRowThatShrinksToFit = isMainAxisRow &&
-          isRow(child->style().flexDirection()) && !child->hasMeasureFunc() &&
+          (isGridContainer(child) || isRow(child->style().flexDirection())) &&
+          !child->hasMeasureFunc() &&
           !child->hasErrata(Errata::StretchFlexBasis) &&
           !child->hasErrata(Errata::FitContentRowKeepsMaxContentWidth);
       if (!isRowThatShrinksToFit &&
@@ -570,20 +654,21 @@ inline bool computeFlexBasisForChild(
       bool applyHeightFitContent = isMainAxisRow || parentDoesNotScroll;
       if (node->getConfig()->isExperimentalFeatureEnabled(
               ExperimentalFeature::FixFlexBasisFitContent)) {
-        const bool childHadOverflow = child != nullptr && child->isDirty() &&
-            child->getLayout().hadOverflow();
         const bool hasHeightIndependentSubtree = node != nullptr &&
             child != nullptr && !isMainAxisRow && parentDoesNotScroll &&
             yoga::isUndefined(childHeight) && yoga::isDefined(height) &&
             isColumnStretchEdge(node, child) &&
             isInColumnStretchScrollSubtree(node) &&
             canSkipHeightFitContent(child);
-        if (hasHeightIndependentSubtree && childHadOverflow) {
-          child->setLayoutHadOverflow(false);
-        }
         if (hasHeightIndependentSubtree) {
           applyHeightFitContent = false;
         }
+      }
+      // A length basis that does not apply leaves the content, measured with
+      // no main size
+      if (hasLengthBasis && !keepsFlexBasis &&
+          (!webFlexBasis || hasMaxContentMainSize) && !isMainAxisRow) {
+        applyHeightFitContent = false;
       }
       if (applyHeightFitContent && yoga::isUndefined(childHeight) &&
           yoga::isDefined(height)) {
@@ -593,28 +678,48 @@ inline bool computeFlexBasisForChild(
 
       if (aspectRatio.isDefined()) {
         if (!isMainAxisRow && childWidthSizingMode == SizingMode::StretchFit) {
-          childHeight = usesContentBoxAspectRatio(child) ? marginColumn +
-                  transferBoundedContentBoxCrossSize(child,
-                                                     childWidth - marginRow,
-                                                     FlexDirection::Row,
-                                                     direction,
-                                                     ownerWidth,
-                                                     ownerWidth)
-                                                         : marginColumn +
-                  (childWidth - marginRow) / aspectRatio.unwrap();
-          childHeightSizingMode = SizingMode::StretchFit;
+          const float transferredHeight = boundTransferredSize(
+              child,
+              FlexDirection::Column,
+              direction,
+              usesContentBoxAspectRatio(child)
+                  ? transferBoundedContentBoxCrossSize(
+                        child,
+                        childWidth - marginRow,
+                        FlexDirection::Row,
+                        direction,
+                        ownerWidth,
+                        ownerWidth)
+                  : (childWidth - marginRow) / aspectRatio.unwrap(),
+              marginColumn,
+              ownerHeight,
+              ownerWidth);
+          if (yoga::isDefined(transferredHeight)) {
+            childHeight = transferredHeight;
+            childHeightSizingMode = SizingMode::StretchFit;
+          }
         } else if (
             isMainAxisRow && childHeightSizingMode == SizingMode::StretchFit) {
-          childWidth = usesContentBoxAspectRatio(child) ? marginRow +
-                  transferBoundedContentBoxCrossSize(child,
-                                                     childHeight - marginColumn,
-                                                     FlexDirection::Column,
-                                                     direction,
-                                                     ownerHeight,
-                                                     ownerWidth)
-                                                        : marginRow +
-                  (childHeight - marginColumn) * aspectRatio.unwrap();
-          childWidthSizingMode = SizingMode::StretchFit;
+          const float transferredWidth = boundTransferredSize(
+              child,
+              FlexDirection::Row,
+              direction,
+              usesContentBoxAspectRatio(child)
+                  ? transferBoundedContentBoxCrossSize(
+                        child,
+                        childHeight - marginColumn,
+                        FlexDirection::Column,
+                        direction,
+                        ownerHeight,
+                        ownerWidth)
+                  : (childHeight - marginColumn) * aspectRatio.unwrap(),
+              marginRow,
+              ownerWidth,
+              ownerWidth);
+          if (yoga::isDefined(transferredWidth)) {
+            childWidth = transferredWidth;
+            childWidthSizingMode = SizingMode::StretchFit;
+          }
         }
       }
 
@@ -636,17 +741,26 @@ inline bool computeFlexBasisForChild(
         childWidth = width;
         childWidthSizingMode = SizingMode::StretchFit;
         if (aspectRatio.isDefined()) {
-          childHeight = usesContentBoxAspectRatio(child)
-              ? marginColumn +
-                  transferBoundedContentBoxCrossSize(
-                      child,
-                      childWidth - marginRow,
-                      FlexDirection::Row,
-                      direction,
-                      ownerWidth,
-                      ownerWidth)
-              : (childWidth - marginRow) / aspectRatio.unwrap();
-          childHeightSizingMode = SizingMode::StretchFit;
+          const float transferredHeight = boundTransferredSize(
+              child,
+              FlexDirection::Column,
+              direction,
+              usesContentBoxAspectRatio(child)
+                  ? transferBoundedContentBoxCrossSize(
+                        child,
+                        childWidth - marginRow,
+                        FlexDirection::Row,
+                        direction,
+                        ownerWidth,
+                        ownerWidth)
+                  : (childWidth - marginRow) / aspectRatio.unwrap(),
+              stretchedTransferMargin(child, marginColumn),
+              ownerHeight,
+              ownerWidth);
+          if (yoga::isDefined(transferredHeight)) {
+            childHeight = transferredHeight;
+            childHeightSizingMode = SizingMode::StretchFit;
+          }
         }
       }
 
@@ -666,17 +780,26 @@ inline bool computeFlexBasisForChild(
         childHeightSizingMode = SizingMode::StretchFit;
 
         if (aspectRatio.isDefined()) {
-          childWidth = usesContentBoxAspectRatio(child)
-              ? marginRow +
-                  transferBoundedContentBoxCrossSize(
-                      child,
-                      childHeight - marginColumn,
-                      FlexDirection::Column,
-                      direction,
-                      ownerHeight,
-                      ownerWidth)
-              : (childHeight - marginColumn) * aspectRatio.unwrap();
-          childWidthSizingMode = SizingMode::StretchFit;
+          const float transferredWidth = boundTransferredSize(
+              child,
+              FlexDirection::Row,
+              direction,
+              usesContentBoxAspectRatio(child)
+                  ? transferBoundedContentBoxCrossSize(
+                        child,
+                        childHeight - marginColumn,
+                        FlexDirection::Column,
+                        direction,
+                        ownerHeight,
+                        ownerWidth)
+                  : (childHeight - marginColumn) * aspectRatio.unwrap(),
+              stretchedTransferMargin(child, marginRow),
+              ownerWidth,
+              ownerWidth);
+          if (yoga::isDefined(transferredWidth)) {
+            childWidth = transferredWidth;
+            childWidthSizingMode = SizingMode::StretchFit;
+          }
         }
       }
 
@@ -824,8 +947,10 @@ template <bool useRowContributions>
   // passes would not agree. Look for such an item only once an item could
   // contribute.
   std::optional<bool> hasConflictingItem;
+  const bool keepsFlexBasis =
+      node->hasErrata(Errata::FlexBasisKeptBetweenPasses);
   for (auto child : children) {
-    child->processDimensions();
+    assert(child->processedDimensionsMatchStyle());
     if (child->style().display() == Display::None) {
       // Only mutate display: none children during layout passes. Zeroing them
       // out during measure-only passes contributes nothing to the measurement,
@@ -866,6 +991,10 @@ template <bool useRowContributions>
       child->setLayoutComputedFlexBasis(FloatOptional(0));
     } else {
       const auto flexBasis = child->processFlexBasis();
+      if (flexBasis.isPercent() && !isRow(mainAxis)) {
+        node->getLayout().setReadsHeightDefiniteness(true);
+        isHeightDefiniteForFlexBases(node);
+      }
       bool takesRowContributions = false;
       if constexpr (useRowContributions) {
         if (flexBasis.isPoints() && child->isNodeFlexible()) {
@@ -891,7 +1020,8 @@ template <bool useRowContributions>
               depth,
               generationCount,
               flexBasis,
-              takesRowContributions);
+              takesRowContributions,
+              keepsFlexBasis);
       result.hasRowContribution |= tookContribution;
     }
 

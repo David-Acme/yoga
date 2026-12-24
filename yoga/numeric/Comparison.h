@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <concepts>
+#include <limits>
 
 #include <yoga/Yoga.h>
 
@@ -30,6 +31,15 @@ constexpr bool isDefined(std::floating_point auto value) {
 constexpr bool isinf(auto value) {
   return value == +std::numeric_limits<decltype(value)>::infinity() ||
       value == -std::numeric_limits<decltype(value)>::infinity();
+}
+
+/**
+ * A size moved across an aspect ratio that passes the float range is not a
+ * size. It is undefined, as an infinite specified length already is
+ * (StyleLength::points), so its axis is sized as if there were no ratio.
+ */
+constexpr float finiteOrUndefined(float value) {
+  return isinf(value) ? std::numeric_limits<float>::quiet_NaN() : value;
 }
 
 constexpr auto maxOrDefined(
@@ -53,16 +63,20 @@ constexpr auto minOrDefined(
 
 // Custom equality functions using a hardcoded epsilon of 0.0001f, or returning
 // true if both floats are NaN.
+// How far apart two values can be and still count as equal. The pixel grid pass
+// ties and snaps with it.
+inline constexpr double kInexactTolerance = 0.0001;
+
 inline bool inexactEquals(float a, float b) {
   if (yoga::isDefined(a) && yoga::isDefined(b)) {
-    return std::abs(a - b) < 0.0001f;
+    return std::abs(a - b) < static_cast<float>(kInexactTolerance);
   }
   return yoga::isUndefined(a) && yoga::isUndefined(b);
 }
 
 inline bool inexactEquals(double a, double b) {
   if (yoga::isDefined(a) && yoga::isDefined(b)) {
-    return std::abs(a - b) < 0.0001;
+    return std::abs(a - b) < kInexactTolerance;
   }
   return yoga::isUndefined(a) && yoga::isUndefined(b);
 }

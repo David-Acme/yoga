@@ -107,6 +107,38 @@ TEST_F(CacheTest, incompatibleSpecsDisableCache) {
   EXPECT_FALSE(canUse);
 }
 
+// StretchFit and FitContent allow a computed size less than 0.0001 away, for
+// the float residue of one layout: 10.0100021 asked for a computed 10.0100002
+static bool reusesWidthOf20(
+    const SizingMode mode,
+    const float availableWidth,
+    const yoga::Config* const config) {
+  return canUseCachedMeasurement(
+      mode,
+      availableWidth,
+      SizingMode::StretchFit,
+      /*availableHeight=*/60.0f,
+      SizingMode::MaxContent,
+      /*lastAvailableWidth=*/YGUndefined,
+      SizingMode::StretchFit,
+      /*lastAvailableHeight=*/60.0f,
+      /*lastComputedWidth=*/20.0f,
+      /*lastComputedHeight=*/60.0f,
+      /*marginRow=*/0.0f,
+      /*marginColumn=*/0.0f,
+      config);
+}
+
+TEST_F(CacheTest, stretchFitAllowsLessThanTheResidueTolerance) {
+  EXPECT_TRUE(reusesWidthOf20(SizingMode::StretchFit, 20.00009f, config_));
+  EXPECT_FALSE(reusesWidthOf20(SizingMode::StretchFit, 20.00011f, config_));
+}
+
+TEST_F(CacheTest, fitContentAllowsLessThanTheResidueTolerance) {
+  EXPECT_TRUE(reusesWidthOf20(SizingMode::FitContent, 19.99991f, config_));
+  EXPECT_FALSE(reusesWidthOf20(SizingMode::FitContent, 19.99989f, config_));
+}
+
 TEST_F(
     CacheTest,
     stretchFitMatchingComputedSizeReusesCacheAccountingForMargin) {
@@ -221,27 +253,34 @@ TEST_F(
 
 TEST_F(CacheTest, pixelGridRoundingMakesSubPixelSpecsEquivalent) {
   // At a point scale factor of 2, both 10.25 and 10.5 snap to 10.5 on the
-  // physical pixel grid. Specs that differ by less than one device pixel
-  // must be treated as identical so we can reuse the cache; without grid
-  // rounding, inexactEquals(10.25, 10.5) is false and the cache would miss.
+  // physical pixel grid. CacheReusesNearbySizes keeps the legacy reuse of a
+  // measurement across such specs; without it the cache misses.
   config_->setPointScaleFactor(2.0f);
+  const auto reuses = [this]() {
+    return canUseCachedMeasurement(
+        SizingMode::StretchFit,
+        /*availableWidth=*/10.25f,
+        SizingMode::StretchFit,
+        /*availableHeight=*/20.0f,
+        SizingMode::StretchFit,
+        /*lastAvailableWidth=*/10.5f,
+        SizingMode::StretchFit,
+        /*lastAvailableHeight=*/20.0f,
+        /*lastComputedWidth=*/10.5f,
+        /*lastComputedHeight=*/20.0f,
+        0.0f,
+        0.0f,
+        config_);
+  };
 
-  const bool canUse = canUseCachedMeasurement(
-      SizingMode::StretchFit,
-      /*availableWidth=*/10.25f,
-      SizingMode::StretchFit,
-      /*availableHeight=*/20.0f,
-      SizingMode::StretchFit,
-      /*lastAvailableWidth=*/10.5f,
-      SizingMode::StretchFit,
-      /*lastAvailableHeight=*/20.0f,
-      /*lastComputedWidth=*/10.5f,
-      /*lastComputedHeight=*/20.0f,
-      0.0f,
-      0.0f,
-      config_);
-
-  EXPECT_TRUE(canUse);
+  EXPECT_FALSE(reuses());
+  config_->addErrata(Errata::CacheReusesNearbySizes);
+  EXPECT_TRUE(reuses());
+  // The tolerance the owner sizes of a cached result are compared with
+  EXPECT_EQ(0.0001f, config_->getCacheTolerance());
+  config_->removeErrata(Errata::CacheReusesNearbySizes);
+  EXPECT_FALSE(reuses());
+  EXPECT_EQ(0.0f, config_->getCacheTolerance());
 }
 
 } // namespace facebook::yoga

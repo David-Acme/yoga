@@ -10,10 +10,22 @@
 //   valgrind --tool=cachegrind --cache-sim=no --instr-at-start=no
 //     <build>/nacar/bench/nacar-bench <shape> <nodes> <operation> [--stats]
 //
-// shape: flat | nested | text. operation: full | leaf-size | leaf-style |
-// no-change | root-resize. The tree is built and laid out once before the
-// counted region, so `full` counts the first layout and every other operation
-// counts only the change and the relayout that follows it.
+// shape: flat | nested | text | list | grid-flat | grid-dense | grid-nested |
+// grid-text | lanes-flat | lanes-text, and static- before flat, nested or list.
+// operation: full | leaf-size | leaf-style | no-change | root-resize |
+// clone-leaf | grow-whole | grow-fraction
+//
+// clone-leaf is leaf-size on a new root and a new path down to the leaf, with
+// the rest shared with the tree before. grow-whole and grow-fraction make a
+// leaf taller by 20 and by 20.5 points, so what follows it moves by a whole
+// number of pixels or by a fraction of one.
+//
+// A static- tree is the same one with `position: static` below the root, which
+// is then the containing block of every node.
+//
+// The tree is built and laid out once before the counted region, so `full`
+// counts the first layout and every other operation counts only the change and
+// the relayout that follows it.
 
 #include <valgrind/cachegrind.h>
 
@@ -25,6 +37,7 @@
 #include <yoga/style/Style.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -61,25 +74,54 @@ void operator delete(void* memory, std::size_t) noexcept {
 
 namespace {
 
-enum class Shape { Flat, Nested, Text };
+enum class Shape {
+  Flat,
+  Nested,
+  Text,
+  List,
+  Percent,
+  GridFlat,
+  GridDense,
+  GridNested,
+  GridText,
+  LanesFlat,
+  LanesText
+};
 
-enum class Operation { Full, LeafSize, LeafStyle, NoChange, RootResize };
+enum class Operation {
+  Full,
+  LeafSize,
+  LeafStyle,
+  NoChange,
+  RootResize,
+  CloneLeaf,
+  GrowWhole,
+  GrowFraction,
+  OwnerNoise
+};
 
 struct Options {
   Shape shape = Shape::Flat;
   std::size_t nodes = 0;
   Operation operation = Operation::Full;
+  bool isStatic = false;
   bool stats = false;
 };
 
 struct Tree {
   YGNodeRef root = nullptr;
   std::vector<YGNodeRef> leaves;
+  // The new path of clone-leaf, root first
+  std::vector<YGNodeRef> copies;
 };
 
 constexpr float kRootWidth = 1080.0f;
 constexpr float kResizedRootWidth = 864.0f;
+constexpr float kPercentRootWidth = 300.0f;
+constexpr float kPercentDivisor = 7.0f;
+constexpr float kOwnerNoise = 1.0f / 32768.0f;
 constexpr std::size_t kFanout = 8;
+constexpr int kGridColumns = 4;
 constexpr float kCharWidth = 7.0f;
 constexpr float kLineHeight = 18.0f;
 constexpr std::uintptr_t kTextLengthEdit = 40;
@@ -124,9 +166,34 @@ YGSize measureText(
   return YGSize{.width = available, .height = lines * kLineHeight};
 }
 
-void buildFlat(Tree& tree, std::size_t nodes) {
+bool isText(Shape shape) {
+  return shape == Shape::Text || shape == Shape::GridText ||
+      shape == Shape::LanesText;
+}
+
+bool isGrid(Shape shape) {
+  return shape == Shape::GridFlat || shape == Shape::GridDense ||
+      shape == Shape::GridNested || shape == Shape::GridText;
+}
+
+void makeGrid(YGNodeRef node, int columns) {
+  YGNodeStyleSetDisplay(node, YGDisplayGrid);
+  YGNodeStyleSetGridTemplateColumnsCount(node, columns);
+  for (int i = 0; i < columns; i++) {
+    YGNodeStyleSetGridTemplateColumn(
+        node, static_cast<std::size_t>(i), YGGridTrackTypeFr, 1.0f);
+  }
+}
+
+void buildFlat(Tree& tree, std::size_t nodes, Shape shape) {
   tree.root = YGNodeNew();
   YGNodeStyleSetFlexDirection(tree.root, YGFlexDirectionColumn);
+  if (isGrid(shape)) {
+    makeGrid(tree.root, kGridColumns);
+  }
+  if (shape == Shape::GridDense) {
+    YGNodeStyleSetGridAutoFlow(tree.root, YGGridAutoFlowRowDense);
+  }
   for (std::size_t i = 1; i < nodes; ++i) {
     YGNodeRef leaf = YGNodeNew();
     YGNodeStyleSetHeight(leaf, 20.0f + static_cast<float>(i % 5) * 4.0f);
@@ -134,13 +201,17 @@ void buildFlat(Tree& tree, std::size_t nodes) {
     if (i % 9 == 0) {
       YGNodeStyleSetFlexGrow(leaf, 1.0f);
     }
+    if (shape == Shape::GridDense && i % 5 == 0) {
+      YGNodeStyleSetGridColumnEndSpan(leaf, 2);
+      YGNodeStyleSetGridRowEndSpan(leaf, 2);
+    }
     YGNodeInsertChild(tree.root, leaf, i - 1);
     tree.leaves.push_back(leaf);
   }
 }
 
 void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
-  if (shape == Shape::Text) {
+  if (isText(shape)) {
     YGNodeSetMeasureFunc(leaf, measureText);
     YGNodeSetContext(
         leaf,
@@ -154,10 +225,15 @@ void styleLeaf(YGNodeRef leaf, std::size_t index, Shape shape) {
   if (index % 6 == 0) {
     YGNodeStyleSetFlexGrow(leaf, 1.0f);
   }
+  if (shape == Shape::Percent) {
+    YGNodeStyleSetMarginPercent(leaf, YGEdgeAll, 7.0f);
+    YGNodeStyleSetPaddingPercent(leaf, YGEdgeHorizontal, 3.0f);
+  }
 }
 
 // Breadth-first, so the tree is balanced: every container takes up to
-// kFanout children, and the containers alternate between columns and rows.
+// kFanout children, and the containers alternate between columns and rows. A
+// grid container has one column or kGridColumns.
 void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
   struct Pending {
     YGNodeRef node;
@@ -177,6 +253,12 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
     YGNodeStyleSetFlexWrap(parent.node, isColumn ? YGWrapNoWrap : YGWrapWrap);
     YGNodeStyleSetPadding(parent.node, YGEdgeAll, 4.0f);
     YGNodeStyleSetGap(parent.node, YGGutterAll, 2.0f);
+    if (isGrid(shape)) {
+      makeGrid(parent.node, isColumn ? 1 : kGridColumns);
+    }
+    if (shape == Shape::Percent && parent.depth > 0) {
+      YGNodeStyleSetWidth(parent.node, kPercentRootWidth / kPercentDivisor);
+    }
     for (std::size_t k = 0; k < kFanout && created < nodes; ++k, ++created) {
       YGNodeRef child = YGNodeNew();
       YGNodeInsertChild(parent.node, child, k);
@@ -189,18 +271,81 @@ void buildNested(Tree& tree, std::size_t nodes, Shape shape) {
   }
 }
 
+// A gallery in grid lanes, whose items have no position. In lanes-text each is
+// a text, and one in four spans two tracks
+void buildLanes(Tree& tree, std::size_t nodes, Shape shape) {
+  const YGConfigRef config = YGConfigNew();
+  YGConfigSetExperimentalFeatureEnabled(
+      config, YGExperimentalFeatureGridLanes, true);
+  tree.root = YGNodeNewWithConfig(config);
+  makeGrid(tree.root, kGridColumns);
+  YGNodeStyleSetDisplay(tree.root, YGDisplayGridLanes);
+  for (std::size_t i = 1; i < nodes; ++i) {
+    YGNodeRef leaf = YGNodeNew();
+    if (isText(shape)) {
+      styleLeaf(leaf, i - 1, shape);
+      if (i % 4 == 2) {
+        YGNodeStyleSetGridColumnEndSpan(leaf, 2);
+      }
+    } else {
+      YGNodeStyleSetHeight(leaf, 20.0f + static_cast<float>(i % 5) * 4.0f);
+    }
+    YGNodeInsertChild(tree.root, leaf, i - 1);
+    tree.leaves.push_back(leaf);
+  }
+}
+
+// A list of rows, each with up to kFanout - 1 leaves
+void buildList(Tree& tree, std::size_t nodes) {
+  tree.root = YGNodeNew();
+  std::size_t created = 1;
+  for (std::size_t rows = 0; created < nodes; ++rows) {
+    YGNodeRef row = YGNodeNew();
+    YGNodeStyleSetFlexDirection(row, YGFlexDirectionRow);
+    YGNodeStyleSetPadding(row, YGEdgeAll, 4.0f);
+    YGNodeStyleSetGap(row, YGGutterAll, 2.0f);
+    YGNodeInsertChild(tree.root, row, rows);
+    ++created;
+    for (std::size_t k = 0; k + 1 < kFanout && created < nodes;
+         ++k, ++created) {
+      YGNodeRef leaf = YGNodeNew();
+      YGNodeStyleSetWidth(leaf, 40.0f + static_cast<float>(k % 4) * 10.0f);
+      YGNodeStyleSetHeight(leaf, 16.0f);
+      YGNodeInsertChild(row, leaf, k);
+      tree.leaves.push_back(leaf);
+    }
+  }
+}
+
+void makeStaticBelow(YGNodeRef node) {
+  for (std::size_t i = 0; i < YGNodeGetChildCount(node); ++i) {
+    YGNodeRef child = YGNodeGetChild(node, i);
+    YGNodeStyleSetPositionType(child, YGPositionTypeStatic);
+    makeStaticBelow(child);
+  }
+}
+
 void build(Tree& tree, const Options& options) {
-  if (options.shape == Shape::Flat) {
-    buildFlat(tree, options.nodes);
+  if (options.shape == Shape::Flat || options.shape == Shape::GridFlat ||
+      options.shape == Shape::GridDense) {
+    buildFlat(tree, options.nodes, options.shape);
+  } else if (options.shape == Shape::List) {
+    buildList(tree, options.nodes);
+  } else if (
+      options.shape == Shape::LanesFlat || options.shape == Shape::LanesText) {
+    buildLanes(tree, options.nodes, options.shape);
   } else {
     buildNested(tree, options.nodes, options.shape);
+  }
+  if (options.isStatic) {
+    makeStaticBelow(tree.root);
   }
 }
 
 void changeLeaf(YGNodeRef leaf, Shape shape, Operation operation) {
   if (operation == Operation::LeafStyle) {
     YGNodeStyleSetPosition(leaf, YGEdgeLeft, 3.0f);
-  } else if (shape == Shape::Text) {
+  } else if (isText(shape)) {
     const auto length =
         reinterpret_cast<std::uintptr_t>(YGNodeGetContext(leaf));
     YGNodeSetContext(
@@ -209,12 +354,83 @@ void changeLeaf(YGNodeRef leaf, Shape shape, Operation operation) {
             static_cast<std::uintptr_t>(length + kTextLengthEdit)));
     YGNodeMarkDirty(leaf);
   } else {
-    YGNodeStyleSetHeight(leaf, YGNodeStyleGetHeight(leaf).value + 6.0f);
+    const float growth = operation == Operation::GrowWhole ? 20.0f
+        : operation == Operation::GrowFraction             ? 20.5f
+                                                           : 6.0f;
+    YGNodeStyleSetHeight(leaf, YGNodeStyleGetHeight(leaf).value + growth);
   }
 }
 
+float rootWidthFor(Shape shape) {
+  return shape == Shape::Percent ? kPercentRootWidth : kRootWidth;
+}
+
+// What a framework that keeps the old tree does to change a leaf: clones it and
+// every node above it, and leaves the rest shared
+YGNodeRef clonePath(Tree& tree, YGNodeRef leaf) {
+  std::array<std::size_t, 64> indices{};
+  std::size_t depth = 0;
+  for (YGNodeRef node = leaf; YGNodeGetParent(node) != nullptr;
+       node = YGNodeGetParent(node), ++depth) {
+    YGNodeRef parent = YGNodeGetParent(node);
+    while (YGNodeGetChild(parent, indices[depth]) != node) {
+      ++indices[depth];
+    }
+  }
+  YGNodeRef node = YGNodeClone(tree.root);
+  tree.copies.push_back(node);
+  while (depth > 0) {
+    const std::size_t index = indices[--depth];
+    YGNodeRef child = YGNodeClone(YGNodeGetChild(node, index));
+    YGNodeSwapChild(node, child, index);
+    tree.copies.push_back(child);
+    node = child;
+  }
+  return node;
+}
+
+// The tree an operation leaves: the new one of clone-leaf
+YGNodeRef currentRoot(const Tree& tree) {
+  return tree.copies.empty() ? tree.root : tree.copies.front();
+}
+
 void layout(Tree& tree, float width) {
-  YGNodeCalculateLayout(tree.root, width, YGUndefined, YGDirectionLTR);
+  YGNodeCalculateLayout(currentRoot(tree), width, YGUndefined, YGDirectionLTR);
+}
+
+// The counted region.
+[[gnu::always_inline]] inline void runOperation(
+    Tree& tree,
+    const Options& options) {
+  switch (options.operation) {
+    case Operation::Full:
+    case Operation::NoChange:
+      layout(tree, rootWidthFor(options.shape));
+      break;
+    case Operation::LeafSize:
+    case Operation::LeafStyle:
+    case Operation::GrowWhole:
+    case Operation::GrowFraction:
+      changeLeaf(
+          tree.leaves[tree.leaves.size() / 2],
+          options.shape,
+          options.operation);
+      layout(tree, rootWidthFor(options.shape));
+      break;
+    case Operation::RootResize:
+      layout(tree, kResizedRootWidth);
+      break;
+    case Operation::CloneLeaf:
+      changeLeaf(
+          clonePath(tree, tree.leaves[tree.leaves.size() / 2]),
+          options.shape,
+          options.operation);
+      layout(tree, rootWidthFor(options.shape));
+      break;
+    case Operation::OwnerNoise:
+      layout(tree, rootWidthFor(options.shape) + kOwnerNoise);
+      break;
+  }
 }
 
 void hashLayout(YGNodeRef node, std::uint64_t& hash, std::size_t& count) {
@@ -247,6 +463,22 @@ bool parseShape(const std::string& text, Shape& shape) {
     shape = Shape::Nested;
   } else if (text == "text") {
     shape = Shape::Text;
+  } else if (text == "list") {
+    shape = Shape::List;
+  } else if (text == "percent") {
+    shape = Shape::Percent;
+  } else if (text == "grid-flat") {
+    shape = Shape::GridFlat;
+  } else if (text == "grid-dense") {
+    shape = Shape::GridDense;
+  } else if (text == "grid-nested") {
+    shape = Shape::GridNested;
+  } else if (text == "grid-text") {
+    shape = Shape::GridText;
+  } else if (text == "lanes-flat") {
+    shape = Shape::LanesFlat;
+  } else if (text == "lanes-text") {
+    shape = Shape::LanesText;
   } else {
     return false;
   }
@@ -264,13 +496,21 @@ bool parseOperation(const std::string& text, Operation& operation) {
     operation = Operation::NoChange;
   } else if (text == "root-resize") {
     operation = Operation::RootResize;
+  } else if (text == "clone-leaf") {
+    operation = Operation::CloneLeaf;
+  } else if (text == "grow-whole") {
+    operation = Operation::GrowWhole;
+  } else if (text == "grow-fraction") {
+    operation = Operation::GrowFraction;
+  } else if (text == "owner-noise") {
+    operation = Operation::OwnerNoise;
   } else {
     return false;
   }
   return true;
 }
 
-const char* shapeName(Shape shape) {
+[[maybe_unused]] const char* shapeName(Shape shape) {
   switch (shape) {
     case Shape::Flat:
       return "flat";
@@ -278,11 +518,27 @@ const char* shapeName(Shape shape) {
       return "nested";
     case Shape::Text:
       return "text";
+    case Shape::List:
+      return "list";
+    case Shape::Percent:
+      return "percent";
+    case Shape::GridFlat:
+      return "grid-flat";
+    case Shape::GridDense:
+      return "grid-dense";
+    case Shape::GridNested:
+      return "grid-nested";
+    case Shape::GridText:
+      return "grid-text";
+    case Shape::LanesFlat:
+      return "lanes-flat";
+    case Shape::LanesText:
+      return "lanes-text";
   }
   return "";
 }
 
-const char* operationName(Operation operation) {
+[[maybe_unused]] const char* operationName(Operation operation) {
   switch (operation) {
     case Operation::Full:
       return "full";
@@ -294,6 +550,14 @@ const char* operationName(Operation operation) {
       return "no-change";
     case Operation::RootResize:
       return "root-resize";
+    case Operation::CloneLeaf:
+      return "clone-leaf";
+    case Operation::GrowWhole:
+      return "grow-whole";
+    case Operation::GrowFraction:
+      return "grow-fraction";
+    case Operation::OwnerNoise:
+      return "owner-noise";
   }
   return "";
 }
@@ -302,7 +566,13 @@ bool parseOptions(int argc, char** argv, Options& options) {
   if (argc != 4 && argc != 5) {
     return false;
   }
-  if (!parseShape(argv[1], options.shape) ||
+  std::string shape = argv[1];
+  if (shape == "static-flat" || shape == "static-nested" ||
+      shape == "static-list") {
+    options.isStatic = true;
+    shape = shape.substr(std::strlen("static-"));
+  }
+  if (!parseShape(shape, options.shape) ||
       !parseOperation(argv[3], options.operation)) {
     return false;
   }
@@ -322,12 +592,17 @@ bool parseOptions(int argc, char** argv, Options& options) {
 void printUsage() {
   std::fprintf(
       stderr,
-      "usage: nacar-bench <flat|nested|text> <nodes> "
-      "<full|leaf-size|leaf-style|no-change|root-resize> [--stats]\n");
+      "usage: nacar-bench "
+      "<flat|nested|text|list|percent|grid-flat|grid-dense|grid-nested|grid-text|"
+      "lanes-flat|lanes-text|static-flat|static-nested|static-list> "
+      "<nodes> <full|leaf-size|leaf-style|no-change|root-resize|clone-leaf|"
+      "grow-whole|grow-fraction|owner-noise> [--stats]\n");
 }
 
 } // namespace
 
+// Counters.cpp reuses the scenarios and brings its own main.
+#ifndef NACAR_BENCH_NO_MAIN
 int main(int argc, char** argv) {
   using namespace facebook::yoga;
 
@@ -351,7 +626,7 @@ int main(int argc, char** argv) {
   const std::size_t buildAllocations = gAllocations - buildBefore;
 
   if (options.operation != Operation::Full) {
-    layout(tree, kRootWidth);
+    layout(tree, rootWidthFor(options.shape));
   }
 
   if (options.stats) {
@@ -380,23 +655,7 @@ int main(int argc, char** argv) {
   const std::size_t allocationsBefore = gAllocations;
   const std::size_t bytesBefore = gAllocatedBytes;
   CACHEGRIND_START_INSTRUMENTATION;
-  switch (options.operation) {
-    case Operation::Full:
-    case Operation::NoChange:
-      layout(tree, kRootWidth);
-      break;
-    case Operation::LeafSize:
-    case Operation::LeafStyle:
-      changeLeaf(
-          tree.leaves[tree.leaves.size() / 2],
-          options.shape,
-          options.operation);
-      layout(tree, kRootWidth);
-      break;
-    case Operation::RootResize:
-      layout(tree, kResizedRootWidth);
-      break;
-  }
+  runOperation(tree, options);
   CACHEGRIND_STOP_INSTRUMENTATION;
   const std::size_t regionAllocations = gAllocations - allocationsBefore;
   const std::size_t regionBytes = gAllocatedBytes - bytesBefore;
@@ -404,10 +663,11 @@ int main(int argc, char** argv) {
 
   std::uint64_t hash = 14695981039346656037ull;
   std::size_t counted = 0;
-  hashLayout(tree.root, hash, counted);
+  hashLayout(currentRoot(tree), hash, counted);
 
   std::printf(
-      "scenario: shape=%s nodes=%zu operation=%s counted_nodes=%zu\n",
+      "scenario: shape=%s%s nodes=%zu operation=%s counted_nodes=%zu\n",
+      options.isStatic ? "static-" : "",
       shapeName(options.shape),
       options.nodes,
       operationName(options.operation),
@@ -438,6 +698,11 @@ int main(int argc, char** argv) {
             .nodeEvents[static_cast<std::size_t>(LayoutType::kCachedMeasure)]);
   }
 
+  // The new path first: it shares the other nodes with the tree it came from
+  for (YGNodeRef copy : tree.copies) {
+    YGNodeFree(copy);
+  }
   YGNodeFreeRecursive(tree.root);
   return 0;
 }
+#endif

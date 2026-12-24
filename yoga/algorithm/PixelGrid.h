@@ -20,14 +20,25 @@ float roundValueToPixelGrid(
     bool forceCeil,
     bool forceFloor);
 
-// Round the layout results of a root node, but not its subtree, to the pixel
-// grid.
-void roundNodeToPixelGrid(yoga::Node* node);
-
-// Round the layout results of a node and its subtree to the pixel grid.
-void roundLayoutResultsToPixelGrid(
+// Round a root that was answered from its cache and given its position again,
+// which `moved` says changed. Adds the nodes it computes to roundedNodes, as
+// below.
+void roundCachedRootToPixelGrid(
     yoga::Node* node,
-    double absoluteLeft,
-    double absoluteTop);
+    bool moved,
+    int& roundedNodes);
+
+// Round the layout results of a root node, and of the nodes below it whose
+// public values can have changed since they were last rounded, to the pixel
+// grid.
+void roundLayoutResultsToPixelGrid(yoga::Node* node, int& roundedNodes);
+
+// Make the next rounding visit the node and its owners: something below them
+// changed without a layout of theirs.
+void markRoundingStaleUpwards(yoga::Node* node);
+
+// Whether every public value in the tree is the one that rounding the whole
+// tree would write now. Changes nothing. For tests and the oracle.
+bool isRoundedAsByFullPass(yoga::Node* root);
 
 } // namespace facebook::yoga

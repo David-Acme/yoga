@@ -1,0 +1,18 @@
+[package]
+name = "taffy-compare"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+libc = "0.2"
+taffy = { version = "=0.17.0", features = ["parse", "grid_lanes"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+
+[workspace]

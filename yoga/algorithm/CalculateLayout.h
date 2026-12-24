@@ -16,11 +16,17 @@
 
 namespace facebook::yoga {
 
+// For a node that has an owner, call showConfigChangesToOwners (Cache.h) first,
+// as YGNodeCalculateLayout does: every binding and the 3D layout go through it
 void calculateLayout(
     yoga::Node* node,
     float ownerWidth,
     float ownerHeight,
     Direction ownerDirection);
+
+// Whether percentages of the height of `node`, which has items, are definite to
+// their flex bases, as its current request finds
+bool isHeightDefiniteForFlexBases(yoga::Node* node);
 
 bool calculateLayoutInternal(
     yoga::Node* node,
@@ -74,5 +80,13 @@ float calculateAvailableInnerDimension(
 void zeroOutLayoutRecursively(yoga::Node* const node);
 
 void cleanupContentsNodesRecursively(yoga::Node* node, bool didPerformLayout);
+
+// A container overflows if one of its items does. Call it once the item has its
+// final layout
+inline void collectHadOverflow(yoga::Node* node, const yoga::Node* item) {
+  if (item->getLayout().hadOverflow()) {
+    node->setLayoutHadOverflow(true);
+  }
+}
 
 } // namespace facebook::yoga

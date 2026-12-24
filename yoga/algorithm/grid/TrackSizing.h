@@ -99,6 +99,45 @@ class TrackSizing {
     return minContentWidth;
   }
 
+  // What the tracks of an axis take from an item that spans `span` of them,
+  // wherever it is placed
+  struct TakenContributions {
+    size_t span = 0;
+    // The size of an item with a definite one
+    bool any = false;
+    bool maxContent = false;
+    bool automaticMinimum = false;
+  };
+
+  // The contributions of an item to whatever tracks of an axis it is placed in,
+  // while its size in the other axis is not known
+  struct AnyTrackContributions {
+    // Zero if no track takes it
+    float maxContent = 0.0f;
+    // The minimum contribution where the automatic minimum size is zero
+    float minimum = 0.0f;
+    float margin = 0.0f;
+    // Whether a track can take the content size as the automatic minimum size
+    bool hasContentMinimum = false;
+
+    // Whether the tracks are as large without the other item, if both span as
+    // many. Every size that the sizing gives a track grows with these
+    // contributions, up to the limit of the track, which applies without the
+    // margin. With another margin the limit could come out a rounding apart.
+    bool cover(const AnyTrackContributions& other) const {
+      return margin == other.margin && maxContent >= other.maxContent &&
+          minimum >= other.minimum &&
+          (hasContentMinimum || !other.hasContentMinimum);
+    }
+  };
+
+  TakenContributions takenContributions(Dimension dimension, size_t span) const;
+
+  AnyTrackContributions contributionsToAnyTrack(
+      const GridItem& item,
+      Dimension dimension,
+      const TakenContributions& taken);
+
   // Sets the width of the container's content box for the next run, once the
   // container has clamped the width that a run without one found.
   void setContainerInnerWidth(float width) {
