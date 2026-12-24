@@ -2084,9 +2084,11 @@ static void justifyMainAxis(
   // each two elements.
   float leadingMainDim = 0;
   float betweenMainDim = gap;
-  const Justify justifyContent = flexLine.layout.remainingFreeSpace >= 0
-      ? node->style().justifyContent()
-      : fallbackAlignment(node->style().justifyContent());
+  const Justify justifyContent = toFlexJustification(
+      node,
+      flexLine.layout.remainingFreeSpace >= 0
+          ? node->style().justifyContent()
+          : fallbackAlignment(node->style().justifyContent()));
 
   if (flexLine.numberOfAutoMargins == 0) {
     switch (justifyContent) {

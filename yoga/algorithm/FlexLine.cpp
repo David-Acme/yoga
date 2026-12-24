@@ -269,9 +269,11 @@ void alignFlexLines(
 
   const float remainingAlignContentDim = innerCrossDim - totalLineCrossDim;
 
-  const auto alignContent = remainingAlignContentDim >= 0
-      ? node->style().alignContent()
-      : fallbackAlignment(node->style().alignContent());
+  const auto alignContent = toFlexCrossAlignment(
+      node,
+      remainingAlignContentDim >= 0
+          ? node->style().alignContent()
+          : fallbackAlignment(node->style().alignContent()));
 
   switch (alignContent) {
     case Align::FlexEnd:
@@ -393,7 +395,7 @@ void alignFlexLines(
         switch (resolveChildAlignment(node, child)) {
           case Align::Start:
           case Align::End:
-            // Not yet implemented
+            // Only under LegacyFlexLines
             break;
           case Align::FlexStart: {
             child->setLayoutPosition(

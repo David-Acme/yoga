@@ -85,6 +85,7 @@ YG_ENUM_DECL(
     YGErrataFlexAutoMarginUsesContainerDirection = 2097152,
     YGErrataCacheReusesNearbySizes = 4194304,
     YGErrataFlexBasisKeptBetweenPasses = 16777216,
+    YGErrataLegacyFlexLines = 33554432,
     YGErrataGridAbsoluteLegacyStaticPosition = 134217728,
     YGErrataGridIgnoresOrder = 536870912,
     YGErrataAll = 2147483647,

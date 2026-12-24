@@ -9,11 +9,62 @@
 
 #include <yoga/Yoga.h>
 
+#include <yoga/algorithm/Flatten.h>
 #include <yoga/algorithm/FlexDirection.h>
 #include <yoga/algorithm/GridContainer.h>
 #include <yoga/node/Node.h>
 
 namespace facebook::yoga {
+
+// `start` and `end` are the last values of both enums, after `baseline` and
+// `stretch`, so that one comparison tells them from the rest
+static_assert(Align::Baseline < Align::Start && Align::Start < Align::End);
+static_assert(
+    Justify::Stretch < Justify::Start && Justify::Start < Justify::End);
+
+/**
+ * `start` and `end` are the edges of a container's writing mode
+ * (css-align-3 section 4.1). Flex layout places by its flow, so they become
+ * `flex-start` or `flex-end`: the other way round on an axis that runs against
+ * the writing mode, as `*-reverse` makes the main axis and `wrap-reverse` the
+ * cross axis (css-flexbox-1 section 5).
+ */
+template <typename T>
+constexpr T flexRelative(T align, bool isReversedAxis) {
+  return (align == T::Start) != isReversedAxis ? T::FlexStart : T::FlexEnd;
+}
+
+// A value of `justify-content` of a flex container, in the terms of its flow
+inline Justify toFlexJustification(const yoga::Node* node, Justify justify) {
+  if (justify >= Justify::Start && !node->hasErrata(Errata::LegacyFlexLines))
+      [[unlikely]] {
+    const FlexDirection flexDirection = node->style().flexDirection();
+    return flexRelative(
+        justify,
+        flexDirection == FlexDirection::RowReverse ||
+            flexDirection == FlexDirection::ColumnReverse);
+  }
+  return justify;
+}
+
+// The same for `align-content`, `align-items` and `align-self`
+inline Align toFlexCrossAlignment(const yoga::Node* node, Align align) {
+  if (align >= Align::Start && !node->hasErrata(Errata::LegacyFlexLines))
+      [[unlikely]] {
+    return flexRelative(align, node->style().flexWrap() == Wrap::WrapReverse);
+  }
+  return align;
+}
+
+// Out of line: few items are aligned by `start` or `end`. Grid aligns by both
+// itself
+YOGA_NOINLINE
+#if __has_cpp_attribute(gnu::cold)
+[[gnu::cold]]
+#endif
+inline Align resolveStartOrEndOfItem(const yoga::Node* node, Align align) {
+  return isFlexContainer(node) ? toFlexCrossAlignment(node, align) : align;
+}
 
 inline Align resolveChildAlignment(
     const yoga::Node* node,
@@ -22,10 +73,16 @@ inline Align resolveChildAlignment(
       ? node->style().alignItems()
       : child->style().alignSelf();
 
-  // The display last: almost no item is aligned by its baseline
-  if (align == Align::Baseline && isColumn(node->style().flexDirection()) &&
-      isFlexContainer(node)) {
-    return Align::FlexStart;
+  // Almost no item is aligned by its baseline, `start` or `end`
+  if (align >= Align::Baseline) {
+    // The display last
+    if (align == Align::Baseline && isColumn(node->style().flexDirection()) &&
+        isFlexContainer(node)) {
+      return Align::FlexStart;
+    }
+    if (align >= Align::Start) [[unlikely]] {
+      return resolveStartOrEndOfItem(node, align);
+    }
   }
 
   return align;

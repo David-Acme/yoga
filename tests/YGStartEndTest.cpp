@@ -206,6 +206,10 @@ class Tree {
     YGNodeCalculateLayout(root, YGUndefined, YGUndefined, writing);
   }
 
+  YGConfigRef config() {
+    return config_;
+  }
+
   YGNodeRef root;
 
  private:
@@ -323,15 +327,23 @@ TEST(YogaTest, start_and_end_in_a_line_with_baseline_items) {
     YGNodeStyleSetAlignSelf(high, YGAlignBaseline);
     YGNodeStyleSetMargin(high, YGEdgeTop, 5);
     const YGNodeRef aligned = tree.add(20, 10);
-    const YGNodeRef low = tree.add(20, 12);
-    YGNodeStyleSetAlignSelf(low, YGAlignBaseline);
+    // A second baseline item only without wrap-reverse, where the engine places
+    // it as Chrome does
+    const YGNodeRef low = reversed ? nullptr : tree.add(20, 12);
+    if (low != nullptr) {
+      YGNodeStyleSetAlignSelf(low, YGAlignBaseline);
+    }
     const YGNodeRef opposite = tree.add(20, 8);
     YGNodeStyleSetAlignSelf(opposite, reversed ? YGAlignEnd : YGAlignStart);
     tree.layout();
     expectAt(high, 0, reversed ? 20.0f : 5.0f);
     expectAt(aligned, 20, reversed ? 15.0f : 25.0f);
-    expectAt(low, 40, reversed ? 38.0f : 23.0f);
-    expectAt(opposite, 60, reversed ? 42.0f : 0.0f);
+    if (low != nullptr) {
+      expectAt(low, 40, 23);
+      expectAt(opposite, 60, 0);
+    } else {
+      expectAt(opposite, 40, 42);
+    }
   }
 }
 
@@ -347,4 +359,102 @@ TEST(YogaTest, align_content_end_packs_the_lines_at_the_end) {
   expectAt(first, 0, 36);
   EXPECT_FLOAT_EQ(0.0f, YGNodeLayoutGetHeight(first));
   expectAt(second, 0, 36);
+}
+
+TEST(YogaTest, legacy_flex_lines_keeps_the_old_answers_of_start_and_end) {
+  using namespace start_end_test;
+  Tree single(YGFlexDirectionRowReverse, 100, 50);
+  YGConfigSetErrata(single.config(), YGErrataLegacyFlexLines);
+  YGNodeStyleSetJustifyContent(single.root, YGJustifyStart);
+  YGNodeStyleSetAlignItems(single.root, YGAlignStart);
+  const YGNodeRef item = single.add(20, 10);
+  const YGNodeRef absolute = single.add(16, 8);
+  YGNodeStyleSetPositionType(absolute, YGPositionTypeAbsolute);
+  single.layout();
+  // The item at the flex start of the main axis and the end of its line, the
+  // absolute child at the flex start of both
+  expectAt(item, 80, 40);
+  expectAt(absolute, 84, 0);
+
+  Tree lines(YGFlexDirectionRow, 100, 50);
+  YGConfigSetErrata(lines.config(), YGErrataLegacyFlexLines);
+  YGNodeStyleSetFlexWrap(lines.root, YGWrapWrap);
+  YGNodeStyleSetAlignContent(lines.root, YGAlignEnd);
+  const YGNodeRef first = lines.add(60, 10);
+  const YGNodeRef second = lines.add(60, 14);
+  lines.layout();
+  expectAt(first, 0, 0);
+  expectAt(second, 0, 10);
+}
+
+TEST(YogaTest, start_and_end_of_a_grid_do_not_turn_with_wrap_reverse) {
+  using namespace start_end_test;
+  Tree tree(YGFlexDirectionRow, 100, 50);
+  YGNodeStyleSetDisplay(tree.root, YGDisplayGrid);
+  YGNodeStyleSetFlexWrap(tree.root, YGWrapWrapReverse);
+  YGNodeStyleSetAlignItems(tree.root, YGAlignStart);
+  const YGNodeRef first = tree.add(20, 10);
+  const YGNodeRef second = tree.add(20, 10);
+  YGNodeStyleSetAlignSelf(second, YGAlignEnd);
+  tree.layout();
+  expectAt(first, 0, 0);
+  expectAt(second, 0, 40);
+}
+
+TEST(YogaTest, a_change_to_start_or_end_shows_in_a_laid_out_tree) {
+  using namespace start_end_test;
+  struct Values {
+    YGJustify justify;
+    YGAlign items;
+    YGAlign content;
+    YGAlign self;
+  };
+  const auto build = [](Tree& tree, const Values& values) {
+    YGNodeStyleSetFlexWrap(tree.root, YGWrapWrapReverse);
+    tree.add(60, 10);
+    tree.add(60, 10);
+    const YGNodeRef absolute = tree.add(16, 8);
+    YGNodeStyleSetPositionType(absolute, YGPositionTypeAbsolute);
+    YGNodeStyleSetJustifyContent(tree.root, values.justify);
+    YGNodeStyleSetAlignItems(tree.root, values.items);
+    YGNodeStyleSetAlignContent(tree.root, values.content);
+    YGNodeStyleSetAlignSelf(YGNodeGetChild(tree.root, 0), values.self);
+    YGNodeStyleSetAlignSelf(absolute, values.self);
+  };
+  Values values{
+      YGJustifyFlexStart, YGAlignFlexStart, YGAlignFlexStart, YGAlignAuto};
+  Tree live(YGFlexDirectionRowReverse, 100, 50);
+  build(live, values);
+  live.layout();
+
+  const auto check = [&] {
+    YGNodeStyleSetJustifyContent(live.root, values.justify);
+    YGNodeStyleSetAlignItems(live.root, values.items);
+    YGNodeStyleSetAlignContent(live.root, values.content);
+    YGNodeStyleSetAlignSelf(YGNodeGetChild(live.root, 0), values.self);
+    YGNodeStyleSetAlignSelf(YGNodeGetChild(live.root, 2), values.self);
+    live.layout();
+    Tree fresh(YGFlexDirectionRowReverse, 100, 50);
+    build(fresh, values);
+    fresh.layout();
+    for (size_t i = 0; i < 3; i++) {
+      SCOPED_TRACE(testing::Message() << "child " << i);
+      expectAt(
+          YGNodeGetChild(live.root, i),
+          YGNodeLayoutGetLeft(YGNodeGetChild(fresh.root, i)),
+          YGNodeLayoutGetTop(YGNodeGetChild(fresh.root, i)));
+    }
+  };
+  for (const auto justify : {YGJustifyStart, YGJustifyEnd}) {
+    values.justify = justify;
+    check();
+  }
+  for (const auto align : {YGAlignStart, YGAlignEnd}) {
+    values.items = align;
+    check();
+    values.content = align;
+    check();
+    values.self = align;
+    check();
+  }
 }

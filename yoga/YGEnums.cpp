@@ -153,6 +153,8 @@ const char* YGErrataToString(const YGErrata value) {
       return "cache-reuses-nearby-sizes";
     case YGErrataFlexBasisKeptBetweenPasses:
       return "flex-basis-kept-between-passes";
+    case YGErrataLegacyFlexLines:
+      return "legacy-flex-lines";
     case YGErrataGridAbsoluteLegacyStaticPosition:
       return "grid-absolute-legacy-static-position";
     case YGErrataGridIgnoresOrder:

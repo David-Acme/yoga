@@ -120,7 +120,7 @@ static void justifyAbsoluteChild(
     const bool insidePadding) {
   const Justify justify = isGridContainer(parent)
       ? resolveChildJustification(parent, child)
-      : parent->style().justifyContent();
+      : toFlexJustification(parent, parent->style().justifyContent());
   switch (justify) {
     case Justify::Start:
     case Justify::Auto:

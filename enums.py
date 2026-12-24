@@ -221,6 +221,12 @@ ENUMS = {
         # wrap-reverse swaps the ends of its alignment. Without insets the child
         # is placed in the padding box of a grid that is not its containing
         # block, where css-grid-1 §9.2 takes the content box.
+        # Keep the answers that `start` and `end` had in a flex container:
+        # `justify-content` and `align-content` move no item in flow and no
+        # line for them, and an item aligned by them goes to the end of its
+        # line. Clear this bit for the start and end edges of the writing mode
+        # (css-align-3 section 4.1)
+        ("LegacyFlexLines", 1 << 25),
         ("GridAbsoluteLegacyStaticPosition", 1 << 27),
         # Place the items of a grid and of grid lanes in document order, where
         # CSS places them in order-modified document order (css-grid-1 6.3,
