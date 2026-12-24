@@ -477,3 +477,90 @@ TEST(
     }
   }
 }
+
+namespace {
+
+// A grid of two columns with a static item that holds another static box, and
+// in it an absolute box, which the grid is the containing block of
+struct Nested {
+  YGConfigRef config = YGConfigNew();
+  YGNodeRef root = YGNodeNewWithConfig(config);
+  YGNodeRef item = YGNodeNewWithConfig(config);
+  YGNodeRef box = YGNodeNewWithConfig(config);
+  YGNodeRef child = nullptr;
+
+  Nested() {
+    YGNodeStyleSetDisplay(root, YGDisplayGrid);
+    YGNodeStyleSetWidth(root, 200);
+    YGNodeStyleSetHeight(root, 100);
+    YGNodeStyleSetGridTemplateColumnsCount(root, 2);
+    YGNodeStyleSetGridTemplateColumn(root, 0, YGGridTrackTypePoints, 100);
+    YGNodeStyleSetGridTemplateColumn(root, 1, YGGridTrackTypePoints, 100);
+    YGNodeStyleSetPositionType(item, YGPositionTypeStatic);
+    YGNodeStyleSetPositionType(box, YGPositionTypeStatic);
+    YGNodeStyleSetHeight(box, 10);
+    YGNodeInsertChild(root, item, 0);
+    YGNodeInsertChild(item, box, 0);
+  }
+
+  Nested(const Nested&) = delete;
+  Nested& operator=(const Nested&) = delete;
+
+  ~Nested() {
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+
+  void addChild() {
+    child = YGNodeNewWithConfig(config);
+    YGNodeStyleSetPositionType(child, YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(child, YGEdgeLeft, 0);
+    YGNodeStyleSetWidthPercent(child, 100);
+    YGNodeStyleSetHeight(child, 5);
+    YGNodeStyleSetGridColumnStart(child, 1);
+    YGNodeStyleSetGridColumnEnd(child, 2);
+    YGNodeInsertChild(box, child, 0);
+  }
+
+  void layout() {
+    YGNodeCalculateLayout(root, YGUndefined, YGUndefined, YGDirectionLTR);
+  }
+
+  void expect(float left, float width) const {
+    EXPECT_EQ(YGNodeLayoutGetLeft(child), left);
+    EXPECT_EQ(YGNodeLayoutGetWidth(child), width);
+  }
+};
+
+} // namespace
+
+// The search for absolute boxes remembers the static nodes that hold none, and
+// a change of grid lines must be seen all the same
+TEST(YogaTest, grid_absolute_box_below_static_items_follows_its_lines) {
+  Nested tree;
+  // Nothing absolute yet: the search marks the static nodes
+  tree.layout();
+  tree.layout();
+
+  tree.addChild();
+  tree.layout();
+  tree.expect(0, 100);
+
+  YGNodeStyleSetGridColumnStart(tree.child, 2);
+  YGNodeStyleSetGridColumnEnd(tree.child, 3);
+  tree.layout();
+  tree.expect(100, 100);
+
+  YGNodeStyleSetGridTemplateColumn(tree.root, 0, YGGridTrackTypePoints, 40);
+  tree.layout();
+  tree.expect(40, 100);
+
+  YGNodeStyleSetPositionType(tree.child, YGPositionTypeStatic);
+  tree.layout();
+  tree.layout();
+  YGNodeStyleSetPositionType(tree.child, YGPositionTypeAbsolute);
+  YGNodeStyleSetGridColumnStart(tree.child, 1);
+  YGNodeStyleSetGridColumnEnd(tree.child, 2);
+  tree.layout();
+  tree.expect(0, 40);
+}
