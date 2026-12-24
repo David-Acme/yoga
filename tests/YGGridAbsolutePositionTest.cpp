@@ -437,3 +437,24 @@ TEST(YogaTest, grid_absolute_child_lines_that_select_nothing_are_no_lines) {
   };
   ASSERT_FLOAT_EQ(layout(false), layout(true));
 }
+
+TEST(
+    YogaTest,
+    grid_without_items_keeps_its_implicit_column_with_the_legacy_bit) {
+  for (const auto errata :
+       {YGErrataGridAbsoluteLegacyStaticPosition, YGErrataClassic}) {
+    const YGConfigRef config = YGConfigNew();
+    YGConfigSetErrata(config, errata);
+    const YGNodeRef root = YGNodeNewWithConfig(config);
+    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+    const YGNodeRef grid = YGNodeNewWithConfig(config);
+    YGNodeStyleSetDisplay(grid, YGDisplayGrid);
+    YGNodeStyleSetGridAutoColumnsCount(grid, 1);
+    YGNodeStyleSetGridAutoColumn(grid, 0, YGGridTrackTypePoints, 20);
+    YGNodeInsertChild(root, grid, 0);
+    YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
+    ASSERT_FLOAT_EQ(20, YGNodeLayoutGetWidth(grid));
+    YGNodeFreeRecursive(root);
+    YGConfigFree(config);
+  }
+}
