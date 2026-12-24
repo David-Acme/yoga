@@ -441,20 +441,39 @@ TEST(YogaTest, grid_absolute_child_lines_that_select_nothing_are_no_lines) {
 TEST(
     YogaTest,
     grid_without_items_keeps_its_implicit_column_with_the_legacy_bit) {
-  for (const auto errata :
-       {YGErrataGridAbsoluteLegacyStaticPosition, YGErrataClassic}) {
-    const YGConfigRef config = YGConfigNew();
-    YGConfigSetErrata(config, errata);
-    const YGNodeRef root = YGNodeNewWithConfig(config);
-    YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
-    const YGNodeRef grid = YGNodeNewWithConfig(config);
-    YGNodeStyleSetDisplay(grid, YGDisplayGrid);
-    YGNodeStyleSetGridAutoColumnsCount(grid, 1);
-    YGNodeStyleSetGridAutoColumn(grid, 0, YGGridTrackTypePoints, 20);
-    YGNodeInsertChild(root, grid, 0);
-    YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
-    ASSERT_FLOAT_EQ(20, YGNodeLayoutGetWidth(grid));
-    YGNodeFreeRecursive(root);
-    YGConfigFree(config);
+  // A display: none child and an absolute child are not items
+  for (const auto display : {YGDisplayGrid, YGDisplayGridLanes}) {
+    for (const auto errata :
+         {YGErrataNone,
+          YGErrataGridAbsoluteLegacyStaticPosition,
+          YGErrataClassic}) {
+      for (const int child : {0, 1, 2}) {
+        const YGConfigRef config = YGConfigNew();
+        YGConfigSetErrata(config, errata);
+        YGConfigSetExperimentalFeatureEnabled(
+            config, YGExperimentalFeatureGridLanes, true);
+        const YGNodeRef root = YGNodeNewWithConfig(config);
+        YGNodeStyleSetAlignItems(root, YGAlignFlexStart);
+        const YGNodeRef grid = YGNodeNewWithConfig(config);
+        YGNodeStyleSetDisplay(grid, display);
+        YGNodeStyleSetGridAutoColumnsCount(grid, 1);
+        YGNodeStyleSetGridAutoColumn(grid, 0, YGGridTrackTypePoints, 20);
+        YGNodeInsertChild(root, grid, 0);
+        if (child != 0) {
+          const YGNodeRef other = YGNodeNewWithConfig(config);
+          if (child == 1) {
+            YGNodeStyleSetDisplay(other, YGDisplayNone);
+          } else {
+            YGNodeStyleSetPositionType(other, YGPositionTypeAbsolute);
+          }
+          YGNodeInsertChild(grid, other, 0);
+        }
+        YGNodeCalculateLayout(root, 100, 100, YGDirectionLTR);
+        ASSERT_FLOAT_EQ(
+            errata == YGErrataNone ? 0 : 20, YGNodeLayoutGetWidth(grid));
+        YGNodeFreeRecursive(root);
+        YGConfigFree(config);
+      }
+    }
   }
 }
