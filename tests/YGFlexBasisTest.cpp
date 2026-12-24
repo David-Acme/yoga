@@ -90,12 +90,9 @@ TEST(YogaTest, flex_from_clamped_flex_basis_by_default) {
 // flex from. Chrome 159 makes the column 60 wide, and 0 was given.
 TEST(YogaTest, measured_line_justifies_in_the_space_its_clamped_items_leave) {
   YGConfigRef config = YGConfigNew();
-  YGConfigSetErrata(
-      config,
-      static_cast<YGErrata>(
-          YGConfigGetErrata(config) & ~YGErrataFlexFromClampedFlexBasis));
+  YGConfigSetErrata(config, YGErrataNone);
 
-  for (const auto [justify, itemLeft] :
+  for (const auto& [justify, itemLeft] :
        {std::pair{YGJustifyCenter, -20.0f},
         std::pair{YGJustifyFlexEnd, -40.0f}}) {
     YGNodeRef root = YGNodeNewWithConfig(config);
