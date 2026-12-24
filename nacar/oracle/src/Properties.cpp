@@ -304,11 +304,13 @@ const char* trackTypeName(std::uint8_t code) {
 }
 #endif
 
-// A length of zero, or the clearing of a length whose default is zero
-Value length(Random& random, std::uint32_t most) {
-  const auto points = random.between(0, most);
-  return points == 0 ? Value::ofUndefined()
-                     : Value::ofPoints(static_cast<float>(points));
+// One of `values` numbers from 0 up, but half of the draws of the largest one
+// are a cleared value. A zero and a cleared value are both drawn: they differ
+// where an edge, a gutter or a shorthand shows through the cleared one
+Value orCleared(Random& random, std::uint32_t values, Value (*make)(float)) {
+  const auto pick = random.below(2 * values);
+  return pick == 2 * values - 1 ? Value::ofUndefined()
+                                : make(static_cast<float>(pick % values));
 }
 
 Value extent(Random& random) {
@@ -357,7 +359,7 @@ Value margin(Random& random) {
     case 2:
       return Value::ofPercent(static_cast<float>(random.between(0, 100)));
     default:
-      return length(random, 8);
+      return orCleared(random, 9, Value::ofPoints);
   }
 }
 
@@ -365,14 +367,14 @@ Value padding(Random& random) {
   if (random.below(4) == 0) {
     return Value::ofPercent(static_cast<float>(random.between(0, 100)));
   }
-  return length(random, 8);
+  return orCleared(random, 9, Value::ofPoints);
 }
 
 Value gap(Random& random) {
   if (random.below(4) == 0) {
     return Value::ofPercent(static_cast<float>(random.between(0, 100)));
   }
-  return length(random, 6);
+  return orCleared(random, 7, Value::ofPoints);
 }
 
 Value gridLine(Random& random) {
@@ -680,12 +682,8 @@ Value randomValue(Prop prop, bool grid, Random& random) {
     case Prop::Order:
       return Value::ofNumber(static_cast<float>(random.below(4)) - 1.0F);
     case Prop::FlexGrow:
-    case Prop::FlexShrink: {
-      // Zero is the default, so it is drawn as the clearing of the factor
-      const auto factor = random.below(3);
-      return factor == 0 ? Value::ofUndefined()
-                         : Value::ofNumber(static_cast<float>(factor));
-    }
+    case Prop::FlexShrink:
+      return orCleared(random, 3, Value::ofNumber);
     case Prop::AspectRatio:
       if (random.below(3) == 0) {
         return Value::ofUndefined();
@@ -706,11 +704,8 @@ Value randomValue(Prop prop, bool grid, Random& random) {
       return margin(random);
     case Prop::Padding:
       return padding(random);
-    case Prop::Border: {
-      const auto width = random.below(4);
-      return width == 0 ? Value::ofUndefined()
-                        : Value::ofPoints(static_cast<float>(width));
-    }
+    case Prop::Border:
+      return orCleared(random, 4, Value::ofPoints);
     case Prop::Gap:
       return gap(random);
     case Prop::Display: {
