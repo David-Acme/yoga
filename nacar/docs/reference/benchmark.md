@@ -212,6 +212,74 @@ A noisy row stays in the overall mean. Short rows are the noisiest, so leaving
 them out would report the long ones alone. The interval of the overall figure
 takes one geometric mean of all rows for each function order.
 
+## Against Taffy
+
+[`taffy/compare.py`](../../bench/taffy/compare.py) compares the fork with
+[Taffy](https://github.com/DioxusLabs/taffy) 0.17.0, a layout library in Rust. Both
+read the same trees, and one report is written for each section:
+
+```sh
+python3 nacar/bench/taffy/compare.py <section> --out build/taffy
+```
+
+| Section    | What it measures                                                                              | Also needs                                         |
+| ---------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `accuracy` | Trees that match Chrome within 0.1, in the five sets of [Against upstream](#against-upstream) |                                                    |
+| `fixtures` | The same for the fixtures of Taffy                                                            | `--taffy-source <checkout of Taffy>`               |
+| `gentest`  | The same for the fixtures of Yoga                                                             | `--chrome <headless Chrome>`, Node and Playwright  |
+| `speed`    | Instructions, cycles and allocations of five operations on 25 trees, and heap bytes per node  | `--taffy-source`, and `perf` counters in user mode |
+| `size`     | Bytes of each library behind its C interface, native and, with `--wasi-sdk`, in WebAssembly   | brotli, binutils                                   |
+
+It needs git, g++, ar and cargo. `--head` takes any revision of this repository.
+`--also NAME=REV` adds another to `speed` and `size`, and
+`--set NAME=TREES,ANSWERS` adds a set of trees to `accuracy`.
+
+How to read the figures:
+
+- **Two columns are ours.** "Errata 0" has every correction on. "Default" is what
+  `YGConfigNew()` gives, so it is what a new user gets.
+- **Two columns are Taffy's.** `TaffyTree` is its ready-made tree, and "low level" is
+  its algorithms over a tree of our own. A ratio is ours over the better of the two,
+  and only counts when the boxes are equal.
+- **Some trees say more than one engine can.** Each report has a second table with only
+  the trees that both express.
+- **Trust instructions, not cycles**, unless the machine is quiet. Each count is that of
+  one operation, and a tree gets 40 seconds of processor time before it is "no end".
+- **Rounding to pixels is on**, as both libraries ship it. Taffy rounds the whole tree
+  after every layout and we round what changed, so most of our lead after a change
+  comes from there. The [study](../spikes/2026-12-23-against-taffy.md#is-it-fair) has
+  the figures without it.
+- **The compilers differ.** Ours is built with `-O2`, as the library is shipped, and
+  Taffy with `opt-level = 3` and link-time optimisation, its best build.
+- **The native size favours us.** A Rust library carries its standard library and ours
+  uses the C++ library of the system. WebAssembly has no such difference.
+
+### Web-platform-tests
+
+[`wpt_trees.js`](../../bench/taffy/wpt_trees.js) takes the flex and grid containers out
+of a checkout of [web-platform-tests](https://github.com/web-platform-tests/wpt), with
+Chrome's boxes. [`wpt.py`](../../bench/taffy/wpt.py) lays them out with both engines and
+judges them:
+
+```sh
+CHROME=<headless Chrome> node nacar/bench/taffy/wpt_trees.js <wpt> build/wpt \
+  css/css-flexbox css/css-grid css/css-sizing css/css-align
+python3 nacar/bench/taffy/wpt.py build/wpt \
+  "yoga@0=build/taffy/yoga-trees boxes 0" \
+  "yoga@default=build/taffy/yoga-trees boxes -1" \
+  "taffy=build/taffy/taffy-target/release/taffy-compare boxes" \
+  "taffy-own=build/taffy/taffy-target/release/taffy-compare boxes --own-algorithm"
+```
+
+The two programs are built by any run of `compare.py accuracy`. A container is kept
+only when Chrome, drawing it alone, gives the boxes it has in the page, so the count
+is of containers and not of tests. An engine is judged on those it can express, and
+the report says what each one lacks.
+
+`TaffyTree` measures every box without children as a leaf, so an empty grid is 0 by 0.
+`--own-algorithm` sends such a box to the algorithm of its `display`, as an engine
+built on Taffy can. Quote both.
+
 ## Inlining
 
 GCC decides what to inline for a whole translation unit, under limits on how
