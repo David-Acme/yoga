@@ -5,10 +5,10 @@
 # README.md.
 seeds=10000
 steps=30
-mismatch_steps=7
-mismatch_seeds=6
+mismatch_steps=4
+mismatch_seeds=4
 nonfinite_steps=0
 nonfinite_seeds=0
-fingerprint=71baecda7e6815b7
+fingerprint=844e0d08c02ba7dd
 overflow_steps=0
 overflow_seeds=0

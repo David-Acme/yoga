@@ -360,7 +360,8 @@ see
 The printed reproduction (`src/Repro.cpp`) is one GoogleTest `TEST`. It holds
 the live edits as Yoga calls, then the fresh tree built from the final model,
 then `expectSameLayout` and `expectFiniteLayout` checks for every alive node.
-Default-valued settings of the fresh tree are left out. It compiles against
+A setting of the fresh tree that holds the default, or a value the live tree
+cleared, is left out, there and in the runner: the fresh tree never sets it. It compiles against
 Yoga alone, without the runner.
 
 ## Source layout

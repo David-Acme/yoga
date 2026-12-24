@@ -235,6 +235,9 @@ void checkModel(
         auto expected = model.node(node).style[slotOf(prop, sub)];
         if (expected.kind == Kind::Span) {
           expected = Value::ofAuto();
+        } else if (expected.kind == Kind::Undefined) {
+          // A cleared value reads back as the default
+          expected = defaultValue(prop);
         }
         const auto actual = readProperty(live.ref(node), prop, sub);
         if (actual != expected) {
