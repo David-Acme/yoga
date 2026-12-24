@@ -385,6 +385,22 @@ TEST(YogaTest, legacy_flex_lines_keeps_the_old_answers_of_start_and_end) {
   lines.layout();
   expectAt(first, 0, 0);
   expectAt(second, 0, 10);
+
+  // `align-content` moves the line and not the two items: Chrome has them at 10
+  // and 30
+  Tree moved(YGFlexDirectionRow, 100, 50);
+  YGConfigSetErrata(moved.config(), YGErrataLegacyFlexLines);
+  YGNodeStyleSetFlexWrap(moved.root, YGWrapWrap);
+  YGNodeStyleSetAlignContent(moved.root, YGAlignCenter);
+  const YGNodeRef start = moved.add(20, 10);
+  YGNodeStyleSetAlignSelf(start, YGAlignStart);
+  const YGNodeRef end = moved.add(20, 10);
+  YGNodeStyleSetAlignSelf(end, YGAlignEnd);
+  const YGNodeRef tall = moved.add(20, 30);
+  moved.layout();
+  expectAt(start, 0, 40);
+  expectAt(end, 20, 40);
+  expectAt(tall, 40, 10);
 }
 
 TEST(YogaTest, start_and_end_of_a_grid_do_not_turn_with_wrap_reverse) {
