@@ -174,9 +174,12 @@ FlexLine calculateFlexLine(
     sizeConsumed += flexBasisWithMinAndMaxConstraints + childMarginMainAxis +
         childLeadingGapMainAxis;
 
-    // Two undefined sizes differ too, which only takes the longer way
-    hasClampedItem |= flexBasisWithMinAndMaxConstraints !=
-        child->getLayout().computedFlexBasis.unwrap();
+    // Two undefined sizes differ too, which only takes the longer way. A branch
+    // costs Clang fewer instructions here than combining the result
+    if (flexBasisWithMinAndMaxConstraints !=
+        child->getLayout().computedFlexBasis.unwrap()) [[unlikely]] {
+      hasClampedItem = true;
+    }
 
     if (child->isNodeFlexible()) {
       totalFlexGrowFactors += child->resolveFlexGrow();
