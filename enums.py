@@ -215,7 +215,10 @@ ENUMS = {
         # request its container is laid out for.
         ("FlexBasisKeptBetweenPasses", 1 << 24),
         # Keep Yoga's legacy position of an absolutely positioned child of a
-        # grid container: it follows flex-direction and flex-wrap, which do not
+        # grid container. Its grid lines select nothing, where css-grid-1 §9.1
+        # makes the grid area they give its containing block: the containing
+        # block is the padding box. It follows flex-direction and flex-wrap,
+        # which do not
         # apply to a grid (css-flexbox-1 §5.1, §5.2), so a reverse direction
         # measures the child from the far edge, over its insets, and
         # wrap-reverse swaps the ends of its alignment. Without insets the child

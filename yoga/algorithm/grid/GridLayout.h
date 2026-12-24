@@ -8,12 +8,14 @@
 #pragma once
 
 #include <yoga/Yoga.h>
+#include <yoga/algorithm/AbsoluteLayout.h>
 #include <yoga/algorithm/SizingMode.h>
 #include <yoga/algorithm/grid/AutoPlacement.h>
 #include <yoga/algorithm/grid/GridTrack.h>
 #include <yoga/event/event.h>
 #include <yoga/node/Node.h>
 #include <yoga/style/GridTrackSize.h>
+#include <optional>
 #include <vector>
 
 namespace facebook::yoga {
@@ -77,8 +79,44 @@ void layoutGridItemInArea(
     uint32_t depth,
     uint32_t generationCount);
 
+// The lines of one axis of a sized grid, for the areas of its absolute
+// children. Lines are counted from 0 at the first explicit one
+struct GridAxisLines {
+  // The start of each track, then the end of the last one, from the start of
+  // the grid
+  const std::vector<float>& offsets;
+  float gap;
+  // From the start of the padding box, in the direction of the lines, to the
+  // start of the grid
+  float gridStart;
+  // The ends of the implicit grid, before auto-fit tracks collapsed
+  int32_t firstLine;
+  int32_t lastLine;
+  // Negative line numbers count back from the last line of the explicit grid
+  int32_t explicitLineCount;
+  // What collapseEmptyAutoFitTracks returned
+  const std::vector<int32_t>& lineAfterCollapse;
+};
+
+struct GridLines {
+  GridAxisLines columns;
+  GridAxisLines rows;
+  const GridTemplateAreas& templateAreas;
+  bool rightToLeft;
+};
+
+// The grid area that the grid-placement properties of an absolutely positioned
+// child select as its containing block, or nothing when the child sets none
+// (css-grid-1 §9.1)
+std::optional<AbsoluteArea> gridAreaOfAbsoluteChild(
+    const GridLines& lines,
+    const yoga::Node* child,
+    float paddingBoxWidth,
+    float paddingBoxHeight);
+
 // Zeroes the layout of the hidden children of a grid container and lays out
 // the absolutely positioned descendants that it is the containing block of.
+// Without lines, the containing block of each one is the padding box
 void layoutGridAbsoluteDescendants(
     yoga::Node* node,
     Direction direction,
@@ -87,7 +125,8 @@ void layoutGridAbsoluteDescendants(
     float availableInnerHeight,
     LayoutData& layoutMarkerData,
     uint32_t depth,
-    uint32_t generationCount);
+    uint32_t generationCount,
+    const GridLines* lines);
 
 struct GridTracks {
   std::vector<GridTrack> columnTracks;

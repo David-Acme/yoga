@@ -30,8 +30,11 @@ GridTrackList expandAutoRepeat(
 // side of it collapse into one, so the grid is laid out as if the track were
 // not there. Placement is not run again: the items keep the tracks that their
 // lines resolved to in the expanded list.
+// Returns, for each line of the grid before it, counted from the first implicit
+// one, the number of the line it became, or nothing when the axis has no
+// auto-fit repetition.
 // https://www.w3.org/TR/css-grid-1/#auto-repeat
-void collapseEmptyAutoFitTracks(
+std::vector<int32_t> collapseEmptyAutoFitTracks(
     GridTrackList& explicitTracks,
     const GridTrackList& templateTracks,
     const GridTrackRepeat& repeat,

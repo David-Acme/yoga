@@ -145,8 +145,9 @@ void TrackSizing::initializeTrackSizes(Dimension dimension) {
             track.trackSize.minSizingFunction, containerSize)) {
       auto resolved = track.trackSize.minSizingFunction.resolve(containerSize);
       track.baseSize = resolved.unwrap();
-    } else if (isIntrinsicSizingFunction(
-                   track.trackSize.minSizingFunction, containerSize)) {
+    } else if (
+        isIntrinsicSizingFunction(
+            track.trackSize.minSizingFunction, containerSize)) {
       track.baseSize = 0;
       hasOnlyFixedTracks = false;
       hasIntrinsicTracks = true;
@@ -159,8 +160,9 @@ void TrackSizing::initializeTrackSizes(Dimension dimension) {
             track.trackSize.maxSizingFunction, containerSize)) {
       auto resolved = track.trackSize.maxSizingFunction.resolve(containerSize);
       track.growthLimit = resolved.unwrap();
-    } else if (isIntrinsicSizingFunction(
-                   track.trackSize.maxSizingFunction, containerSize)) {
+    } else if (
+        isIntrinsicSizingFunction(
+            track.trackSize.maxSizingFunction, containerSize)) {
       track.growthLimit = INFINITY;
       hasOnlyFixedTracks = false;
       hasIntrinsicTracks = true;
@@ -1408,10 +1410,10 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Justify::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        // Without tracks, as when auto-fit collapses them all, the lines are
+        // at the center
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Justify::SpaceEvenly:
@@ -1446,10 +1448,8 @@ TrackSizing::ContentDistribution TrackSizing::calculateContentDistribution(
         break;
 
       case Align::SpaceAround:
-        if (numTracks > 0) {
-          result.betweenTracksOffset = freeSpace / numTracks;
-          result.startOffset = result.betweenTracksOffset / 2.0f;
-        }
+        result.betweenTracksOffset = freeSpace / std::max(numTracks, 1.0f);
+        result.startOffset = result.betweenTracksOffset / 2.0f;
         break;
 
       case Align::SpaceEvenly:
@@ -1793,9 +1793,10 @@ void TrackSizing::computeItemTrackCrossingFlags() {
       if (isFlexibleSizingFunction(
               columnTracks[i].trackSize.maxSizingFunction)) {
         item.crossesFlexibleColumn = true;
-      } else if (isIntrinsicSizingFunction(
-                     columnTracks[i].trackSize.maxSizingFunction,
-                     containerInnerWidth)) {
+      } else if (
+          isIntrinsicSizingFunction(
+              columnTracks[i].trackSize.maxSizingFunction,
+              containerInnerWidth)) {
         item.crossesIntrinsicColumn = true;
       }
       if (isIntrinsicSizingFunction(
@@ -1808,9 +1809,9 @@ void TrackSizing::computeItemTrackCrossingFlags() {
     for (size_t i = item.rowStart; i < item.rowEnd; i++) {
       if (isFlexibleSizingFunction(rowTracks[i].trackSize.maxSizingFunction)) {
         item.crossesFlexibleRow = true;
-      } else if (isIntrinsicSizingFunction(
-                     rowTracks[i].trackSize.maxSizingFunction,
-                     containerInnerHeight)) {
+      } else if (
+          isIntrinsicSizingFunction(
+              rowTracks[i].trackSize.maxSizingFunction, containerInnerHeight)) {
         item.crossesIntrinsicRow = true;
       }
       if (isIntrinsicSizingFunction(

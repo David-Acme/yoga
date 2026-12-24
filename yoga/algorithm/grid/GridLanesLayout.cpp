@@ -490,7 +490,8 @@ void calculateGridLanesLayoutInternal(
       availableInnerHeight,
       layoutMarkerData,
       depth,
-      generationCount);
+      generationCount,
+      nullptr);
 }
 
 } // namespace facebook::yoga
