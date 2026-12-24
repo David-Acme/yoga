@@ -37,6 +37,10 @@ containing block of. A descendant with a grid-placement property takes the area
 as its containing block. `GridAbsoluteLegacyStaticPosition` (27) passes no
 lines. [Grid containers](../reference/grid.md#absolute-children) has the rules.
 
+§9.1 speaks of any absolutely positioned box whose containing block the grid
+container generates, so the lines also reach a descendant below a static item,
+not only a child.
+
 The bit also covers the implicit track of a grid without items. That track was
 made for no item, and it decides which lines an absolute child can select.
 
@@ -45,7 +49,6 @@ Two places follow Chromium where the specification is silent or says otherwise:
 - A line that stands after the last track `auto-fit` left starts one gap past the
   end of the grid. The specification collapses that gutter.
 - With no track left, `space-around` puts the lines at the center.
-- The lines reach a descendant below a static item, not only a child.
 
 ## Consequences
 
@@ -57,7 +60,9 @@ Two places follow Chromium where the specification is silent or says otherwise:
   width of the area. Any other child keeps its `max-content` width; if its lines
   select nothing it is as one without lines.
 - The exact-size tolerance of Yoga's cache is now reached by such a child, as
-  by the child of a column: a size one float step away may answer it.
+  by the child of a column: a size one float step away may answer it. The
+  `exact-answers` lane, not merged when this was written, removes that
+  tolerance except with `CacheReusesNearbySizes`.
 - Grid lanes pass no lines yet.
 - A grid holds its two vectors of line offsets as before; it keeps the one that
   `auto-fit` built for its items, which it used to drop.

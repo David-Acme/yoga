@@ -69,4 +69,5 @@ container:
 
 And one about the grid itself: without explicit tracks, the implicit grid here
 reaches the line where the explicit grid is. Chromium ends it at the last item
-when all of them are before that line.
+when all of them are before that line; Firefox keeps those tracks, as the
+specification and this engine do.
