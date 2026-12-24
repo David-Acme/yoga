@@ -145,9 +145,8 @@ void TrackSizing::initializeTrackSizes(Dimension dimension) {
             track.trackSize.minSizingFunction, containerSize)) {
       auto resolved = track.trackSize.minSizingFunction.resolve(containerSize);
       track.baseSize = resolved.unwrap();
-    } else if (
-        isIntrinsicSizingFunction(
-            track.trackSize.minSizingFunction, containerSize)) {
+    } else if (isIntrinsicSizingFunction(
+                   track.trackSize.minSizingFunction, containerSize)) {
       track.baseSize = 0;
       hasOnlyFixedTracks = false;
       hasIntrinsicTracks = true;
@@ -160,9 +159,8 @@ void TrackSizing::initializeTrackSizes(Dimension dimension) {
             track.trackSize.maxSizingFunction, containerSize)) {
       auto resolved = track.trackSize.maxSizingFunction.resolve(containerSize);
       track.growthLimit = resolved.unwrap();
-    } else if (
-        isIntrinsicSizingFunction(
-            track.trackSize.maxSizingFunction, containerSize)) {
+    } else if (isIntrinsicSizingFunction(
+                   track.trackSize.maxSizingFunction, containerSize)) {
       track.growthLimit = INFINITY;
       hasOnlyFixedTracks = false;
       hasIntrinsicTracks = true;
@@ -1793,10 +1791,9 @@ void TrackSizing::computeItemTrackCrossingFlags() {
       if (isFlexibleSizingFunction(
               columnTracks[i].trackSize.maxSizingFunction)) {
         item.crossesFlexibleColumn = true;
-      } else if (
-          isIntrinsicSizingFunction(
-              columnTracks[i].trackSize.maxSizingFunction,
-              containerInnerWidth)) {
+      } else if (isIntrinsicSizingFunction(
+                     columnTracks[i].trackSize.maxSizingFunction,
+                     containerInnerWidth)) {
         item.crossesIntrinsicColumn = true;
       }
       if (isIntrinsicSizingFunction(
@@ -1809,9 +1806,9 @@ void TrackSizing::computeItemTrackCrossingFlags() {
     for (size_t i = item.rowStart; i < item.rowEnd; i++) {
       if (isFlexibleSizingFunction(rowTracks[i].trackSize.maxSizingFunction)) {
         item.crossesFlexibleRow = true;
-      } else if (
-          isIntrinsicSizingFunction(
-              rowTracks[i].trackSize.maxSizingFunction, containerInnerHeight)) {
+      } else if (isIntrinsicSizingFunction(
+                     rowTracks[i].trackSize.maxSizingFunction,
+                     containerInnerHeight)) {
         item.crossesIntrinsicRow = true;
       }
       if (isIntrinsicSizingFunction(

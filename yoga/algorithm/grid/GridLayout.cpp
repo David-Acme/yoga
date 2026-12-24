@@ -467,8 +467,7 @@ void calculateGridLayoutInternal(
 namespace {
 
 // The distances of the two edges of an area from the start and the end of the
-// padding box, in the direction of the lines
-// Nothing if neither line exists
+// padding box, in the direction of the lines. Nothing if neither line exists.
 std::optional<std::pair<float, float>> areaInsets(
     const GridAxisLines& axis,
     const GridLine& startLine,
@@ -715,12 +714,12 @@ void layoutGridItemInArea(
         itemStyle.inlineEndMarginIsAuto(FlexDirection::Column, direction)) {
       topAutoMarginOffset = freeSpaceBlockAxisItem / 2;
       freeSpaceBlockAxisItem = 0.0f;
-    } else if (
-        itemStyle.inlineStartMarginIsAuto(FlexDirection::Column, direction)) {
+    } else if (itemStyle.inlineStartMarginIsAuto(
+                   FlexDirection::Column, direction)) {
       topAutoMarginOffset = freeSpaceBlockAxisItem;
       freeSpaceBlockAxisItem = 0.0f;
-    } else if (
-        itemStyle.inlineEndMarginIsAuto(FlexDirection::Column, direction)) {
+    } else if (itemStyle.inlineEndMarginIsAuto(
+                   FlexDirection::Column, direction)) {
       freeSpaceBlockAxisItem = 0.0f;
     }
   }
